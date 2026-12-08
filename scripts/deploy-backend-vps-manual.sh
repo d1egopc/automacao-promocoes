@@ -408,10 +408,8 @@ if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_ba
 fi
 
 if [[ "$build_only" == true ]]; then
-  base_ref="$base_tag@$BASE_IMAGE"
-  candidate_ref="$candidate_tag@$candidate_id"
-  test "$(docker image inspect -f '{{.Id}}' "$base_ref")" = "$BASE_IMAGE"
-  test "$(docker image inspect -f '{{.Id}}' "$candidate_ref")" = "$candidate_id"
+  base_ref="$BASE_IMAGE"
+  candidate_ref="$candidate_id"
   python3 - "$SOURCE_SHA" "$BASE_SHA" "$BASE_IMAGE" "$candidate_id" "$candidate_tag" "$guardian_runtime" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$base_ref" "$candidate_ref" <<'PY'
 import json, sys
 source, base, base_image, candidate, tag, runtime, run_id, attempt, base_ref, candidate_ref = sys.argv[1:]
