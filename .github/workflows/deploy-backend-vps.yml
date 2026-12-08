@@ -30,6 +30,10 @@ on:
         description: Full sha256 image ID currently running and retained for rollback
         required: true
         type: string
+      release_id:
+        description: Existing signed Maintenance release ID prepared for this source
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -121,13 +125,13 @@ jobs:
           path: release-source
           fetch-depth: 0
           persist-credentials: false
-      - name: Build clean image and switch backend only
+      - name: Submit approved release to Maintenance broker
         shell: bash
         env:
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          BASE_SHA: ${{ inputs.base_sha }}
-          BASE_IMAGE: ${{ inputs.base_image }}
-          RUNTIME_FILES: ${{ needs.ci.outputs.runtime_files }}
-          GARIMPEI_SENSOR_MOUNT_APPROVED: ${{ inputs.garimpei_sensor_mount }}
-          IMAGE_STRATEGY: ${{ inputs.image_strategy }}
-        run: bash scripts/deploy-backend-vps-manual.sh
+          RELEASE_ID: ${{ inputs.release_id }}
+          SSH_ORIGINAL_COMMAND: deploy ${{ inputs.release_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]
+          sudo -n -u optimus-release -- /usr/local/bin/node -- \
+            /opt/optimus-maintenance/ops/maintenance/entry.cjs deploy
