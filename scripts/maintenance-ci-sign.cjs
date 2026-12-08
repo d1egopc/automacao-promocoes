@@ -19,7 +19,7 @@ function validateRelease(release) {
 }
 
 function sign(payloadPath, envelopePath) {
-  if (!payloadPath || !envelopePath || process.argv.length !== 4) fail("usage_payload_envelope");
+  if (!payloadPath || !envelopePath) fail("usage_payload_envelope");
   if (!process.env.OPTIMUS_MAINTENANCE_CI_SIGNING_KEY) fail("ci_signing_key_missing");
   const original = JSON.parse(fs.readFileSync(payloadPath, "utf8"));
   if (original.approvalMode && original.approvalMode !== "ci-incremental") fail("ci_approval_mode_conflict");
@@ -40,9 +40,63 @@ function sign(payloadPath, envelopePath) {
   return { ok: true, release: release.id, signer: "ci", payloadBytes: payload.length };
 }
 
+function signBuild(bundlePath, envelopePath, baseSha, baseImage) {
+  const env = process.env;
+  if (env.GITHUB_REPOSITORY !== "d1egopc/automacao-promocoes" || env.GITHUB_REF !== "refs/heads/main" ||
+      env.GITHUB_WORKFLOW !== "Deploy Backend VPS" || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || "") ||
+      !/^[1-9][0-9]{0,19}$/.test(env.GITHUB_RUN_ID || "") || !/^[1-9][0-9]{0,3}$/.test(env.GITHUB_RUN_ATTEMPT || "") ||
+      !/^[a-f0-9]{40}$/.test(baseSha || "") || !/^sha256:[a-f0-9]{64}$/.test(baseImage || "")) fail("ci_build_context_denied");
+  const request = { operation: "build", id: `auto-${env.GITHUB_SHA.slice(0,12)}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,
+    repo: env.GITHUB_REPOSITORY, branch: "main", workflow: env.GITHUB_WORKFLOW, sourceSha: env.GITHUB_SHA,
+    baseSha, baseImage, runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
+    bundlePath: require("node:path").resolve(bundlePath),
+    bundleSha256: crypto.createHash("sha256").update(fs.readFileSync(bundlePath)).digest("hex"),
+    expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() };
+  const key = crypto.createPrivateKey(env.OPTIMUS_MAINTENANCE_CI_SIGNING_KEY);
+  const fingerprint = crypto.createHash("sha256").update(crypto.createPublicKey(key).export({type:"spki",format:"der"})).digest("hex");
+  if (key.asymmetricKeyType !== "ed25519" || fingerprint !== PUBLIC_KEY_SHA256) fail("ci_signing_key_fingerprint");
+  const bytes = Buffer.from(JSON.stringify(request));
+  fs.writeFileSync(envelopePath, JSON.stringify({payload:bytes.toString("base64"),signature:crypto.sign(null,bytes,key).toString("base64")})+"\n", {flag:"wx",mode:0o600});
+  return {ok:true,release:request.id,operation:"build",sourceSha:request.sourceSha};
+}
+
+function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
+  const evidenceBytes=fs.readFileSync(evidencePath), reportBytes=fs.readFileSync(reportPath);
+  const e=JSON.parse(evidenceBytes), report=JSON.parse(reportBytes), env=process.env;
+  const H=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
+  if (env.GITHUB_REPOSITORY!=="d1egopc/automacao-promocoes" || env.GITHUB_REF!=="refs/heads/main" ||
+      env.GITHUB_WORKFLOW!=="Deploy Backend VPS" || e.sourceSha!==env.GITHUB_SHA ||
+      e.runId!==env.GITHUB_RUN_ID || e.runAttempt!==env.GITHUB_RUN_ATTEMPT ||
+      e.id!==`auto-${env.GITHUB_SHA.slice(0,12)}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}` ||
+      report.sourceSha!==e.sourceSha || report.baseSha!==e.baseSha ||
+      JSON.stringify(report.runtimeFiles)!==JSON.stringify(e.runtimeFiles) ||
+      !["PASS","BASELINE_DEBT"].includes(report.result) || !Array.isArray(report.tests) || !report.tests.length)
+    fail("ci_build_report_mismatch");
+  if (!Array.isArray(e.guardianMatrix) || e.guardianMatrix.length!==report.tests.length ||
+      e.guardianMatrix.some(expected=>!report.tests.some(test=>test.id===expected.id &&
+        test.critical===expected.critical && test.testFileSha256===expected.testFileSha256 &&
+        (test.status==="PASS" || (test.status==="BASELINE_DEBT" && !test.critical &&
+          /^[a-f0-9]{64}$/.test(test.candidateFingerprint||"") && test.candidateFingerprint===test.baselineFingerprint)))))
+    fail("ci_guardian_report_denied");
+  const now=Date.now(), artifact=(image,ref)=>({digest:image,imageId:image,ref});
+  const release={version:1,id:e.id,sourceSha:e.sourceSha,baseSha:e.baseSha,
+    purpose:"approved-backend-release",profile:"maintenance-v1",approvedAt:new Date(now).toISOString(),
+    expiresAt:new Date(now+3600000).toISOString(),runtimeFiles:e.runtimeFiles,
+    base:artifact(e.baseImage,e.baseRef),candidate:artifact(e.candidateImage,e.candidateRef),
+    gates:{sourceSha:e.sourceSha,baseDigest:e.baseImage,candidateDigest:e.candidateImage,runId:e.runId,runtimeDiffVerified:true},
+    ci:{runAttempt:e.runAttempt,imageEvidenceSha256:H(evidenceBytes),reportSha256:H(reportBytes),
+      nativeGuardian:{result:report.result,tests:report.tests.map(({id,status,critical,testFileSha256,candidateFingerprint,baselineFingerprint})=>
+        ({id,status,critical,testFileSha256,...(status==="BASELINE_DEBT"?{candidateFingerprint,baselineFingerprint}:{})}))}}};
+  fs.writeFileSync(payloadPath,JSON.stringify(release)+"\n",{flag:"wx",mode:0o600});
+  return sign(payloadPath,envelopePath);
+}
+
 if (require.main === module) {
-  try { console.log(JSON.stringify(sign(process.argv[2], process.argv[3]))); }
+  try { console.log(JSON.stringify(process.argv[2] === "--build"
+    ? signBuild(process.argv[3], process.argv[4], process.argv[5], process.argv[6])
+    : process.argv[2] === "--release" ? signBuiltRelease(process.argv[3],process.argv[4],process.argv[5],process.argv[6])
+    : sign(process.argv[2], process.argv[3]))); }
   catch (error) { console.error(JSON.stringify({ ok: false, reason: error.code || "ci_sign_failed" })); process.exitCode = 1; }
 }
 
-module.exports = { validateRelease, sign, PUBLIC_KEY_SHA256 };
+module.exports = { validateRelease, sign, signBuild, signBuiltRelease, PUBLIC_KEY_SHA256 };

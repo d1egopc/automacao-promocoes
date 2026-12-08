@@ -26,7 +26,13 @@ deploy_stage=validate_inputs
 [[ "$BASE_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 image_strategy="${IMAGE_STRATEGY:-overlay}"
 [[ "$image_strategy" == overlay || "$image_strategy" == full_image ]]
-test "$GITHUB_EVENT_NAME" = workflow_dispatch
+build_only="${OPTIMUS_BUILD_ONLY:-false}"
+[[ "$build_only" == true || "$build_only" == false ]]
+if [[ "$build_only" == true ]]; then
+  [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+else
+  test "$GITHUB_EVENT_NAME" = workflow_dispatch
+fi
 test "$GITHUB_REF" = refs/heads/main
 sensor_mount_approved="${GARIMPEI_SENSOR_MOUNT_APPROVED:-false}"
 [[ "$sensor_mount_approved" == true || "$sensor_mount_approved" == false ]]
@@ -83,7 +89,7 @@ record_runtime_change() {
     return 0
   fi
   case "$path" in
-    AGENTS.md|docs/*|tests/*|.github/*|scripts/deploy-backend-vps-manual.sh|scripts/guardian-v1.cjs|scripts/full-image-runtime-manifest.cjs|scripts/verify-full-image-equivalence.cjs|scripts/benchmark-gerente-observability-v2.cjs|scripts/benchmark-garimpei-sensor24h.cjs|scripts/garimpei-infra-guard.py|scripts/garimpei-journal-cleanup.py) return 0 ;;
+    AGENTS.md|docs/*|tests/*|.github/*|scripts/deploy-backend-vps-manual.sh|scripts/maintenance-ci-sign.cjs|scripts/guardian-v1.cjs|scripts/full-image-runtime-manifest.cjs|scripts/verify-full-image-equivalence.cjs|scripts/benchmark-gerente-observability-v2.cjs|scripts/benchmark-garimpei-sensor24h.cjs|scripts/garimpei-infra-guard.py|scripts/garimpei-journal-cleanup.py) return 0 ;;
     optimus-capture/adapters/magalu.js|optimus-capture/local-worker/magalu-identity.js|optimus-capture/local-worker/task-runner.js|optimus-capture/local-worker/worker-client.js) return 0 ;;
   esac
   case "$status" in
@@ -358,6 +364,15 @@ fi
 candidate_id="$(docker image inspect -f '{{.Id}}' "$candidate_tag")"
 [[ "$candidate_id" =~ ^sha256:[0-9a-f]{64}$ ]]
 docker run --rm --network none --entrypoint node "$candidate_tag" --check /app/index.js
+if [[ "$build_only" == true && "$guardian_mode" == overlay ]]; then
+  deploy_stage=verify_candidate_runtime_files
+  for path in "${approved[@]}"; do
+    source_hash="$(git -C "$source_dir" show "$SOURCE_SHA:$path" | sha256sum | cut -d' ' -f1)"
+    candidate_hash="$(docker run --rm --network none --entrypoint sha256sum "$candidate_tag" "/app/$path" | cut -d' ' -f1)"
+    test "$candidate_hash" = "$source_hash"
+    case "$path" in *.js|*.cjs|*.mjs) docker run --rm --network none --entrypoint node "$candidate_tag" --check "/app/$path" ;; esac
+  done
+fi
 if [[ "$guardian_mode" == full_image ]]; then
   deploy_stage=verify_full_image_runtime_equivalence
   manifest_script="$source_dir/scripts/full-image-runtime-manifest.cjs"
@@ -390,6 +405,22 @@ if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_ba
     dependency_count=$((dependency_count + 1))
   done < <(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --format dependencies-after)
   if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
+fi
+
+if [[ "$build_only" == true ]]; then
+  base_ref="$base_tag@$BASE_IMAGE"
+  candidate_ref="$candidate_tag@$candidate_id"
+  test "$(docker image inspect -f '{{.Id}}' "$base_ref")" = "$BASE_IMAGE"
+  test "$(docker image inspect -f '{{.Id}}' "$candidate_ref")" = "$candidate_id"
+  python3 - "$SOURCE_SHA" "$BASE_SHA" "$BASE_IMAGE" "$candidate_id" "$candidate_tag" "$guardian_runtime" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$base_ref" "$candidate_ref" <<'PY'
+import json, sys
+source, base, base_image, candidate, tag, runtime, run_id, attempt, base_ref, candidate_ref = sys.argv[1:]
+print(json.dumps(dict(action="candidate_built", sourceSha=source, baseSha=base,
+    baseImage=base_image, candidateImage=candidate, candidateTag=tag,
+    runtimeFiles=runtime.split(","), runId=run_id, runAttempt=attempt, baseRef=base_ref, candidateRef=candidate_ref,
+    published=False), separators=(",", ":")))
+PY
+  exit 0
 fi
 
 # A persistent Compose overlay changes only backend.image. The base Compose,
