@@ -257,7 +257,17 @@ const atualizado = setMensageiroCliente(clienteId, {
       ? dados.grupos
       : [],
 
-  atendimento: atendimentoNormalizado
+  atendimento: atendimentoNormalizado,
+
+  perfis: dados.perfis === undefined
+    ? (Array.isArray(configAtualMensageiro.perfis) ? configAtualMensageiro.perfis : [])
+    : (Array.isArray(dados.perfis) ? dados.perfis : []),
+  comandos: dados.comandos === undefined
+    ? (Array.isArray(configAtualMensageiro.comandos) ? configAtualMensageiro.comandos : [])
+    : (Array.isArray(dados.comandos) ? dados.comandos : []),
+  programacoes: dados.programacoes === undefined
+    ? (Array.isArray(configAtualMensageiro.programacoes) ? configAtualMensageiro.programacoes : [])
+    : (Array.isArray(dados.programacoes) ? dados.programacoes : [])
 });
 
 if (atendimentoPayload !== undefined) {
