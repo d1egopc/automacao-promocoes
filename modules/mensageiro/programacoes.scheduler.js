@@ -2,8 +2,6 @@ const {
   getMensageiroCliente,
   setMensageiroCliente,
   listarClientesMensageiro,
-  moduloPossuiAlcanceProprio,
-  perfilExcluidoBloqueia,
   registrarHistoricoAtendimento
 } = require("./storage");
 const {
@@ -165,8 +163,18 @@ function registrarHistoricoProgramacao(clienteId, evento = {}) {
 
 function grupoPermitidoConfig(config = {}, grupoId = "") {
   const grupos = Array.isArray(config.grupos) ? config.grupos : [];
-  if (!grupos.length) return true;
-  return grupos.includes(grupoId);
+  return !grupos.length || grupos.includes(grupoId);
+}
+
+function moduloPossuiAlcanceProprio(modulo = {}) {
+  return Boolean(modulo && typeof modulo === "object" && modulo.gruposConfigurados === true);
+}
+
+function perfilExcluidoBloqueia({ config = {}, sessaoId = "", grupoId = "" } = {}) {
+  const item = (Array.isArray(config.perfisExcluidos) ? config.perfisExcluidos : []).find(perfil =>
+    String(perfil?.sessaoId || "") === String(sessaoId) &&
+    (Array.isArray(perfil?.grupos) ? perfil.grupos : []).map(String).includes(String(grupoId)));
+  return item ? { ok: false, codigo: "perfil_excluido", perfilId: String(item.perfilId || "") } : { ok: true };
 }
 
 function programacaoPossuiAlcanceProprio(programacao = {}) {
@@ -174,39 +182,28 @@ function programacaoPossuiAlcanceProprio(programacao = {}) {
 }
 
 function gruposPermitidosProgramacao(config = {}, programacao = {}) {
-  if (programacaoPossuiAlcanceProprio(programacao)) {
-    return Array.isArray(programacao.grupos) ? programacao.grupos : [];
-  }
-
+  if (programacaoPossuiAlcanceProprio(programacao)) return Array.isArray(programacao.grupos) ? programacao.grupos : [];
   const perfil = Array.isArray(config.perfis) && programacao.perfilId
-    ? config.perfis.find(item => item?.id === programacao.perfilId && item?.ativo !== false && !item?.removidoEm)
-    : null;
-  const moduloProgramacoes = perfil?.modulos?.programacoes;
-  if (moduloPossuiAlcanceProprio(moduloProgramacoes)) {
-    return Array.isArray(moduloProgramacoes.grupos) ? moduloProgramacoes.grupos : [];
-  }
-
-  return Array.isArray(config.grupos) ? config.grupos : [];
+    ? config.perfis.find(item => item?.id === programacao.perfilId && item?.ativo !== false && !item?.removidoEm) : null;
+  const modulo = perfil?.modulos?.programacoes;
+  if (moduloPossuiAlcanceProprio(modulo)) return Array.isArray(modulo.grupos) ? modulo.grupos : [];
+  if (Array.isArray(programacao.grupos) && programacao.grupos.length) return programacao.grupos;
+  return perfil ? (Array.isArray(perfil.grupos) ? perfil.grupos : []) : (Array.isArray(config.grupos) ? config.grupos : []);
 }
 
 function perfilAtivoDaProgramacao(config = {}, programacao = {}) {
   return programacao.perfilId && Array.isArray(config.perfis)
-    ? config.perfis.find(item => item?.id === programacao.perfilId && item?.ativo !== false && !item?.removidoEm)
-    : null;
+    ? config.perfis.find(item => item?.id === programacao.perfilId && item?.ativo !== false && !item?.removidoEm) : null;
 }
 
 function sessaoDaProgramacao(config = {}, programacao = {}) {
   const perfil = perfilAtivoDaProgramacao(config, programacao);
-  return String(programacao.perfilId
-    ? perfil?.sessaoId || ""
-    : config.sessaoGruposId || config.sessaoWhatsappId || config.sessaoId || "");
+  return String(programacao.perfilId ? perfil?.sessaoId || "" : config.sessaoGruposId || config.sessaoWhatsappId || config.sessaoId || "");
 }
 
 function gruposValidosProgramacao(config = {}, programacao = {}) {
   const grupos = [...new Set(gruposPermitidosProgramacao(config, programacao))];
-  return programacaoPossuiAlcanceProprio(programacao)
-    ? grupos
-    : grupos.filter(grupoId => grupoPermitidoConfig(config, grupoId));
+  return programacaoPossuiAlcanceProprio(programacao) ? grupos : grupos.filter(grupoId => grupoPermitidoConfig(config, grupoId));
 }
 
 function assinaturaProgramacao(programacao = {}) {
@@ -270,29 +267,15 @@ function autorizacaoProgramacaoAtual(clienteId, programacaoId, assinaturaEsperad
 function autorizacaoDestinoProgramacaoAtual(clienteId, programacaoId, assinaturaEsperada = "", grupoId = "") {
   const autorizacao = autorizacaoProgramacaoAtual(clienteId, programacaoId, assinaturaEsperada);
   if (!autorizacao.ok) return autorizacao;
-
   const grupo = String(grupoId || "").trim();
   const gruposValidos = gruposValidosProgramacao(autorizacao.config, autorizacao.programacao);
-  if (!grupo || !gruposValidos.includes(grupo)) {
-    return { ...autorizacao, ok: false, motivo: "grupo_nao_autorizado" };
-  }
-
+  if (!grupo || !gruposValidos.includes(grupo)) return { ...autorizacao, ok: false, motivo: "grupo_nao_autorizado" };
   if (!autorizacao.programacao.perfilId) {
-    const bloqueio = perfilExcluidoBloqueia({
-      config: autorizacao.config,
-      sessaoId: sessaoDaProgramacao(autorizacao.config, autorizacao.programacao),
-      grupoId: grupo
-    });
-    if (!bloqueio.ok) {
-      return { ...autorizacao, ok: false, motivo: bloqueio.codigo, perfilId: bloqueio.perfilId };
-    }
+    const bloqueio = perfilExcluidoBloqueia({ config: autorizacao.config,
+      sessaoId: sessaoDaProgramacao(autorizacao.config, autorizacao.programacao), grupoId: grupo });
+    if (!bloqueio.ok) return { ...autorizacao, ok: false, motivo: bloqueio.codigo, perfilId: bloqueio.perfilId };
   }
-
-  return {
-    ...autorizacao,
-    sessaoId: sessaoDaProgramacao(autorizacao.config, autorizacao.programacao),
-    grupoId: grupo
-  };
+  return { ...autorizacao, sessaoId: sessaoDaProgramacao(autorizacao.config, autorizacao.programacao), grupoId: grupo };
 }
 
 function atualizarProgramacaoSeAutorizada(clienteId, programacaoId, assinaturaEsperada, patch = {}) {

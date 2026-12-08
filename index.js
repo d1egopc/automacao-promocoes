@@ -300,6 +300,8 @@ const {
 } = require("./campanhas/agendamentosCampanhas");
 
 const mensageiro = require("./modules/mensageiro");
+mensageiro.carregarMensageiro();
+const criarRotasMensageiro = require("./modules/mensageiro/routes");
 const { appendTrace: appendGerenteTrace, traceEnabled: gerenteTraceEnabled } = require("./modules/mensageiro/gerente-trace");
 const criarRotasMensageiroV3 = require("./modules/mensageiro-v3/routes");
 const { V4Repository } = require("./modules/mensageiro-v4/repository");
@@ -313,11 +315,9 @@ const { createPublicResources } = require("./modules/mensageiro-v4/resources");
 const { createLegacyCompatRoutes } = require("./modules/mensageiro-v3/legacy-compat");
 const { createHandlerBridge } = require("./modules/mensageiro-v3/handler-bridge");
 const { createV3HandlerAdapters } = require("./modules/mensageiro-v3/handler-adapters");
-const { createOperationalIngress, scheduledPayload: payloadProgramacaoV3, authorizedDestination: destinoAutorizadoV3 } = require("./modules/mensageiro-v3/operational-gates");
+const { createOperationalIngress } = require("./modules/mensageiro-v3/operational-gates");
 const { createGerenteObservabilityV2 } = require("./modules/mensageiro/gerente-observability-v2");
 const { createGerenteObservabilityV2Routes } = require("./modules/mensageiro/gerente-observability-v2.routes");
-const { V3Scheduler } = require("./modules/mensageiro-v3/src/v3/scheduler");
-const { createV3BaileysAckCorrelator, messageIdOf } = require("./modules/mensageiro-v3/src/v3/baileys-ack-correlator");
 const { isMensageiroV3RecoveryDisabled } = require("./modules/mensageiro-v3/recovery-mode");
 const socialModule = require("./modules/social");
 const criarRotasSocial = require("./modules/social/routes");
@@ -17278,8 +17278,8 @@ app.use("/admin/observabilidade", criarRotasObservabilidadeAdmin({
   getUsuarios: () => usuarios,
   getConfigsPorCliente: () => configsPorCliente,
   getIntegracoesPorCliente: () => integracoesPorCliente,
-  getMensageiroCliente: (clienteId) => mensageiroCompatRoutes.stateFor(mensageiroV3Routes.store, clienteId),
-  getAtendimentoConfigCliente: (clienteId) => mensageiroCompatRoutes.stateFor(mensageiroV3Routes.store, clienteId).atendimento,
+  getMensageiroCliente: (clienteId) => mensageiro.getMensageiroCliente(clienteId),
+  getAtendimentoConfigCliente: (clienteId) => mensageiro.getAtendimentoConfigCliente(clienteId),
   listarInfracoesGerenteCliente: () => [],
   getStatusSessao: (sessaoId) => statusSessao[sessaoId] || ""
 }));
@@ -27286,51 +27286,15 @@ app.post("/radar/adicionar-fila", async (req, res) => {
 
 // =============== ROTA DO MENSAGEIRO =================
 
-/*
 app.use("/mensageiro", criarRotasMensageiro({
   getClienteId,
-  getPlanoUsuario,
   usuarioTemRecurso,
   getMensageiroCliente: mensageiro.getMensageiroCliente,
   setMensageiroCliente: mensageiro.setMensageiroCliente,
-  excluirPerfilMensageiro: mensageiro.excluirPerfilMensageiro,
-  getAtendimentoConfigCliente: mensageiro.getAtendimentoConfigCliente,
-  setAtendimentoConfigCliente: mensageiro.setAtendimentoConfigCliente,
-  getAtendimentoConfigPerfilCliente: mensageiro.getAtendimentoConfigPerfilCliente,
-  setAtendimentoConfigPerfilCliente: mensageiro.setAtendimentoConfigPerfilCliente,
-  listarVinculosContatoPerfilCliente: mensageiro.listarVinculosContatoPerfilCliente,
-  salvarVinculoContatoPerfilCliente: mensageiro.salvarVinculoContatoPerfilCliente,
-  removerVinculoContatoPerfilCliente: mensageiro.removerVinculoContatoPerfilCliente,
-  encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento,
-  validarPerfisMensageiro: mensageiro.validarPerfisMensageiro,
-  listarInfracoesGerenteCliente: mensageiro.listarInfracoesGerenteCliente,
-  zerarInfracaoGerenteCliente: mensageiro.zerarInfracaoGerenteCliente,
-  listarUltimosMotivosGerenteCliente: mensageiro.listarUltimosMotivosGerenteCliente,
-  referenciaGrupoGerente: mensageiro.referenciaGrupoGerente,
-  moduloPossuiAlcanceProprio: mensageiro.moduloPossuiAlcanceProprio,
-  gruposAlcanceModuloPerfil: mensageiro.gruposAlcanceModuloPerfil,
-  listarSessoesMensageiro: (clienteId) => listarSessoesWhatsappCliente(clienteId),
-  listarGruposSessaoMensageiro: (clienteId, sessaoId) => {
-    const idNormalizado = normalizarSessaoId(clienteId, sessaoId);
-    return (
-      gruposPorSessao[sessaoId] ||
-      gruposPorSessao[idNormalizado] ||
-      []
-    );
-  },
-  getSockMensageiro: (clienteId, sessaoId) => {
-    const id = String(sessaoId || "").trim();
-    const idNormalizado = normalizarSessaoId(clienteId, id);
-    const candidatos = [id, idNormalizado, `${clienteId}_${id}`].filter(Boolean);
-    for (const candidato of candidatos) {
-      const meta = sessoesMeta?.[candidato] || {};
-      if (!canalPertenceAoWorkspace(meta, clienteId, { usuarios })) continue;
-      if (sessoes[candidato]) return sessoes[candidato];
-    }
-    return null;
-  }
+  getAtendimentoConfigCliente: clienteId => mensageiro.getMensageiroCliente(clienteId).atendimento || {},
+  setAtendimentoConfigCliente: (clienteId, config) => mensageiro.setMensageiroCliente(clienteId, { ...mensageiro.getMensageiroCliente(clienteId), atendimento: config }),
+  encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento
 }));
-*/
 
 // Mensageiro V3 is the universal authority. The route is authenticated by
 // the existing app middleware and uses only the authenticated workspace from
@@ -27346,7 +27310,7 @@ const mensageiroV3Routes = criarRotasMensageiroV3({
     return gruposPorSessao[sessaoId] || gruposPorSessao[idNormalizado] || [];
   }
 });
-app.use("/mensageiro-v3", mensageiroV3Routes.router);
+// V3 endpoint disabled: restored single legacy Mensageiro at /mensageiro.
 
 // The editor is universal; execution is granted by an explicitly adopted,
 // active profile. Old environment allowlists never enable customer sends.
@@ -27376,7 +27340,7 @@ const mensageiroV4Credits = new V4Credits({ repository: mensageiroV4Repository,
   allowed: workspaceId => modoMotorReal === "UNIVERSAL" && usuarioAtivoOperacional(workspaceId) && clienteTemRecursoMensageiro(workspaceId),
   prepare: workspaceId => renovarCreditosUniversalSeNecessario(obterUsuario(workspaceId)) });
 // One bounded worker read restores pending financial correlations, never runtime targets or sends.
-mensageiroV4Credits.recover({ discover: true }).catch(() => console.warn("[MENSAGEIRO-V4-ACK] recovery_pending_no_replay"));
+// Disabled: restored legacy Mensageiro owns atendimento and event actions.
 const mensageiroV4Engine = new V4Engine({
   repository: mensageiroV4Repository,
   enabled: workspaceId => mensageiroV4Scope.owns(workspaceId),
@@ -27391,7 +27355,7 @@ const mensageiroV4Engine = new V4Engine({
   diagnostics: mensageiroV4Diagnostics,
   publicResources: createPublicResources({ dataDir: require("node:path").dirname(require("node:path").dirname(mensageiroV3Routes.store.filePath)), canUse: clienteTemRecursoPlano })
 });
-app.use("/mensageiro-v4", createV4Routes({
+if (false) app.use("/mensageiro-v4", createV4Routes({
   repository: mensageiroV4Repository, engine: mensageiroV4Engine, diagnostics: mensageiroV4Diagnostics, canary: mensageiroV4Canary,
   universal: true, onConfigurationChange: atualizarEscopoMensageiroUniversal,
   getWorkspace: getClienteId, hasFeature: usuarioTemRecurso, requireAdminMaster: exigirAdminMasterEstrito,
@@ -27427,29 +27391,8 @@ app.use("/admin/mensageiro/gerente-v2", createGerenteObservabilityV2Routes({
   requireAdminMaster: exigirAdminMasterEstrito,
   controller: gerenteObservabilityV2
 }));
-// The original UI remains the public surface, but its data authority is now
-// the universal V3 store. The legacy router above is intentionally not
-// mounted: legacy JSON/configuration cannot be read or executed after the
-// V3 fence.
-const mensageiroCompatRoutes = createLegacyCompatRoutes({
-  store: mensageiroV3Routes.store,
-  getClienteId,
-  usuarioTemRecurso,
-  getSockMensageiro: (workspaceId, sessionId) => {
-    const meta = sessoesMeta?.[sessionId];
-    if (!meta || !canalPertenceAoWorkspace(meta, workspaceId, { usuarios })) return null;
-    return sessoes[sessionId] || null;
-  }
-});
-app.use("/mensageiro", mensageiroCompatRoutes.router);
-const mensageiroV3AckCorrelator = createV3BaileysAckCorrelator({
-  store: mensageiroV3Routes.store,
-  logger: payload => console.warn("[MENSAGEIRO-V3-ACK]", JSON.stringify(payload))
-});
+// Original Mensageiro route mounted above; V3 compatibility route is retired.
 
-// Universal ingress bridge. Legacy handlers remain injectable only as a
-// compatibility seam for isolated tests; the universal fence prevents them
-// from being invoked in production.
 const mensageiroV3HandlerBridge = createHandlerBridge({
   fence: mensageiroV3Routes.fence,
   store: mensageiroV3Routes.store,
@@ -27465,15 +27408,6 @@ const mensageiroV3HandlerBridge = createHandlerBridge({
   },
   v3Handlers: createV3HandlerAdapters({ store: mensageiroV3Routes.store }),
   logger: payload => console.warn("[MENSAGEIRO-V3-BRIDGE-BLOCKED]", JSON.stringify(payload))
-});
-
-const mensageiroEventConsumer = require("./modules/mensageiro-v4/event-consumer").createMessengerConsumer({
-  dispatch: args => dispatchMensageiroV3Ingress(args),
-  human:args=>mensageiroV4Engine.observeHumanOutgoing(args),
-  current: ({sessionId,sock,emitter,onlineSince}) => socketEhAtual(sessoes,sessionId,sock)&&(!emitter||sock.ev===emitter)&&(!onlineSince||sock.__optimusMessengerOnlineSince===onlineSince),
-  active: usuarioAtivoOperacional,
-  planAllowed: clienteTemRecursoMensageiro,
-  onResult: result => { if(result.reason) console.warn("[MENSAGEIRO-CONSUMER]",JSON.stringify({reason:result.reason})); }
 });
 
 const ultimoDiagnosticoMensageiroV3 = new Map();
@@ -27538,83 +27472,6 @@ function getSockMensageiroLegacySeguro(sessaoId) {
 // V3 must use the current session transport after its own durable profile/card
 // authorization. This deliberately does not reuse the legacy cutover guard:
 // the guard blocks only the old scheduler, while V3 still needs the live socket.
-function getSockMensageiroAtual(sessaoId) {
-  const id = String(sessaoId || "").trim();
-  return id ? sessoes[id] : null;
-}
-
-function destinoMensageiroV3Autorizado(workspaceId, sessaoId, destination) {
-  const meta = sessoesMeta?.[sessaoId];
-  const idNormalizado = normalizarSessaoId(workspaceId, sessaoId);
-  const grupos = gruposPorSessao[sessaoId] || gruposPorSessao[idNormalizado] || [];
-  return destinoAutorizadoV3({
-    workspaceId, sessionId: sessaoId, destination, sessionMeta: meta, groups: grupos,
-    belongsToWorkspace: (sessao, id) => canalPertenceAoWorkspace(sessao, id, { usuarios })
-  });
-}
-
-const mensageiroV3Scheduler = new V3Scheduler({
-  store: mensageiroV3Routes.store,
-  isWorkspaceMigrated: workspaceId => mensageiroV3Routes.fence.v3Required(workspaceId),
-  clock: () => Date.now(),
-  transport: {
-    authorizeSend: async ({ workspaceId, profileId, destination }) => {
-      const profile = mensageiroV3Routes.store.getProfile(workspaceId, profileId);
-      if (!profile || profile.active !== true || profile.cards?.scheduled?.active !== true) return false;
-      if (!profile.sessionId || !destination) return false;
-      if (!destinoMensageiroV3Autorizado(workspaceId, profile.sessionId, destination)) return false;
-      const sock = getSockMensageiroAtual(profile.sessionId);
-      return Boolean(sock && (statusSessao[profile.sessionId] === "open" || statusSessao[profile.sessionId] === "connected"));
-    },
-    sendMessage: async ({ workspaceId, profileId, sessionId, destination, content, claimKey }) => {
-      const profile = mensageiroV3Routes.store.getProfile(workspaceId, profileId);
-      if (!profile || profile.sessionId !== sessionId) throw new Error("sessao_v3_invalida");
-      if (!destinoMensageiroV3Autorizado(workspaceId, sessionId, destination)) throw new Error("destino_v3_nao_autorizado");
-      const sock = getSockMensageiroAtual(sessionId);
-      if (!sock || !(statusSessao[sessionId] === "open" || statusSessao[sessionId] === "connected")) throw new Error("sessao_v3_indisponivel");
-      let localResult;
-      if (profile.execution?.version === 4) {
-        localResult = await require("./modules/mensageiro-v4/scheduled-transport").sendScheduled({
-          store: mensageiroV3Routes.store, repository: mensageiroV4Repository,
-          scope: mensageiroV4Scope, credits: mensageiroV4Credits,
-          workspaceId, sessionId, profileId, destination, claimKey, content: payloadProgramacaoV3(content),
-          authorized: destinoMensageiroV3Autorizado,
-          currentSocket: () => socketEhAtual(sessoes, sessionId, sock),
-          recoveryDisabled: isMensageiroV3RecoveryDisabled,
-          transport: (payload, options) => sock.sendMessage(destination, payload, options)
-        });
-      } else localResult = await sock.sendMessage(destination, payloadProgramacaoV3(content));
-      const transportMessageId = messageIdOf(localResult);
-      if (!transportMessageId) return { confirmed: false, ambiguous: true, transportState: "local_return_without_message_id" };
-      const correlation = mensageiroV3AckCorrelator.register({
-        workspaceId,
-        profileId,
-        claimKey,
-        sessionId,
-        messageId: transportMessageId
-      });
-      if (!correlation.ok) return { confirmed: false, ambiguous: true, transportMessageId, transportState: "local_return_without_ack" };
-      return { confirmed: false, ambiguous: true, transportMessageId, transportState: "local_return_without_ack" };
-    },
-  },
-  logger: payload => console.warn("[MENSAGEIRO-V3-SCHEDULER]", JSON.stringify(payload))
-});
-
-function iniciarMensageiroV3Scheduler() {
-  if (isMensageiroV3RecoveryDisabled()) {
-    diagnosticoMensageiroV3({ card: "scheduled", reason: "SCHEDULER_PARADO" });
-    console.warn("[MENSAGEIRO-V3-RECOVERY] execução V3 desativada; fence universal permanece ativo");
-    return;
-  }
-  if (global.__optimusMensageiroV3SchedulerTimer) return;
-  const run = () => { mensageiroV4Engine.wakeTimers(); return mensageiroV3Scheduler.tick().then(result => {
-    for (const item of result.blocked || []) diagnosticoMensageiroV3({ card: "scheduled", reason: item.reason === "atraso_sem_replay" ? "PROGRAMACAO_NAO_ELEGIVEL" : item.reason });
-    if ((result.ambiguous || []).length) diagnosticoMensageiroV3({ card: "scheduled", reason: "ACK_AMBIGUO" });
-  }).catch(error => console.warn("[MENSAGEIRO-V3-SCHEDULER-ERRO]", error.message)); };
-  run();
-  global.__optimusMensageiroV3SchedulerTimer = setInterval(run, Number(process.env.MENSAGEIRO_V3_INTERVALO_MS || 60000));
-}
-
 // =============== ROTA DO CLONADOR DE GRUPOS =================
 
 const clonadorGruposRepository = criarRepositorioClonadorGrupos();
@@ -35282,9 +35139,6 @@ registrarListenerUnicoSocket({
   logger: console,
   onInvoke: ({ emitter, emitterCurrent, callbackCurrent }) => {
     try { whatsappIngressBoundary.mark("wrapper", { sessionId: id, sock, emitter, current: emitterCurrent && callbackCurrent }); } catch { /* diagnostics only */ }
-    mensageiroV4Diagnostics.observeListener({
-      sessionId: id, sock, emitter, emitterCurrent, callbackCurrent, generation: socketGeracao
-    });
     try {
       radarIngressObservation.observeWrapper({
         sessionId: id, sock, emitter, emitterCurrent, callbackCurrent, generation: socketGeracao
@@ -35325,11 +35179,6 @@ registrarListenerUnicoSocket({
       type
     });
   } catch { /* Optional diagnostics cannot block the shared listener. */ }
-  try { mensageiroV4Diagnostics.observe({ sessionId: id, capturedWorkspaceId: clienteIdMensageiro, sock,
-    current: socketEhAtual(sessoes, id, sock), generation: socketGeracao, messages, type }); } catch { /* Optional metadata diagnostics cannot block ingress. */ }
-  try { mensageiroV4Canary.ingress({ sessionId: id, capturedWorkspaceId: clienteIdMensageiro,
-    current: socketEhAtual(sessoes, id, sock), messages, type }); }
-  catch { mensageiroV4Canary.stop("ingress_unavailable"); }
   diagnosticarEntradaUpsert({
     workspaceId: clienteIdMensageiro,
     sessaoId: id,
@@ -35435,7 +35284,7 @@ registrarListenerUnicoSocket({
           mensagemId: contextoListenerCobertura.mensagemId,
           codigo: "received",
           etapa: "listener",
-          config: mensageiroCompatRoutes.stateFor(mensageiroV3Routes.store, clienteIdMensageiro),
+          config: mensageiro.getMensageiroCliente(clienteIdMensageiro),
           readClienteJson,
           writeClienteJson
         });
@@ -35456,8 +35305,9 @@ registrarListenerUnicoSocket({
 
       // Independent consumer: enqueue after the unchanged native guards and
       // before awaiting Radar. Private/group work never holds shared ingress.
-      mensageiroEventConsumer.message({ workspaceId:clienteIdMensageiro, sessionId:id,
-        sock, message:mensagem, type:upsertTypeMensagem, diagnostic:gerenteDiagnosticV2 });
+      if (!mensagem?.key?.fromMe && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
+        void mensageiro.tratarMensagemPrivadaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem, planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro) }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
+      }
 
       const execucaoRadar = await executarConsumidorMensagemIsolado({
         consumidor: "radar",
@@ -35567,24 +35417,13 @@ registrarListenerUnicoSocket({
   logger: console,
   handler: async (updates = []) => {
     if (!socketEhAtual(sessoes, id, sock)) return;
-    const resultado = mensageiroV3AckCorrelator.observe({ sessionId: id, updates });
-    try { await mensageiroV4Credits.observe({ sessionId: id, updates }); }
-    catch { console.warn("[MENSAGEIRO-V4-ACK] settlement_pending_no_replay"); }
-    if (resultado.observed > 0) {
-      console.log("[MENSAGEIRO-V3-ACK-OBSERVED]", JSON.stringify({
-        sessaoId: id,
-        observed: resultado.observed,
-        statuses: resultado.results.map(item => item.status)
-      }));
-    }
+    // Keep the existing Baileys update listener; retired V3/V4 consumers are inactive.
   }
 });
 
 const emissorParticipantesMensageiro = sock.ev;
 sock.ev.on("group-participants.update", async (evento) => {
   if (sock.__optimusBufferRecovery?.suppressCurrentContext()) return;
-  try { mensageiroV4Diagnostics.observeParticipants({ sessionId: id, capturedWorkspaceId: clienteIdMensageiro, event: evento,
-    current: socketEhAtual(sessoes, id, sock) && sock.ev === emissorParticipantesMensageiro, generation: socketGeracao }); } catch { /* Optional metadata only. */ }
   if (!socketEhAtual(sessoes, id, sock) || sock.ev !== emissorParticipantesMensageiro) return;
 
   diagnosticoMensageiroV3({ workspaceId: clienteIdMensageiro, sessionId: id,
@@ -35606,8 +35445,7 @@ sock.ev.on("group-participants.update", async (evento) => {
       return;
     }
 
-    mensageiroEventConsumer.participants({ workspaceId:clienteIdMensageiro,
-      sessionId:id, sock, event:evento });
+    void mensageiro.tratarEventoGrupoMensageiro({ clienteId:clienteIdMensageiro, sessaoId:id, sock, evento }).catch(e=>console.warn("[MENSAGEIRO-GRUPO-ERRO]",e?.message||"handler_failed"));
   } catch (e) {
     console.log("[ERRO]âš ï¸ Erro evento Mensageiro:", e.message);
   }
@@ -36369,16 +36207,10 @@ app.listen(PORT, () => {
   }
   iniciarManualV2SchedulerOperacional();
   iniciarManualV2RetentionOperacional();
-  if (mensageiroV3Routes.fence.universal !== true) {
-    mensageiro.iniciarSchedulerProgramacoesMensageiro({
-      getSock: (sessaoId) => getSockMensageiroLegacySeguro(sessaoId),
-      getStatusSessao: (sessaoId) => statusSessao[sessaoId] || ""
-    });
-  } else {
-    mensageiro.desativarSchedulerProgramacoesMensageiro();
-    console.log("[MENSAGEIRO-LEGACY-BLOCKED] scheduler legado desativado; autoridade universal V3");
-  }
-  iniciarMensageiroV3Scheduler();
+  mensageiro.iniciarSchedulerProgramacoesMensageiro({
+    getSock: sessaoId => getSockMensageiroLegacySeguro(sessaoId),
+    getStatusSessao: sessaoId => statusSessao[sessaoId] || ""
+  });
   iniciarInfraMemoryTelemetryOperacional();
   iniciarAgendadorCortesia();
 
