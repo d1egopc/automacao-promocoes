@@ -27293,6 +27293,11 @@ app.use("/mensageiro", criarRotasMensageiro({
   setMensageiroCliente: mensageiro.setMensageiroCliente,
   getAtendimentoConfigCliente: clienteId => mensageiro.getMensageiroCliente(clienteId).atendimento || {},
   setAtendimentoConfigCliente: (clienteId, config) => mensageiro.setMensageiroCliente(clienteId, { ...mensageiro.getMensageiroCliente(clienteId), atendimento: config }),
+  getAtendimentoConfigPerfilCliente: mensageiro.getAtendimentoConfigPerfilCliente,
+  setAtendimentoConfigPerfilCliente: mensageiro.setAtendimentoConfigPerfilCliente,
+  listarVinculosContatoPerfilCliente: mensageiro.listarVinculosContatoPerfilCliente,
+  salvarVinculoContatoPerfilCliente: mensageiro.salvarVinculoContatoPerfilCliente,
+  removerVinculoContatoPerfilCliente: mensageiro.removerVinculoContatoPerfilCliente,
   encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento
 }));
 
