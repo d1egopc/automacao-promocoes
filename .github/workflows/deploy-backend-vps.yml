@@ -129,9 +129,8 @@ jobs:
         shell: bash
         env:
           RELEASE_ID: ${{ inputs.release_id }}
-          SSH_ORIGINAL_COMMAND: deploy ${{ inputs.release_id }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_ID" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]
-          sudo -n -u optimus-release -- /usr/local/bin/node -- \
-            /opt/optimus-maintenance/ops/maintenance/entry.cjs deploy
+          sudo -n -u optimus-release -- \
+            /usr/local/sbin/optimus-release-deploy "$RELEASE_ID"
