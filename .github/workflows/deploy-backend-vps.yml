@@ -110,6 +110,7 @@ jobs:
   deploy:
     name: Manual deploy by approved SHA
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    environment: production
     runs-on: [self-hosted, Linux, X64]
     needs: ci
     timeout-minutes: 60
@@ -125,12 +126,18 @@ jobs:
           path: release-source
           fetch-depth: 0
           persist-credentials: false
-      - name: Submit approved release to Maintenance broker
+      - name: Sign and submit approved release to Maintenance broker
         shell: bash
         env:
           RELEASE_ID: ${{ inputs.release_id }}
+          OPTIMUS_MAINTENANCE_CI_SIGNING_KEY: ${{ secrets.OPTIMUS_MAINTENANCE_CI_SIGNING_KEY }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_ID" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]
-          sudo -n -u optimus-release -- \
-            /usr/local/sbin/optimus-release-deploy "$RELEASE_ID"
+          payload="/home/optimus/maintenance-${RELEASE_ID}/package-review/${RELEASE_ID}.payload.json"
+          test -f "$payload"
+          envelope="$(mktemp)"
+          trap 'rm -f -- "$envelope"' EXIT
+          node "$GITHUB_WORKSPACE/scripts/maintenance-ci-sign.cjs" "$payload" "$envelope"
+          cat "$envelope" | sudo -n -u optimus-release -- \
+            /usr/local/sbin/optimus-release-submit "$RELEASE_ID"
