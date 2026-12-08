@@ -116,6 +116,8 @@ const { discoverSources: discoverGcReferenceSources } =
   require("./modules/engine/auto-clean/gc-reference-index-builder");
 const { readDestinationDailyUsage } =
   require("./modules/engine/universal-queue.repository");
+const { createUniversalClaimFenceAdminCaller } =
+  require("./modules/engine/universal-claim-fence.service");
 const { avaliarSegurancaPublicacao } = require("./modules/inteligencia-universal/foundation-v1.service");
 const { processVitrineProjectionBatch } =
   require("./modules/engine/universal-vitrine-projector");
@@ -147,16 +149,19 @@ function writerDistribuidorOperacional() {
 }
 const {
   agendarRetryImagemMagaluLocal,
-  agendarRetryImagemMercadoLivreLocal
+  agendarRetryImagemMercadoLivreLocal,
+  acordarJobMagaluPorIdentidade
 } = require("./modules/engine/importer/importer.service");
 
 const {
   iniciarOrquestradorEngine,
   iniciarCicloEntradaClonador,
   solicitarCicloEntradaClonador,
+  solicitarImportacaoMagalu,
   obterEstadoOrquestradorEngine
 } = require("./modules/engine/orchestrator.runner");
 const { solenoideGlobal } = require("./modules/solenoide/solenoide.service");
+const { readPressureSnapshot: readUniversalPressureSnapshot } = require("./modules/engine/universal-queue.repository");
 const {
   sanearExpiracaoOperacionalFilaItem
 } = require("./modules/engine/flow-manager/flow-manager.service");
@@ -1210,6 +1215,9 @@ let ultimoMotivoDisconnectWhatsApp = {};
 let geracoesSocketWhatsapp = {};
 let integracoesPorCliente = {};
 let sessoesMeta = {};
+let whatsappQuiescence;
+let whatsappSessionDeletion;
+let whatsappReconnectTimers;
 
 const FILA_FILE = "/data/fila.json";
 const CONFIG_FILE = "/data/config.json";
@@ -6100,16 +6108,15 @@ function removerIdsDeArray(lista, idsRemover) {
 function limparDestinoSessao(destino, idsRemover) {
   if (!destino || typeof destino !== "object") return;
 
-  if (destino.conexaoId && idsRemover.has(String(destino.conexaoId))) {
-    destino.conexaoId = "";
+  let sessaoRemovida = false;
+  for (const campo of ["conexaoId", "sessaoId", "idSessao", "sessao", "idConexao"]) {
+    if (destino[campo] && idsRemover.has(String(destino[campo]))) {
+      destino[campo] = "";
+      sessaoRemovida = true;
+    }
   }
-
-  if (destino.sessaoId && idsRemover.has(String(destino.sessaoId))) {
-    destino.sessaoId = "";
-  }
-
-  if (destino.idSessao && idsRemover.has(String(destino.idSessao))) {
-    destino.idSessao = "";
+  if (sessaoRemovida && destino.grupoJid && idsRemover.has(String(destino.grupoJid))) {
+    destino.grupoJid = "";
   }
 
   destino.sessoes = removerIdsDeArray(destino.sessoes, idsRemover);
@@ -6137,9 +6144,13 @@ function removerReferenciasSessao(ids = [], clienteId = null) {
   limparMapaDestinosPorSessao(config.destinosPorSessao, idsRemover);
   limparMapaDestinosPorSessao(destinosPorSessao, idsRemover);
 
-  for (const cfg of Object.values(configsPorCliente || {})) {
+  for (const [cfgClienteId, cfg] of Object.entries(configsPorCliente || {})) {
+    if (clienteId && cfgClienteId !== clienteId) continue;
     limparMapaDestinosPorSessao(cfg?.destinosPorSessao, idsRemover);
+    limparColecaoDestinos(cfg?.destinosInteligentes, idsRemover);
   }
+
+  limparColecaoDestinos(config?.destinosInteligentes, idsRemover);
 
   const clientes = clienteId
     ? [clienteId]
@@ -6162,6 +6173,61 @@ function removerReferenciasSessao(ids = [], clienteId = null) {
       });
     }
   }
+}
+
+function limparRadarPersistidoDaSessao(clienteId = "", sessaoId = "") {
+  const workspace = String(clienteId || "").trim();
+  const alvo = String(sessaoId || "").trim();
+  if (!workspace || !alvo) return { ok: false, reason: "radar_cleanup_identity_required" };
+
+  const atual = readClienteJson(workspace, "radar-config.json", null);
+  if (!atual || typeof atual !== "object" || Array.isArray(atual)) {
+    return { ok: true, changed: false, removedGroups: 0, remainingGroups: 0 };
+  }
+
+  const limpeza = limparRadarConfigSessao(atual, alvo);
+  if (limpeza.changed) {
+    writeClienteJson(workspace, "radar-config.json", limpeza.config);
+    whatsappIngressRadarRevision.set(workspace, (whatsappIngressRadarRevision.get(workspace) || 0) + 1);
+    while (whatsappIngressRadarRevision.size > MAX_WHATSAPP_INGRESS_RADAR_REVISIONS) {
+      whatsappIngressRadarRevision.delete(whatsappIngressRadarRevision.keys().next().value);
+    }
+    invalidarEscopoObservacaoIngressWhatsapp(workspace);
+  }
+
+  const verificado = readClienteJson(workspace, "radar-config.json", null);
+  if (radarConfigContemSessao(verificado, alvo)) {
+    const erro = new Error("radar_session_references_remain");
+    erro.code = "radar_session_references_remain";
+    throw erro;
+  }
+
+  return { ok: true, ...limpeza };
+}
+
+async function limparClonadorPersistidoDaSessao(clienteId = "", sessaoId = "") {
+  const workspace = String(clienteId || "").trim();
+  const alvo = String(sessaoId || "").trim();
+  if (!workspace || !alvo) throw new Error("clonador_cleanup_identity_required");
+  if (!clonadorGruposRepository || typeof clonadorGruposRepository.removerFontesDaSessao !== "function") {
+    throw new Error("clonador_session_cleanup_unavailable");
+  }
+
+  const removidas = await clonadorGruposRepository.removerFontesDaSessao(workspace, alvo);
+  const restantes = await clonadorGruposRepository.listarFontes(workspace);
+  const sobreviventes = restantes.filter(fonte => String(fonte?.sessaoId || "").trim() === alvo);
+  if (sobreviventes.length) throw new Error("clonador_session_references_remain");
+
+  atualizarFontesClonadorObservacaoIngress(restantes, { clienteId: workspace });
+
+  const ativas = restantes.filter(fonte => fonte?.ativo !== false);
+  if (!ativas.length && typeof clonadorGruposRepository.lerConfig === "function" &&
+      typeof clonadorGruposRepository.salvarConfig === "function") {
+    const configClonador = await clonadorGruposRepository.lerConfig(workspace);
+    if (configClonador?.ativo === true) await clonadorGruposRepository.salvarConfig(workspace, { ativo: false });
+  }
+
+  return { ok: true, removed: removidas.length, remaining: restantes.length, active: ativas.length };
 }
 
 function sessaoPertenceAoWorkspaceExclusivo(sessaoId = "", meta = {}, clienteId = "") {
@@ -7821,7 +7887,20 @@ function iniciarDiagnosticoRuntime() {
 iniciarDiagnosticoRuntime();
 const app = express(); // ðŸ‘ˆ MUITO IMPORTANTE ter isso
 const localWorkerService = criarLocalWorkerService({
-  onOpportunityResult: () => invalidarCacheFonteOficial("magalu")
+  onOpportunityResult: () => invalidarCacheFonteOficial("magalu"),
+  onIdentityResult: async ({ task, resultado }) => {
+    const acordado = await acordarJobMagaluPorIdentidade({ task, resultado });
+    if (acordado?.ok && acordado.acordado) {
+      const wake = solicitarImportacaoMagalu({ motivo: "magalu_identity_resultado_persistido" });
+      console.log("[MAGALU-IDENTITY-RESULT-WAKE]", {
+        taskId: task?.id || null,
+        jobAcordado: true,
+        wakeAgendado: wake?.agendado === true,
+        coalescido: wake?.coalescido === true
+      });
+    }
+    return acordado;
+  }
 });
 
 function capturarRawBody(req, res, buf) {
@@ -13092,6 +13171,7 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   DisconnectReason,
   downloadMediaMessage,
   prepareWAMessageMedia,
@@ -13103,6 +13183,7 @@ const {
 } = require("./modules/radar/whatsapp-media-materializer");
 const {
   ESTADOS_WHATSAPP,
+  resolverVersaoWhatsApp,
   auditarAuthSessao,
   classificarDisconnect,
   deveExibirQr,
@@ -13111,6 +13192,31 @@ const {
   recuperarCredsNoBoot,
   enumerarSessoesReconexaoBoot
 } = require("./modules/whatsapp/session-reconnect.service");
+const {
+  createSessionQuiescenceRegistry,
+  waitForSocketClose
+} = require("./modules/whatsapp/session-quiescence.service");
+const {
+  createSessionQuiescenceAdminCaller,
+  SAFE_SESSION_ID
+} = require("./modules/whatsapp/session-quiescence-admin-caller");
+whatsappQuiescence = createSessionQuiescenceRegistry();
+const {
+  resolverSessaoAutorizadaParaExclusao,
+  resolverAuthStoreSeguro,
+  createSessionDeletionRegistry,
+  createReconnectTimerRegistry,
+  aguardarPendenciasZeradas,
+  executarComTimeout
+} = require("./modules/whatsapp/session-delete.service");
+const {
+  limparColecaoDestinos,
+  colecaoContemVinculo,
+  limparRadarConfigSessao,
+  radarConfigContemSessao
+} = require("./modules/whatsapp/session-reference-cleanup.service");
+whatsappSessionDeletion = createSessionDeletionRegistry();
+whatsappReconnectTimers = createReconnectTimerRegistry();
 const {
   marcarSocketAtual,
   registrarListenerUnicoSocket,
@@ -15399,6 +15505,234 @@ const exigirAdminMasterEstrito = criarAdminMasterEstrito({
   getUsuarios: () => usuarios,
   usuarioEhAdminMaster
 });
+
+const { createMaintenanceOpsAuth } = require("./modules/whatsapp/maintenance-ops-auth");
+const maintenanceOpsAuth = createMaintenanceOpsAuth();
+function proprietarioRecepcaoWhatsappVerificado(workspaceId,sessionId){
+  const meta=sessoesMeta?.[sessionId];
+  return Boolean(SAFE_SESSION_ID.test(String(sessionId||"")) && meta?.id===sessionId && meta.tipo==="whatsapp" &&
+    (!meta.workspaceId||meta.workspaceId===workspaceId) && (!meta.clienteId||meta.clienteId===workspaceId) &&
+    canalPertenceAoWorkspace(meta,workspaceId,{usuarios}) &&
+    resolverClienteMensageiroPorSessao(sessionId).clienteIdMensageiro===workspaceId);
+}
+const whatsappReceptionFoundation=require("./modules/whatsapp/reception-foundation.service").createReceptionFoundation({
+  isOwned:proprietarioRecepcaoWhatsappVerificado,
+  isCurrent:(workspaceId,sessionId,socket)=>socketEhAtual(sessoes,sessionId,socket),
+  getScope:(workspaceId,sessionId)=>maintenanceOpsAuth.observationScope(sessionId,workspaceId),
+  getGroups:(workspaceId,sessionId)=>{
+    const scope=maintenanceOpsAuth.observationScope(sessionId,workspaceId);
+    if(!scope)return [];
+    const radar=resolverAlvoQuiescenciaSessaoAdmin(sessionId,workspaceId,{observationOnly:true,expectedGroups:scope.expectedGroups});
+    if(radar.ok&&radar.groups?.length)return radar.groups;
+    const configured=resolverEscopoContinuoObservacaoIngressWhatsapp({workspaceId,sessionId});
+    if(configured?.verified!==true||configured.groupIds.length>scope.expectedGroups)return [];
+    return configured.groupIds.map(id=>({id}));
+  },journal:whatsappIngressJournal
+});
+const exigirAdminOuMaintenanceOps = maintenanceOpsAuth.orAdmin(exigirAdminMasterEstrito);
+const whatsappQuiescenceAdminCaller = createSessionQuiescenceAdminCaller({
+  registry: whatsappQuiescence,
+  expectedWorkspaceId: obterClienteIdAdminMaster(),
+  resolveSessionTarget: resolverAlvoQuiescenciaSessaoAdmin,
+  quiesceSession: quiescerSessaoWhatsAppParaSnapshot,
+  resumeSession: liberarSessaoWhatsAppAposSnapshot,
+  recoverSession: recuperarSessaoWhatsAppAposFalhaQuiescencia,
+  startSession: sessaoId => reconectarSessaoWhatsAppSeguro(sessaoId, { origem: "admin_quiescence_resume" }),
+  logger: (event, payload) => console.log(event, payload)
+});
+
+function resolverAlvoQuiescenciaSessaoAdmin(sessionInput = "", workspaceId = obterClienteIdAdminMaster(), { observationOnly = false, expectedGroups = 0 } = {}) {
+  const sessionId = String(sessionInput || "").trim();
+  if (!SAFE_SESSION_ID.test(sessionId)) return { ok: false, reason: "session_id_invalid" };
+  // Only machine read handlers opt into birth observation. Recovery writes keep
+  // the original registered/owned/active/exact-group target checks below.
+  if (observationOnly && !sessoesMeta?.[sessionId] && !sessoes?.[sessionId]) {
+    return {ok:true,sessionId,workspaceId,exists:false,monitoredGroupCount:0,groups:[],authValid:false,runtimeCurrent:false};
+  }
+  if (resolverSessaoWhatsappRadarCliente(workspaceId, sessionId) !== sessionId) {
+    return { ok: false, reason: "session_identity_mismatch" };
+  }
+
+  const meta = sessoesMeta?.[sessionId];
+  if (!meta || meta.id !== sessionId || meta.tipo !== "whatsapp" ||
+      (meta.workspaceId && meta.workspaceId !== workspaceId) ||
+      (meta.clienteId && meta.clienteId !== workspaceId) ||
+      !canalPertenceAoWorkspace(meta, workspaceId, { usuarios }) ||
+      resolverClienteMensageiroPorSessao(sessionId).clienteIdMensageiro !== workspaceId) {
+    return { ok: false, reason: "session_owner_or_type_mismatch" };
+  }
+
+  const registered = listarSessoesWhatsappCliente(workspaceId).some(item =>
+    item.id === sessionId && item.sessaoId === sessionId && item.tipo === "whatsapp");
+  if (!registered) return { ok: false, reason: "session_not_registered" };
+
+  let radarConfig;
+  try { radarConfig = carregarRadarConfigCliente(workspaceId, { falharFechado: true }); }
+  catch { return { ok: false, reason: "radar_config_unavailable" }; }
+  if (!observationOnly && radarConfig.monitoramentoAtivo !== true) return { ok: false, reason: "radar_monitoring_inactive" };
+
+  const configuredSession = (radarConfig.sessoesWhatsappMonitoradas || []).find(item =>
+    resolverSessaoWhatsappRadarCliente(workspaceId, item?.sessaoId || "") === sessionId);
+  if (!observationOnly && !configuredSession) return { ok: false, reason: "session_not_in_radar_scope" };
+  const activeGroups = (configuredSession?.gruposMonitorados || []).filter(group => group?.ativo !== false);
+  const groupIds = activeGroups.map(group => String(group?.remoteJid || group?.grupoId || group?.id || "").trim());
+  if ((!observationOnly && !activeGroups.length) || groupIds.some(groupId => !/^\d+(?:-\d+)?@g\.us$/.test(groupId))) {
+    return { ok: false, reason: "radar_group_scope_invalid" };
+  }
+  const uniqueGroupIds = [...new Set(groupIds)].sort();
+  if (observationOnly && (!Number.isSafeInteger(expectedGroups) || uniqueGroupIds.length > expectedGroups)) {
+    return {ok:false,reason:"ops_target_scope_changed"};
+  }
+  const groupFingerprint = createHash("sha256").update(JSON.stringify(uniqueGroupIds)).digest("hex");
+
+  let authValid = false;
+  try { authValid = auditarAuthSessaoWhatsApp(sessionId).authValidaParaReconectar === true; } catch {}
+  const socket = sessoes?.[sessionId]?.sock || sessoes?.[sessionId] || null;
+  const listener = socket?.__optimusListeners?.["messages.upsert"];
+  const listenerCurrent = Boolean(listener && listener.emissor === socket.ev &&
+    listener.evento === "messages.upsert" && typeof listener.handler === "function");
+  const runtimeCurrent = Boolean(socket && socketEhAtual(sessoes, sessionId, socket) &&
+    ["open", "aberto"].includes(String(statusSessao?.[sessionId] || "").toLowerCase()) && listenerCurrent);
+
+  return {
+    ok: true,
+    sessionId,
+    workspaceId,
+    channelType: "whatsapp",
+    radarMonitored: radarConfig.monitoramentoAtivo === true && Boolean(configuredSession),
+    ...(observationOnly ? {exists:true,groups:activeGroups.map((g,i)=>({grupoId:groupIds[i],nome:g.nome||g.title||""}))} : {}),
+    monitoredGroupCount: uniqueGroupIds.length,
+    groupFingerprint,
+    authValid,
+    runtimeCurrent
+  };
+}
+
+const universalClaimFenceAdminCaller = createUniversalClaimFenceAdminCaller({
+  getPool: getEnginePool,
+  logger: (event, payload) => console.log(event, payload)
+});
+
+function exigirLoopbackQuiescenciaClaro(req, res, next) {
+  const autorizacao = whatsappQuiescenceAdminCaller.authorizeRequest(req);
+  if (!autorizacao.ok) {
+    return res.status(403).json({ ok: false, reason: autorizacao.reason });
+  }
+  return next();
+}
+
+function responderQuiescenciaClaro(operacao) {
+  return async (req, res) => {
+    try {
+      const resultado = await operacao(req);
+      return res.status(resultado.ok === false ? 409 : 200).json(resultado);
+    } catch (erro) {
+      console.log("[WHATSAPP-QUIESCENCE-ADMIN-ERRO]", JSON.stringify({
+        operation: operacao.name || "unknown",
+        reason: erro.code || erro.message || "operation_failed"
+      }));
+      return res.status(500).json({ ok: false, reason: "quiescence_operation_failed" });
+    }
+  };
+}
+
+// Read-only machine status also covers the absent/QR/zero-group phases.
+app.get("/admin/whatsapp/claro-quiescence/status", maintenanceOpsAuth.machineOnly, (req,res) => {
+  try { const result=estadoRuntimeMaintenanceOps(req); return res.status(result.ok?200:409).json(result); }
+  catch { return res.status(503).json({ok:false,reason:"ops_runtime_unavailable"}); }
+});
+app.get("/admin/whatsapp/claro-quiescence/status", exigirAdminOuMaintenanceOps, exigirLoopbackQuiescenciaClaro,
+  responderQuiescenciaClaro(req => whatsappQuiescenceAdminCaller.status(req)));
+app.post("/admin/whatsapp/claro-quiescence/pause", exigirAdminOuMaintenanceOps, exigirLoopbackQuiescenciaClaro,
+  responderQuiescenciaClaro(req => whatsappQuiescenceAdminCaller.pause(req)));
+app.post("/admin/whatsapp/claro-quiescence/snapshot", exigirAdminOuMaintenanceOps, exigirLoopbackQuiescenciaClaro,
+  responderQuiescenciaClaro(req => whatsappQuiescenceAdminCaller.snapshot(req)));
+app.post("/admin/whatsapp/claro-quiescence/resume", exigirAdminOuMaintenanceOps, exigirLoopbackQuiescenciaClaro,
+  responderQuiescenciaClaro(req => whatsappQuiescenceAdminCaller.resume(req)));
+app.post("/admin/whatsapp/claro-quiescence/recover", exigirAdminOuMaintenanceOps, exigirLoopbackQuiescenciaClaro,
+  responderQuiescenciaClaro(req => whatsappQuiescenceAdminCaller.recover(req)));
+
+// Machine reads may ensure passive instrumentation on the validated current
+// socket. They never change transport recovery, auth or commercial decisions.
+function estadoRuntimeMaintenanceOps(req) {
+  const target = resolverAlvoQuiescenciaSessaoAdmin(req.optimusOps.sessionId, req.optimusOps.workspaceId,
+    {observationOnly:true,expectedGroups:req.optimusOps.expectedGroups});
+  if (!target.ok) return {ok:false,reason:target.reason||"ops_target_scope_changed"};
+  const socket = sessoes?.[target.sessionId]?.sock || sessoes?.[target.sessionId] || null;
+  const nativeAttachment=target.exists===false ? {ok:true,reason:"session_absent"} :
+    whatsappReceptionFoundation.ensure({workspaceId:target.workspaceId,sessionId:target.sessionId,socket,
+      generation:Number(socket?.__optimusSocketGeracao||0),runtime:socket?.__optimusReceptionRuntime||{}});
+  const listener = socket?.__optimusListeners?.["messages.upsert"];
+  let attachment = null;
+  try { if (listener?.handler && typeof socket?.ev?.listeners === "function") attachment = socket.ev.listeners("messages.upsert").includes(listener.handler); } catch {}
+  const sessionRef = require("./modules/telemetria/operational-ref").operationalRef("session", target.workspaceId, target.sessionId);
+  const observation = whatsappIngressBoundary.status();
+  const filter = rows => (Array.isArray(rows) ? rows : []).filter(row => row.sessionRef === sessionRef);
+  const buffer = socket?.__optimusBufferRecovery?.snapshot?.();
+  return { ok: true, readOnly: true, targetSessionId: target.sessionId, workspaceId: target.workspaceId,
+    exists:target.exists, phase:target.exists===false?"absent":qrCodes?.[target.sessionId]?"qr":target.monitoredGroupCount===0?"configuring":target.runtimeCurrent?"open":"restoring",
+    qrAvailable:Boolean(qrCodes?.[target.sessionId]), epoch:whatsappQuiescence.status(target.sessionId).epoch,
+    guardPresent:buffer?.guardEnabled===true,
+    transportRecoveryPresent:Boolean(socket?.__optimusBufferRecovery),
+    nativeAttachment:{ok:nativeAttachment.ok,reason:nativeAttachment.reason||null,alreadyAttached:nativeAttachment.alreadyAttached===true},
+    receiverHistory:whatsappReceptionFoundation.history(target.workspaceId,target.sessionId),
+    monitoredGroupCount: target.monitoredGroupCount, expectedGroupCount:req.optimusOps.expectedGroups,
+    groupFingerprint:target.groupFingerprint||null, sessionRef, authReconnectable: target.authValid,
+    nativeReceiver:socket?.__optimusNativeReceiver?.snapshot?.()||null,
+    runtimeCurrent: target.runtimeCurrent, generation: Number(socket?.__optimusSocketGeracao || 0),
+    listenerRegistered: Boolean(listener && listener.emissor === socket?.ev), physicalAttachment: attachment,
+    buffer: buffer ? { pending: buffer.pending, recovered: buffer.recovered, closed: buffer.closed,
+      guardEnabled:buffer.guardEnabled,transportSession:buffer.transportSession } : null,
+    coverageState: observation.coverageState || observation.state,
+    generations: filter(observation.generations), finishedGenerations: filter(observation.finishedGenerations),
+    groupStats: filter(observation.groupStats), records: filter(observation.records), messages: filter(observation.messages) };
+}
+app.get("/admin/whatsapp/ingress-boundary", maintenanceOpsAuth.machineOnly, (req, res) => {
+  try { const result = estadoRuntimeMaintenanceOps(req); return res.status(result.ok ? 200 : 409).json(result); }
+  catch { return res.status(503).json({ ok: false, reason: "ops_runtime_unavailable" }); }
+});
+app.get("/admin/whatsapp/ingress-boundary/journal", maintenanceOpsAuth.machineOnly, async (req, res) => {
+  try {
+    const target = estadoRuntimeMaintenanceOps(req);
+    if (!target.ok) return res.status(409).json(target);
+    const archive = await whatsappIngressJournal.read();
+    return res.json({ ok: true, readOnly: true, sessionRef: target.sessionRef, state: archive.state,
+      records: archive.records.filter(row => row.sessionRef === target.sessionRef).slice(-200) });
+  } catch { return res.status(503).json({ ok: false, reason: "ops_journal_unavailable" }); }
+});
+
+function exigirLoopbackUniversalClaimFence(req, res, next) {
+  const autorizacao = universalClaimFenceAdminCaller.authorizeRequest(req);
+  if (!autorizacao.ok) return res.status(403).json({ ok: false, reason: autorizacao.reason });
+  return next();
+}
+
+function responderUniversalClaimFence(operacao) {
+  return async (req, res) => {
+    try {
+      const resultado = await operacao(req);
+      return res.status(resultado.ok === false ? 409 : 200).json(resultado);
+    } catch (erro) {
+      console.log("[UNIVERSAL-CLAIM-FENCE-ADMIN-ERRO]", JSON.stringify({
+        reason: erro.code || erro.message || "operation_failed"
+      }));
+      return res.status(500).json({ ok: false, reason: "claim_fence_operation_failed" });
+    }
+  };
+}
+
+app.get("/admin/universal-claim-fence/status", exigirAdminMasterEstrito,
+  exigirLoopbackUniversalClaimFence,
+  responderUniversalClaimFence(() => universalClaimFenceAdminCaller.status()));
+app.post("/admin/universal-claim-fence/drain", exigirAdminMasterEstrito,
+  exigirLoopbackUniversalClaimFence,
+  responderUniversalClaimFence(req => universalClaimFenceAdminCaller.requestDrain(req.usuario?.id || "admin_master")));
+app.post("/admin/universal-claim-fence/confirm", exigirAdminMasterEstrito,
+  exigirLoopbackUniversalClaimFence,
+  responderUniversalClaimFence(() => universalClaimFenceAdminCaller.confirmDrain()));
+app.post("/admin/universal-claim-fence/release", exigirAdminMasterEstrito,
+  exigirLoopbackUniversalClaimFence,
+  responderUniversalClaimFence(() => universalClaimFenceAdminCaller.release()));
 
 const telegramTeleRadarControlPlane = createTelegramTeleRadarControlPlane({ logger: console });
 
@@ -24176,6 +24510,13 @@ const registroEngineRadarPromise = registrarEventoBrutoEngineRadar({
     ...(coberturaTraceIdRadar ? { coberturaTraceId: coberturaTraceIdRadar } : {})
   }
 });
+// Observe completion of the EXISTING write; never await a new query or retry it.
+if (sock?.__optimusNativeReceiver) {
+  registroEngineRadarPromise.then(
+    result => sock.__optimusNativeReceiver?.engineResult(raw,result),
+    () => sock.__optimusNativeReceiver?.engineResult(raw,{ok:false})
+  );
+}
 if (radarIngressObservation.isActiveFor({
   workspaceId: diagnosticoWorkspaceId,
   sessionId: sessaoIdTexto,
@@ -27045,6 +27386,7 @@ const mensageiroV4Engine = new V4Engine({
   groupAllowed: (workspaceId, sessionId, groupId) => mensageiroV4OwnsSession(workspaceId, sessionId) &&
     (gruposPorSessao[sessionId] || []).some(g => String(g.id || g.jid || g.grupoId || "") === groupId),
   participantReady: sock => sock.__optimusMessengerLiveReady === true,
+  getCurrentSocket: sessionId=>sessoes[sessionId],
   recoveryDisabled: isMensageiroV3RecoveryDisabled,
   diagnostics: mensageiroV4Diagnostics,
   publicResources: createPublicResources({ dataDir: require("node:path").dirname(require("node:path").dirname(mensageiroV3Routes.store.filePath)), canUse: clienteTemRecursoPlano })
@@ -27056,7 +27398,9 @@ app.use("/mensageiro-v4", createV4Routes({
   canUseTarget: workspaceId => usuarioAtivoOperacional(workspaceId) && clienteTemRecursoMensageiro(workspaceId),
   listSessions: workspaceId => listarSessoesWhatsappCliente(workspaceId).map(s => ({ id: s.id,
     name: s.nomeAmigavel, connected: s.conectado === true,
-    liveReady: sessoes[s.id]?.__optimusMessengerLiveReady === true })),
+    liveReady: sessoes[s.id]?.__optimusMessengerLiveReady === true,
+    accountRef:sessoes[s.id]?.user?.id ? require("node:crypto").createHash("sha256")
+      .update("mensageiro:"+String(sessoes[s.id].user.id).replace(/:\d+@/,"@")).digest("hex") : null })),
   listGroups: (workspaceId, sessionId) => mensageiroV4OwnsSession(workspaceId, sessionId)
     ? (gruposPorSessao[sessionId] || []).map(g => ({ id: String(g.id || g.jid || g.grupoId || ""), name: String(g.nome || g.name || g.subject || "Grupo") })) : []
 }));
@@ -27121,6 +27465,15 @@ const mensageiroV3HandlerBridge = createHandlerBridge({
   },
   v3Handlers: createV3HandlerAdapters({ store: mensageiroV3Routes.store }),
   logger: payload => console.warn("[MENSAGEIRO-V3-BRIDGE-BLOCKED]", JSON.stringify(payload))
+});
+
+const mensageiroEventConsumer = require("./modules/mensageiro-v4/event-consumer").createMessengerConsumer({
+  dispatch: args => dispatchMensageiroV3Ingress(args),
+  human:args=>mensageiroV4Engine.observeHumanOutgoing(args),
+  current: ({sessionId,sock,emitter,onlineSince}) => socketEhAtual(sessoes,sessionId,sock)&&(!emitter||sock.ev===emitter)&&(!onlineSince||sock.__optimusMessengerOnlineSince===onlineSince),
+  active: usuarioAtivoOperacional,
+  planAllowed: clienteTemRecursoMensageiro,
+  onResult: result => { if(result.reason) console.warn("[MENSAGEIRO-CONSUMER]",JSON.stringify({reason:result.reason})); }
 });
 
 const ultimoDiagnosticoMensageiroV3 = new Map();
@@ -27254,10 +27607,10 @@ function iniciarMensageiroV3Scheduler() {
     return;
   }
   if (global.__optimusMensageiroV3SchedulerTimer) return;
-  const run = () => mensageiroV3Scheduler.tick().then(result => {
+  const run = () => { mensageiroV4Engine.wakeTimers(); return mensageiroV3Scheduler.tick().then(result => {
     for (const item of result.blocked || []) diagnosticoMensageiroV3({ card: "scheduled", reason: item.reason === "atraso_sem_replay" ? "PROGRAMACAO_NAO_ELEGIVEL" : item.reason });
     if ((result.ambiguous || []).length) diagnosticoMensageiroV3({ card: "scheduled", reason: "ACK_AMBIGUO" });
-  }).catch(error => console.warn("[MENSAGEIRO-V3-SCHEDULER-ERRO]", error.message));
+  }).catch(error => console.warn("[MENSAGEIRO-V3-SCHEDULER-ERRO]", error.message)); };
   run();
   global.__optimusMensageiroV3SchedulerTimer = setInterval(run, Number(process.env.MENSAGEIRO_V3_INTERVALO_MS || 60000));
 }
@@ -33330,6 +33683,15 @@ const id = normalizarSessaoId(
   nomeSessao
 );
 
+    const authStoreNovaSessao = resolverAuthStoreSeguro("/data", id);
+    const liberacaoRecriacao = whatsappSessionDeletion.releaseForRecreate(id, {
+      metadataExists: Boolean(sessoesMeta[id]),
+      authExists: fs.existsSync(authStoreNovaSessao)
+    });
+    if (!liberacaoRecriacao.ok) {
+      return res.status(409).json({ ok: false, erro: liberacaoRecriacao.reason });
+    }
+
     if (sessoesMeta[id]) {
       return res.status(400).json({
         ok: false,
@@ -33363,94 +33725,161 @@ console.log("[WHATSAPP]ðŸ’¾ Sesso criada e salva:", sessoesMeta[id]);
 });
 
 app.delete("/sessoes/:id", async (req, res) => {
+  let deleteToken = null;
+  let deleteSessionId = "";
   try {
-  const clienteId = getClienteId(req);
+    const clienteId = getClienteId(req);
+    const autorizacao = resolverSessaoAutorizadaParaExclusao({
+      requestedId: req.params.id,
+      actorWorkspaceId: clienteId,
+      actorRole: req.usuario?.papel || "",
+      explicitTargetWorkspaceId: req.body?.targetWorkspaceId,
+      explicitTargetSessionId: req.body?.confirmSessionId,
+      sessoesMeta,
+      normalizarSessaoId
+    });
+    if (!autorizacao.ok) {
+      return res.status(autorizacao.statusCode || 403).json({ ok: false, erro: autorizacao.reason });
+    }
 
-  const id = normalizarSessaoId(
-  clienteId,
-  req.params.id
-  );
+    const id = autorizacao.sessionId;
+    const ownerWorkspaceId = autorizacao.ownerWorkspaceId;
+    const authStorePath = resolverAuthStoreSeguro("/data", id);
+    const deletion = whatsappSessionDeletion.begin(id);
+    if (!deletion.ok) {
+      return res.status(409).json({ ok: false, erro: deletion.reason });
+    }
+    deleteToken = deletion.token;
+    deleteSessionId = id;
 
-const idsPossiveis = [...new Set([
-  id,
-  req.params.id
-])];
+    sessoesMeta[id] = {
+      ...sessoesMeta[id],
+      ativo: false,
+      status: "deleting",
+      deleteEpoch: deletion.epoch,
+      deleteRequestedAt: new Date().toISOString()
+    };
+    salvarSessoesMeta();
 
-    try {
-      if (sessoes[id]?.sock?.logout) {
-        await sessoes[id].sock.logout();
+    cancelarTimerReconexaoWhatsapp(id);
+    reconectando[id] = false;
+    inicializandoWhatsApp[id] = false;
+
+    const socket = sessoes[id]?.sock || sessoes[id] || null;
+    geracoesSocketWhatsapp[id] = Number(geracoesSocketWhatsapp[id] || socket?.__optimusSocketGeracao || 0) + 1;
+    delete sessoes[id];
+    statusSessao[id] = ESTADOS_WHATSAPP.APAGADA;
+
+    whatsappQuiescence.blockForDeletion(id);
+
+    const listeners = socket?.__optimusListeners && typeof socket.__optimusListeners === "object"
+      ? Object.values(socket.__optimusListeners)
+      : [];
+    for (const listener of listeners) {
+      try { listener?.emissor?.off?.(listener.evento, listener.handler); } catch { /* fence/geracao ainda bloqueiam */ }
+    }
+
+    if (socket && typeof socket.end === "function") {
+      await executarComTimeout(() => socket.end(), {
+        timeoutMs: 5000,
+        timeoutCode: "session_socket_close_timeout"
+      });
+    }
+
+    const drain = await aguardarPendenciasZeradas({
+      getPending: () => whatsappQuiescence.status(id).pending,
+      timeoutMs: 5000
+    });
+    if (!drain.ok) {
+      const error = new Error(drain.reason);
+      error.code = drain.reason;
+      throw error;
+    }
+
+    // Remove only the target session's persisted observation/binding references
+    // before deleting auth. Any failure remains fail-closed and leaves auth
+    // available for recovery rather than reporting a partial deletion.
+    limparRadarPersistidoDaSessao(ownerWorkspaceId, id);
+    await limparClonadorPersistidoDaSessao(ownerWorkspaceId, id);
+    removerReferenciasSessao([id], ownerWorkspaceId);
+    const idsRemovidos = new Set([id]);
+    const referenciasDestinoRestantes = colecaoContemVinculo(destinosPorCliente?.[ownerWorkspaceId], idsRemovidos) ||
+      colecaoContemVinculo(configsPorCliente?.[ownerWorkspaceId]?.destinosInteligentes, idsRemovidos) ||
+      colecaoContemVinculo(config?.destinosInteligentes, idsRemovidos) ||
+      Boolean(destinosPorSessao?.[id] || config?.destinosPorSessao?.[id]);
+    if (referenciasDestinoRestantes) {
+      const error = new Error("destination_session_references_remain");
+      error.code = "destination_session_references_remain";
+      throw error;
+    }
+    salvarDestinosClientes();
+    salvarConfigsClientes();
+    salvarConfig();
+
+    fs.rmSync(authStorePath, { recursive: true, force: true });
+    if (fs.existsSync(authStorePath)) {
+      const error = new Error("auth_store_delete_not_confirmed");
+      error.code = "auth_store_delete_not_confirmed";
+      throw error;
+    }
+
+    const quiescenceCleanup = whatsappQuiescence.discardAfterDeletion(id);
+    if (!quiescenceCleanup.ok) {
+      const error = new Error(quiescenceCleanup.reason);
+      error.code = quiescenceCleanup.reason;
+      throw error;
+    }
+
+    delete qrCodes[id];
+    delete statusSessao[id];
+    delete destinosPorSessao[id];
+    delete gruposPorSessao[id];
+    delete reconectando[id];
+    delete inicializandoWhatsApp[id];
+    delete tentativasReconexaoWhatsApp[id];
+    delete ultimoMotivoDisconnectWhatsApp[id];
+    delete geracoesSocketWhatsapp[id];
+    delete sessoesMeta[id];
+
+    const destinosCliente = destinosPorCliente?.[ownerWorkspaceId] || [];
+    const listasDestinosCliente = Array.isArray(destinosCliente)
+      ? [destinosCliente]
+      : Object.values(destinosCliente || {}).filter(Array.isArray);
+
+    for (const listaDestino of listasDestinosCliente) {
+      for (const destino of listaDestino) {
+        if (destino.conexaoId === id) destino.conexaoId = "";
+        if (Array.isArray(destino.sessoes)) destino.sessoes = destino.sessoes.filter(sessao => sessao !== id);
+        if (Array.isArray(destino.sessoesWhatsapp)) destino.sessoesWhatsapp = destino.sessoesWhatsapp.filter(sessao => sessao !== id);
       }
-    } catch (e) {
-      console.log("[AVISO] logout ignorado ao excluir:", e.message);
     }
-
-    try {
-      sessoes[id]?.sock?.end?.();
-    } catch (e) {
-      console.log("[AVISO] end ignorado ao excluir:", e.message);
-    }
-
-for (const sid of idsPossiveis) {
-  delete sessoes[sid];
-  delete qrCodes[sid];
-  delete statusSessao[sid];
-  delete destinosPorSessao[sid];
-  delete gruposPorSessao[sid];
-  delete reconectando[sid];
-  delete inicializandoWhatsApp[sid];
-  delete tentativasReconexaoWhatsApp[sid];
-  delete ultimoMotivoDisconnectWhatsApp[sid];
-  delete sessoesMeta[sid];
-
-  fs.rmSync("/data/auth_" + sid, {
-    recursive: true,
-    force: true
-  });
-}
-
-removerReferenciasSessao(idsPossiveis, clienteId);
-
-const destinosCliente = destinosPorCliente?.[clienteId] || [];
-
-const listasDestinosCliente = Array.isArray(destinosCliente)
-  ? [destinosCliente]
-  : Object.values(destinosCliente || {}).filter(Array.isArray);
-
-for (const listaDestino of listasDestinosCliente) {
-  for (const destino of listaDestino) {
-    if (destino.conexaoId && idsPossiveis.includes(destino.conexaoId)) {
-      destino.conexaoId = "";
-    }
-
-    if (Array.isArray(destino.sessoes)) {
-      destino.sessoes = destino.sessoes.filter(
-        s => !idsPossiveis.includes(s)
-      );
-    }
-
-    if (Array.isArray(destino.sessoesWhatsapp)) {
-      destino.sessoesWhatsapp = destino.sessoesWhatsapp.filter(
-        s => !idsPossiveis.includes(s)
-      );
-    }
-  }
-}
-
-salvarDestinosClientes();
-salvarConfigsClientes();
-salvarConfig();
 
     salvarSessoesMeta();
+
+    salvarDestinosClientes();
+    salvarConfigsClientes();
+    salvarConfig();
+
+    const completed = whatsappSessionDeletion.complete(id, deleteToken);
+    if (!completed.ok) throw new Error(completed.reason);
 
     return res.json({
       ok: true,
       message: "SessÃ£o excluÃ­da com sucesso",
-      id
+      id,
+      authorization: autorizacao.authorization
     });
   } catch (e) {
+    if (deleteSessionId && deleteToken) {
+      whatsappSessionDeletion.fail(deleteSessionId, deleteToken, e.code || "session_delete_failed");
+    }
+    console.log("[WHATSAPP-DELETE-ERRO]", JSON.stringify({
+      sessaoId: deleteSessionId || "",
+      motivo: e.code || "session_delete_failed"
+    }));
     return res.status(500).json({
       ok: false,
-      erro: e.message
+      erro: e.code || "session_delete_failed"
     });
   }
 });
@@ -34512,9 +34941,44 @@ function marcarSessaoWhatsAppMetaStatus(id, status) {
   salvarSessoesMeta();
 }
 
+function cancelarTimerReconexaoWhatsapp(sessaoId = "") {
+  return whatsappReconnectTimers.cancel(sessaoId);
+}
+
+function agendarReconexaoWhatsapp(sessaoId, atrasoMs, callback, origem = "indefinida") {
+  const id = String(sessaoId || "").trim();
+  if (!id || typeof callback !== "function") return null;
+  return whatsappReconnectTimers.schedule(id, atrasoMs, () => {
+    if (whatsappSessionDeletion?.isBlocked(id)) {
+      reconectando[id] = false;
+      console.log("[WHATSAPP-DELETE-BLOCK]", JSON.stringify({ sessaoId: id, operacao: "reconnect_timer", origem }));
+      return;
+    }
+    callback();
+  });
+}
+
 function reconectarSessaoWhatsAppSeguro(id, opcoes = {}) {
   const sessaoId = String(id || "").trim();
   if (!sessaoId) return Promise.resolve(null);
+
+  if (whatsappSessionDeletion?.isBlocked(sessaoId)) {
+    console.log("[WHATSAPP-DELETE-BLOCK]", JSON.stringify({
+      sessaoId,
+      operacao: "reconnect",
+      motivo: "session_delete_fence"
+    }));
+    return Promise.resolve(null);
+  }
+
+  if (whatsappQuiescence.isQuiescing(sessaoId)) {
+    console.log("[WHATSAPP-QUIESCENCE-BLOCK]", JSON.stringify({
+      sessaoId,
+      operacao: "reconnect",
+      motivo: "sessao_em_quiescencia"
+    }));
+    return Promise.resolve(null);
+  }
 
   console.log("[WHATSAPP-RECONNECT-SEGURO]", JSON.stringify({
     sessaoId,
@@ -34525,8 +34989,77 @@ function reconectarSessaoWhatsAppSeguro(id, opcoes = {}) {
   return iniciarWhatsApp(sessaoId, opcoes.force === true);
 }
 
+async function quiescerSessaoWhatsAppParaSnapshot(id, opcoes = {}) {
+  const sessaoId = String(id || "").trim();
+  if (!sessaoId) return { ok: false, reason: "session_id_required" };
+  return whatsappQuiescence.quiesce(sessaoId, {
+    ...opcoes,
+    endSocket: async () => {
+      const socket = sessoes[sessaoId]?.sock || sessoes[sessaoId] || null;
+      const expectedGeneration = Number(
+        geracoesSocketWhatsapp[sessaoId] || socket?.__optimusSocketGeracao || 0
+      );
+      const closed = await waitForSocketClose(socket, {
+        timeoutMs: opcoes.socketCloseTimeoutMs,
+        expectedGeneration,
+        getCurrentGeneration: () => Number(
+          geracoesSocketWhatsapp[sessaoId] || socket?.__optimusSocketGeracao || 0
+        ),
+        logger: event => console.log("[WHATSAPP-QUIESCENCE-CLOSE]", JSON.stringify({
+          target: "claro",
+          sessaoId,
+          ...event
+        }))
+      });
+      try { socket?.ev?.removeAllListeners?.(); } catch { /* old socket is discarded; cleanup is best effort */ }
+      const current = sessoes[sessaoId]?.sock || sessoes[sessaoId] || null;
+      if (!current || current === socket) {
+        delete sessoes[sessaoId];
+        qrCodes[sessaoId] = null;
+        reconectando[sessaoId] = false;
+        inicializandoWhatsApp[sessaoId] = false;
+        statusSessao[sessaoId] = ESTADOS_WHATSAPP.OFFLINE;
+      }
+      return closed;
+    }
+  });
+}
+
+function autorizarSnapshotAuthSessao(sessaoId, epoch) {
+  return whatsappQuiescence.assertSnapshotAllowed(sessaoId, epoch);
+}
+
+function liberarSessaoWhatsAppAposSnapshot(sessaoId, epoch) {
+  return whatsappQuiescence.resume(sessaoId, epoch);
+}
+
+function recuperarSessaoWhatsAppAposFalhaQuiescencia(sessaoId, epoch) {
+  return whatsappQuiescence.recover(sessaoId, epoch);
+}
+
 async function iniciarWhatsApp(id, force = false) {
   console.log("[WHATSAPP] Iniciando sesso:", id, "force:", force);
+
+  if (whatsappSessionDeletion?.isBlocked(id)) {
+    console.log("[WHATSAPP-DELETE-BLOCK]", JSON.stringify({
+      sessaoId: id,
+      operacao: "start",
+      motivo: "session_delete_fence"
+    }));
+    return null;
+  }
+
+  const quiescenceEpochAtStart = typeof whatsappQuiescence !== "undefined"
+    ? whatsappQuiescence.status(id).epoch
+    : 0;
+  if (typeof whatsappQuiescence !== "undefined" && whatsappQuiescence.isQuiescing(id)) {
+    console.log("[WHATSAPP-QUIESCENCE-BLOCK]", JSON.stringify({
+      sessaoId: id,
+      operacao: "start",
+      motivo: "sessao_em_quiescencia"
+    }));
+    return null;
+  }
 
   const chaveSessao = id;
   const statusAtual = statusSessao[chaveSessao];
@@ -34602,8 +35135,17 @@ async function iniciarWhatsApp(id, force = false) {
   let sock;
   let socketGeracao = "";
   try {
-    const { state, saveCreds } = await useMultiFileAuthState("/data/auth_" + id);
-    const { version } = await fetchLatestBaileysVersion();
+    const authState = await useMultiFileAuthState("/data/auth_" + id);
+    const authStateQuiescence = whatsappQuiescence.wrapAuthState(id, authState);
+    const { state, saveCreds } = authStateQuiescence;
+    if (whatsappQuiescence.status(id).epoch !== quiescenceEpochAtStart) {
+      inicializandoWhatsApp[id] = false;
+      statusSessao[id] = ESTADOS_WHATSAPP.OFFLINE;
+      return null;
+    }
+    const protocol = await resolverVersaoWhatsApp({ fetchLatestWaWebVersion, fetchLatestBaileysVersion });
+    const { version } = protocol;
+    console.log("[WHATSAPP-PROTOCOL-VERSION]", JSON.stringify({ sessaoId: id, ...protocol }));
     const socketGeracaoPrevista = Number(geracoesSocketWhatsapp[id] || 0) + 1;
     const contextoSocketBaileys = criarContextoSocketBaileys({
       clienteId: clienteIdMensageiro,
@@ -34617,14 +35159,18 @@ async function iniciarWhatsApp(id, force = false) {
       contexto: contextoSocketBaileys
     });
 
-    const bufferRecovery = require("./modules/whatsapp/baileys-buffer-recovery.service.js").createBufferRecovery({
-      workspaceId: clienteIdMensageiro, sessionId: id,
-      isCurrent: emitter => Boolean(sock && socketEhAtual(sessoes, id, sock) && sock.ev === emitter),
-      report: stage => console.log("[WHATSAPP-BUFFER-RECOVERY]", JSON.stringify({ session: "servcel_target", stage }))
+    const bootstrapObserverBase = whatsappIngressBoundary.bootstrapObserver({
+      workspaceId:clienteIdMensageiro,sessionId:id,generation:socketGeracaoPrevista
     });
-    const bootstrapObserver = whatsappIngressBoundary.bootstrapObserver({
-      workspaceId: clienteIdMensageiro, sessionId: id, generation: socketGeracaoPrevista
+    const reception=whatsappReceptionFoundation.prepare({
+      workspaceId:clienteIdMensageiro,sessionId:id,generation:socketGeracaoPrevista,
+      suppressionDiagnostics:Boolean(maintenanceOpsAuth.observationScope(id,clienteIdMensageiro)),
+      radarScope:clienteIdMensageiro===obterClienteIdAdminMaster()
+        ? {...carregarRadarConfigCliente(clienteIdMensageiro,{falharFechado:true}),workspaceId:clienteIdMensageiro}:null,
+      bootstrapObserver:bootstrapObserverBase,
+      report:stage=>console.log("[WHATSAPP-BUFFER-RECOVERY]",JSON.stringify({stage}))
     });
+    const bufferRecovery=reception.recovery,bootstrapObserver=reception.bootstrapObserver;
     sock = makeWASocket({
       version,
       auth: state,
@@ -34642,6 +35188,13 @@ async function iniciarWhatsApp(id, force = false) {
       browser: ["Chrome", "Desktop", "1.0.0"]
     });
 
+    if (whatsappQuiescence.status(id).epoch !== quiescenceEpochAtStart) {
+      try { await sock?.end?.(); } catch { /* close best effort; no auth deletion */ }
+      inicializandoWhatsApp[id] = false;
+      statusSessao[id] = ESTADOS_WHATSAPP.OFFLINE;
+      return null;
+    }
+
     Object.defineProperty(sock, "__optimusBufferRecovery", { value: bufferRecovery });
     const registroSocket = marcarSocketAtual({
       sessoes,
@@ -34652,8 +35205,18 @@ async function iniciarWhatsApp(id, force = false) {
       motivo: force ? "reconnect_force" : "boot_reconnect"
     });
     socketGeracao = registroSocket.socketGeracao || sock.__optimusSocketGeracao || "";
+    try {
+      const nativeRuntime={protocolVersion:version.slice(),protocolSource:protocol.source||"unknown"};
+      for(const [name,field] of [["@whiskeysockets/baileys","baileysVersion"],["libsignal","signalVersion"]]) {
+        try { nativeRuntime[field]=JSON.parse(fs.readFileSync(path.join(__dirname,"node_modules",name,"package.json"),"utf8")).version; } catch { /* metadata unavailable */ }
+      }
+      Object.defineProperty(sock,"__optimusReceptionRuntime",{value:nativeRuntime,configurable:true});
+      reception.bind(sock,nativeRuntime);
+    } catch { /* Read-only native diagnostics must not prevent socket startup. */ }
+    bufferRecovery?.continueOfflineBatches(sock, bootstrapObserver);
     try { whatsappIngressBoundary.trackSocket({ workspaceId: clienteIdMensageiro, sessionId: id, sock, generation: socketGeracao }); } catch { /* diagnostics only */ }
-    sock.ev.on("creds.update", async () => {
+    sock.ev.on("creds.update", () => {
+      void whatsappQuiescence.run(id, "creds.update", async () => {
       registrarTelemetriaCredsUpdate({
         contexto: contextoSocketBaileys,
         socketAtual: socketEhAtual(sessoes, id, sock),
@@ -34681,6 +35244,12 @@ async function iniciarWhatsApp(id, force = false) {
           erro: e.message || "erro_save_creds"
         }));
       }
+      }).catch(e => {
+        console.log("[WHATSAPP-AUTH-SAVE-ERRO]", JSON.stringify({
+          sessaoId: id,
+          erro: e.message || "erro_save_creds"
+        }));
+      });
     });
   } catch (e) {
     inicializandoWhatsApp[id] = false;
@@ -34723,6 +35292,26 @@ registrarListenerUnicoSocket({
     } catch { /* Optional diagnostics cannot block the shared listener. */ }
   },
   handler: async ({ messages = [], type } = {}) => {
+  sock.__optimusNativeReceiver?.packet?.({messages,type}, "callback");
+  if(!sock.__optimusNativeReceiver)sock.__optimusBufferRecovery?.observeNativeBoundary?.({messages,type}, "callback");
+  if (typeof whatsappQuiescence !== "undefined" && whatsappQuiescence.isQuiescing(id)) {
+    console.log("[WHATSAPP-QUIESCENCE-BLOCK]", JSON.stringify({
+      sessaoId: id,
+      socketGeracao,
+      operacao: "messages.upsert",
+      motivo: "sessao_em_quiescencia"
+    }));
+    return;
+  }
+  let releaseIngressCallback = () => {};
+  if (typeof whatsappQuiescence !== "undefined") {
+    try {
+      releaseIngressCallback = whatsappQuiescence.enter(id, "messages.upsert");
+    } catch {
+      return;
+    }
+  }
+  try {
   try { whatsappIngressBoundary.mark("callback", { workspaceId: clienteIdMensageiro, sessionId: id, sock, emitter: whatsappIngressEmitter, current: socketEhAtual(sessoes, id, sock), messages, upsertType: type }); } catch { /* diagnostics only */ }
   try {
     radarIngressObservation.observeUpsert({
@@ -34799,8 +35388,11 @@ registrarListenerUnicoSocket({
   for (let indiceMensagem = 0; indiceMensagem < messages.length; indiceMensagem += 1) {
     try {
       const mensagem = messages[indiceMensagem];
+      const upsertTypeMensagem=sock.__optimusBufferRecovery?.originalUpsertType?.(mensagem,type)??type;
       try { whatsappIngressBoundary.mark("listener", { workspaceId: clienteIdMensageiro, sessionId: id, sock, emitter: whatsappIngressEmitter, message: mensagem }); } catch { /* diagnostics only */ }
-      if (sock.__optimusBufferRecovery?.shouldSuppressMessage(mensagem)) {
+      const bufferSuppressed = sock.__optimusBufferRecovery?.shouldSuppressMessage(mensagem, type, Number(socketGeracao));
+      sock.__optimusBufferRecovery?.observeNativeDecision?.(mensagem, Boolean(bufferSuppressed));
+      if (bufferSuppressed) {
         try { whatsappIngressBoundary.mark("early", { workspaceId: clienteIdMensageiro, sessionId: id, sock, emitter: whatsappIngressEmitter, reason: "buffer_recovery_suppressed", message: mensagem }); } catch { /* diagnostics only */ }
         radarIngressObservation.recordStage({ workspaceId: clienteIdMensageiro, sessionId: id, sock,
           message: mensagem, stage: "listener_gate", decision: "ignored", reason: "buffer_recovery_suppressed" });
@@ -34862,6 +35454,11 @@ registrarListenerUnicoSocket({
         continue;
       }
 
+      // Independent consumer: enqueue after the unchanged native guards and
+      // before awaiting Radar. Private/group work never holds shared ingress.
+      mensageiroEventConsumer.message({ workspaceId:clienteIdMensageiro, sessionId:id,
+        sock, message:mensagem, type:upsertTypeMensagem, diagnostic:gerenteDiagnosticV2 });
+
       const execucaoRadar = await executarConsumidorMensagemIsolado({
         consumidor: "radar",
         contexto: contextoListenerCobertura,
@@ -34872,7 +35469,7 @@ registrarListenerUnicoSocket({
           sessaoId: id,
           sock,
           diagnosticoWorkspaceId: clienteIdMensageiro,
-          upsertType: type,
+          upsertType: upsertTypeMensagem,
           coberturaTraceId
           });
         }
@@ -34890,68 +35487,6 @@ registrarListenerUnicoSocket({
         engineExpected: execucaoRadar?.ok === true && Number(resultadoRadar?.links) > 0,
         generation: socketGeracao
       });
-
-      const mensagemGrupoV3 = String(mensagem?.key?.remoteJid || "").endsWith("@g.us");
-      const gerenteDispatchStartedAtV2 = gerenteDiagnosticV2 ? Date.now() : 0;
-      gerenteDiagnosticV2?.("card_scope", "manager_dispatch_started", { result: "ok" });
-      const execucaoGerente = await executarConsumidorMensagemIsolado({
-        consumidor: "mensageiro_gerente",
-        contexto: contextoListenerCobertura,
-        executar: () => mensagemGrupoV3 && dispatchMensageiroV3Ingress({
-          clienteId: clienteIdMensageiro,
-          sessaoId: id,
-          card: "groupManager",
-          sock,
-          mensagem,
-          planoLiberado: clienteTemRecursoMensageiro(clienteIdMensageiro),
-          diagnosticV2: gerenteDiagnosticV2,
-          upsertType: type
-        })
-      });
-      const resultadoGerente = execucaoGerente.resultado;
-      try { whatsappIngressBoundary.mark("mensageiro_gerente", { workspaceId: clienteIdMensageiro, sessionId: id, sock, emitter: whatsappIngressEmitter, message: mensagem,
-        decision: execucaoGerente?.ok === false ? "error" : resultadoGerente?.ok === true ? "accepted" : resultadoGerente?.ignorada ? "ignored" : "rejected",
-        reason: execucaoGerente?.ok === false ? "consumer_error" : resultadoGerente?.motivo || "other" }); } catch { /* diagnostics only */ }
-      gerenteDiagnosticV2?.("card_scope", "manager_dispatch_completed", {
-        result: execucaoGerente.ok === false ? "blocked" : "ok",
-        durationMs: gerenteDispatchStartedAtV2 ? Date.now() - gerenteDispatchStartedAtV2 : undefined
-      });
-
-      if (resultadoGerente?.bloqueada !== true) {
-        const execucaoComando = await executarConsumidorMensagemIsolado({
-          consumidor: "mensageiro_comando",
-          contexto: contextoListenerCobertura,
-          executar: () => mensagemGrupoV3 && dispatchMensageiroV3Ingress({
-            clienteId: clienteIdMensageiro,
-            sessaoId: id,
-            card: "commands",
-            sock,
-            mensagem,
-            planoLiberado: clienteTemRecursoMensageiro(clienteIdMensageiro),
-            upsertType: type
-          })
-        });
-        try { whatsappIngressBoundary.mark("mensageiro_comando", { workspaceId: clienteIdMensageiro, sessionId: id, sock, emitter: whatsappIngressEmitter, message: mensagem,
-          decision: execucaoComando?.ok === false ? "error" : execucaoComando?.resultado?.ok === true ? "accepted" : execucaoComando?.resultado?.ignorada ? "ignored" : "rejected",
-          reason: execucaoComando?.ok === false ? "consumer_error" : execucaoComando?.resultado?.motivo || "other" }); } catch { /* diagnostics only */ }
-      }
-
-      const execucaoAtendimento = await executarConsumidorMensagemIsolado({
-        consumidor: "mensageiro_atendimento",
-        contexto: contextoListenerCobertura,
-        executar: () => !mensagemGrupoV3 && dispatchMensageiroV3Ingress({
-          clienteId: clienteIdMensageiro,
-          sessaoId: id,
-          card: "attendance",
-          sock,
-          mensagem,
-          planoLiberado: clienteTemRecursoMensageiro(clienteIdMensageiro),
-          upsertType: type
-        })
-      });
-      if (!mensagemGrupoV3) try { whatsappIngressBoundary.mark("mensageiro_atendimento", { workspaceId: clienteIdMensageiro, sessionId: id, sock, emitter: whatsappIngressEmitter, message: mensagem,
-        decision: execucaoAtendimento?.ok === false ? "error" : execucaoAtendimento?.resultado?.ok === true ? "accepted" : execucaoAtendimento?.resultado?.ignorada ? "ignored" : "rejected",
-        reason: execucaoAtendimento?.ok === false ? "consumer_error" : execucaoAtendimento?.resultado?.motivo || "other" }); } catch { /* diagnostics only */ }
 
       const execucaoClonador = await executarConsumidorMensagemIsolado({
         consumidor: "clonador_grupos",
@@ -35016,6 +35551,9 @@ registrarListenerUnicoSocket({
     sessaoId: id,
     totalMensagensLote: messages.length
   });
+  } finally {
+    releaseIngressCallback();
+  }
   }
 });
 
@@ -35068,15 +35606,8 @@ sock.ev.on("group-participants.update", async (evento) => {
       return;
     }
 
-    await dispatchMensageiroV3Ingress({
-      clienteId: clienteIdMensageiro,
-      sessaoId: id,
-      sock,
-      evento,
-      card: evento?.action === "add" ? "welcome" :
-        ["remove", "leave"].includes(evento?.action) ? "farewell" : "",
-      planoLiberado: clienteTemRecursoMensageiro(clienteIdMensageiro)
-    });
+    mensageiroEventConsumer.participants({ workspaceId:clienteIdMensageiro,
+      sessionId:id, sock, event:evento });
   } catch (e) {
     console.log("[ERRO]âš ï¸ Erro evento Mensageiro:", e.message);
   }
@@ -35084,6 +35615,26 @@ sock.ev.on("group-participants.update", async (evento) => {
 
   sock.ev.on("connection.update", async (update) => {
     const { connection, qr, lastDisconnect } = update;
+    if (whatsappSessionDeletion?.isBlocked(id)) {
+      console.log("[WHATSAPP-DELETE-BLOCK]", JSON.stringify({
+        sessaoId: id,
+        socketGeracao,
+        operacao: "connection.update",
+        connection: connection || (qr ? "connection.qr" : "connection.update"),
+        motivo: "session_delete_fence"
+      }));
+      return;
+    }
+    if (whatsappQuiescence.isQuiescing(id)) {
+      console.log("[WHATSAPP-QUIESCENCE-BLOCK]", JSON.stringify({
+        sessaoId: id,
+        socketGeracao,
+        operacao: "connection.update",
+        connection: connection || (qr ? "connection.qr" : "connection.update"),
+        motivo: "sessao_em_quiescencia"
+      }));
+      return;
+    }
     if (update.receivedPendingNotifications === true) {
       sock.__optimusMessengerLiveReady = true;
       sock.__optimusMessengerOnlineSince = Date.now();
@@ -35214,8 +35765,28 @@ salvarSessoesMeta();
         const backoffMs = authNoClose.authValidaParaReconectar
           ? calcularBackoffMs(tentativasReconexaoWhatsApp[id])
           : 0;
+        const reconnectEpochScheduled = whatsappQuiescence.status(id).epoch;
 
-        setTimeout(() => {
+        agendarReconexaoWhatsapp(id, backoffMs, () => {
+          const reconnectState = whatsappQuiescence.status(id);
+          if (reconnectState.epoch !== reconnectEpochScheduled) {
+            reconectando[id] = false;
+            console.log("[WHATSAPP-QUIESCENCE-BLOCK]", JSON.stringify({
+              sessaoId: id,
+              operacao: "stale_reconnect_backoff",
+              motivo: "geracao_de_quiescencia_alterada"
+            }));
+            return;
+          }
+          if (whatsappQuiescence.isQuiescing(id)) {
+            reconectando[id] = false;
+            console.log("[WHATSAPP-QUIESCENCE-BLOCK]", JSON.stringify({
+              sessaoId: id,
+              operacao: "reconnect_backoff",
+              motivo: "sessao_em_quiescencia"
+            }));
+            return;
+          }
           if (!usuarioAtivoOperacional(clienteIdMensageiro)) {
             logUsuarioInativoOperacional(clienteIdMensageiro, "whatsapp_reconexao_automatica");
             reconectando[id] = false;
@@ -35237,7 +35808,7 @@ salvarSessoesMeta();
             statusSessao[id] = ESTADOS_WHATSAPP.OFFLINE;
             reconectando[id] = false;
           });
-        }, backoffMs);
+        }, "connection_close_backoff");
       }
     }
   });
@@ -35398,7 +35969,9 @@ function iniciarExecutorFilaUniversalReal() {
     if (executorFilaUniversalRodando || modoMotorReal !== "UNIVERSAL") return;
     executorFilaUniversalRodando = true;
     try {
-      for (const usuario of usuarios) {
+      const usuariosUniversais = process.env.DEMAND_SCHEDULER_UNIVERSAL_MODE === "active"
+        ? demandScheduler.ordenarWorkspaces(usuarios,{contextKey:"universal_executor",universal:true}) : usuarios;
+      for (const usuario of usuariosUniversais) {
         const workspaceId = String(usuario?.id || "").trim();
         if (!workspaceId || usuario.ativo === false) continue;
         try {
@@ -35498,6 +36071,45 @@ const promessaBootstrapEngine = initEngineDatabase()
 
     iniciarOrquestradorEngine({
       intervaloMs: 120000,
+      getUniversalPressure: ["shadow","active"].includes(process.env.UNIVERSAL_PRESSURE_MODE) ? async () => {
+        if (modoMotorReal !== "UNIVERSAL" || !["shadow","active"].includes(process.env.UNIVERSAL_PRESSURE_MODE)) return null;
+        const workspaceIds = listarClientesValidosEngineProcessor();
+        const snapshot = await readUniversalPressureSnapshot({ pool:getEnginePool(), workspaceIds,
+          destinationKeys:workspaceIds.flatMap(workspaceId => (destinosPorCliente?.[workspaceId] || [])
+            .filter(d=>d?.ativo !== false && (d.id || d.destinoId))
+            .map(d=>({workspaceId,destinationId:String(d.id || d.destinoId)}))) });
+        const readOriginModes = () => require("./modules/solenoide/universal-demand").readOriginModes({
+          radar:()=>carregarRadarConfigCliente(obterClienteIdAdminMaster(),{falharFechado:true}),
+          teleradar:()=>{
+            const {ACCOUNT_ID_INTERNO,ACCOUNT_SCOPE,FEATURE}=require("./modules/teleradar-control-plane/control-plane.service");
+            const {createOperationalConfigRepository}=require("./modules/teleradar/operational-config.repository");
+            const admin=usuarios.find(u=>u?.papel === "admin_master");
+            if (!admin?.id) throw new Error("admin_context_missing");
+            return createOperationalConfigRepository({context:{clientId:admin.id,workspaceId:admin.id,
+              scope:ACCOUNT_SCOPE,feature:FEATURE,accountIdInterno:ACCOUNT_ID_INTERNO}}).get();
+          }
+        });
+        const originModes=await readOriginModes();
+        Object.defineProperty(snapshot,"contextProvider",{value:()=>({
+          originModes,readOriginModes,
+          scheduler:demandScheduler,
+          getWorkspace:workspaceId=>({
+            operational:avaliarWorkspaceEngineOperacional(workspaceId,{log:false}).elegivelEngine === true && configsPorCliente?.[workspaceId]?.automacaoAtiva === true,
+            destinations:destinosPorCliente?.[workspaceId] || [],
+            configCliente:configsPorCliente?.[workspaceId] || {},configGlobal:config,
+            marketplaceEnabled:marketplace=>{
+              const validator=require("./modules/engine/validator.service");
+              return validator.marketplaceAtivoClienteEngine(workspaceId,marketplace,listarMarketplacesAtivosEngineProcessor()) &&
+                validator.credenciaisValidasEngine(validator.obterIntegracaoClienteEngine(integracoesPorCliente,workspaceId,marketplace),marketplace);
+            },
+            checkOpportunity:(oferta,destinations)=>diagnosticarDisponibilidadeEnvioWorkspace(workspaceId,{
+              configCliente:configsPorCliente?.[workspaceId] || {},oferta,
+              destinosCompativeis:destinations.map(destino=>({destino}))
+            }).ok
+          })
+        })});
+        return snapshot;
+      } : undefined,
       getAutoGateRadarOperational: () => {
         const radarConfig = carregarRadarConfigCliente(obterClienteIdAdminMaster(), { falharFechado: true });
         return {
@@ -35535,6 +36147,9 @@ const promessaBootstrapEngine = initEngineDatabase()
       getIntegracoesPorCliente: () => integracoesPorCliente,
       getMarketplacesAtivosPorCliente: listarMarketplacesAtivosEngineProcessor,
       getDepsImportador: () => ({
+        ...(process.env.SOLENOID_UNIVERSAL_MODE === "active" ? {
+          regularSelecaoImportacao:entrada=>solenoideGlobal.regularSelecaoImportacao(entrada)
+        } : {}),
         importarMercadoLivre,
         importarAmazon,
         importarShopee,
@@ -35807,10 +36422,10 @@ const sessoesParaReconectar = decisoesReconexaoBoot
   .map(decisao => decisao.sessaoId);
 
     sessoesParaReconectar.forEach((id, index) => {
-      setTimeout(() => {
+      agendarReconexaoWhatsapp(id, 3000 + index * 4000, () => {
         console.log("[WHATSAPP] Reconectando sesso:", id);
         reconectarSessaoWhatsAppSeguro(id, { origem: "boot_automatico" });
-      }, 3000 + index * 4000);
+      }, "boot_automatico");
     });
 
   }, 3000);
