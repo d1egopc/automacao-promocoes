@@ -1061,6 +1061,7 @@ async function tratarEventoGrupoMensageiro({
     const selecionado = selecionarEventoGrupo(config, sessaoId, grupoId, acao);
     if (!selecionado) return;
     const { mensagem, imagem, envio, perfilId } = selecionado;
+    if (!String(mensagem || "").trim() && !String(imagem || "").trim()) return;
     if (exigirTransporteAutorizado && typeof protegerTransporte !== "function") return;
     const sockGrupo = typeof protegerTransporte === "function"
       ? protegerTransporte({ perfilId: perfilId || "__legacy__", virtual: !perfilId,
@@ -1068,7 +1069,9 @@ async function tratarEventoGrupoMensageiro({
       : sock;
     if (!sockGrupo) return;
 
-for (const participante of participantes) {
+for (const entrada of participantes) {
+  const participante = typeof entrada === "string" ? entrada : String(entrada?.id || entrada?.lid || "");
+  if (!participante) continue;
 
   console.log(
     "📱 PARTICIPANTE:",

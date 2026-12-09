@@ -49,6 +49,9 @@ test("autorização rejeita destino, sessão e configuração privada divergente
   const pv={...base,groupId:"5511888888888@s.whatsapp.net",originalContext:{card:"attendance"}};
   assert.equal(await repo.call("authorize_original",pv),true);
   assert.equal(await repo.call("authorize_original",{...pv,sessionId:"outra"}),false);
+  fs.writeFileSync(path.join(client,"mensageiro-config.json"),JSON.stringify({atendimentosPorPerfil:{[P]:{configurado:true,ativo:true,sessaoIndependente:true,sessaoAtendimentoId:"sessao_pv"}}}));
+  assert.equal(await repo.call("authorize_original",{...pv,sessionId:"sessao_pv"}),true);
+  assert.equal(await repo.call("authorize_original",pv),false);
   fs.writeFileSync(path.join(client,"mensageiro-config.json"),JSON.stringify({atendimentosPorPerfil:{[P]:{configurado:true,ativo:false}}}));
   assert.equal(await repo.call("authorize_original",pv),false);
  }finally{await repo.close();}
@@ -66,4 +69,18 @@ test("perfil virtual legado não assume perfis reais nem outra sessão",async()=
     perfis:[{id:P,ativo:true,sessaoId:S,grupos:[G]}]}}));
   assert.equal(await repo.call("authorize_original",input),false);
  }finally{await repo.close();}
+});
+
+test("grupos especificos e atendimento legado respeitam a sessao sem perfil duplicado",async()=>{
+ const O="outro@g.us";
+ fs.writeFileSync(config,JSON.stringify({[W]:{ativo:true,perfis:[{id:P,ativo:true,sessaoId:S,grupos:[G],modulos:{comandos:{ativo:true,comandos:[{id:"especifico",ativo:true,gruposConfigurados:true,grupos:[O]}]}}}]}}));
+ const repo=new V4Repository({filePath:file});
+ try {
+  const input={workspaceId:W,sessionId:S,profileId:P,groupId:O,originalContext:{card:"commands",sourceGroup:O,commandId:"especifico"}};
+  assert.equal(await repo.call("authorize_original",input),true);
+  assert.equal(await repo.call("authorize_original",{...input,groupId:G,originalContext:{...input.originalContext,sourceGroup:G}}),false);
+  const saved=path.join(dir,"clientes",W,"mensageiro-config.json");fs.rmSync(saved,{force:true});
+  fs.writeFileSync(config,JSON.stringify({[W]:{ativo:true,sessaoId:S,perfis:[],atendimento:{ativo:true,sessaoId:S}}}));
+  assert.equal(await repo.call("authorize_original",{workspaceId:W,sessionId:S,profileId:"__legacy__",groupId:"5511888888888@s.whatsapp.net",originalContext:{card:"attendance",virtual:true}}),true);
+ } finally {await repo.close();}
 });

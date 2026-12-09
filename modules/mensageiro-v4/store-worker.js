@@ -30,7 +30,8 @@ function originalAuthorized(w, a) {
     const matches = virtual ? [{ id:"__legacy__", ativo:true, sessaoId:a.sessionId, grupos:config.grupos || [],
       modulos:{ comandos:{ativo:true}, boasVindas:{ativo:config.boasVindasAtivo === true},
         despedida:{ativo:config.despedidaAtivo === true}, programacoes:{ativo:true} } }] :
-      profiles.filter(p => p?.id === a.profileId && p.ativo === true && !p.removidoEm && p.sessaoId === a.sessionId);
+      profiles.filter(p => p?.id === a.profileId && p.ativo === true && !p.removidoEm &&
+        (context.card === "attendance" || p.sessaoId === a.sessionId));
     if (matches.length !== 1) return false;
     const p = matches[0], card = context.card;
     if (card === "attendance") {
@@ -40,8 +41,9 @@ function originalAuthorized(w, a) {
       try { saved = JSON.parse(fs.readFileSync(file, "utf8")); }
       catch (error) { if (error?.code !== "ENOENT" || !virtual) throw error; saved = {}; }
       const pv = virtual ? (saved?.atendimento || config?.atendimento || saved) : saved?.atendimentosPorPerfil?.[p.id];
-      const session = pv?.sessaoAtendimentoId || pv?.sessaoId || config?.atendimento?.sessaoAtendimentoId || config?.sessaoId;
-      return Boolean(pv && (virtual || pv.configurado === true) && (!session || session === a.sessionId) &&
+      const session = virtual ? pv?.sessaoAtendimentoId || pv?.sessaoId || config?.sessaoId :
+        pv?.sessaoIndependente === true ? pv?.sessaoAtendimentoId || pv?.sessaoId : p.sessaoId;
+      return Boolean(pv && (virtual || pv.configurado === true) && session === a.sessionId &&
         [pv.ativo, pv.atendimentoAtivo, pv.faqAtivo, pv.fluxosAtivo, pv.respostasRapidasAtivo].some(x => x === true));
     }
     if (config.ativo !== true || !/^[A-Za-z0-9_:-]+@g\.us$/.test(context.sourceGroup || "")) return false;

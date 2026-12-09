@@ -37,6 +37,17 @@ jobs:
     needs: baseline
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: optimus_messenger_v4_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d optimus_messenger_v4_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     outputs:
       report: ${{ steps.report.outputs.report }}
     steps:
@@ -55,6 +66,18 @@ jobs:
           node --test tests/telemetria-permanent-contract.test.cjs
           node --test tests/telemetria-operacional.test.cjs
           node --test tests/telemetria-prepared-input.test.cjs
+      - name: Financial compatibility on disposable PostgreSQL
+        env:
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+        run: |
+          set -euo pipefail
+          if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^(index\.js|modules/mensageiro|modules/manual-v2/manual-universal-credit\.js|modules/engine/universal-credit-sources\.repository\.js)'; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            test -z "${DATABASE_URL:-}"
+            export V4_FIXTURE_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+            test -n "$V4_FIXTURE_SERVER_HOST"
+            node --test tests/mensageiro-v4-credit-scope.postgres.test.cjs tests/mensageiro-original-credit.postgres.test.cjs
+          fi
       - name: Existing Guardian and essential protections
         env:
           BASE_SHA: ${{ needs.baseline.outputs.source }}

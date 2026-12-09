@@ -81,7 +81,8 @@ async function entrada(clienteId, grupo, participante) {
     const envios = await entrada("workspace_a", grupo, `55110000000${index}@s.whatsapp.net`);
     assert.equal(envios.length, 1, `perfil ${index} envia somente uma vez`);
     assert.equal(envios[0].jid, grupo);
-    assert.equal(envios[0].payload.caption, `Ola ${perfis[index].id}`);
+    assert.equal(envios[0].payload.caption, `@55110000000${index} Ola ${perfis[index].id}`);
+    assert.deepEqual(envios[0].payload.mentions, [`55110000000${index}@s.whatsapp.net`]);
     assert.deepEqual(envios[0].payload.image, Buffer.from(`imagem-${perfis[index].id}`));
   }
 
@@ -113,7 +114,8 @@ async function entrada(clienteId, grupo, participante) {
   storage.setMensageiroCliente("workspace_a", { perfis: [...depois.perfis, legado] });
   const legadoEnvios = await entrada("workspace_a", "legado@g.us", "5511000000088@s.whatsapp.net");
   assert.equal(legadoEnvios.length, 1, "fallback legado continua disponivel para perfil antigo sem marcador");
-  assert.equal(legadoEnvios[0].payload.text, "Global antiga");
+  assert.equal(legadoEnvios[0].payload.text, "@5511000000088 Global antiga");
+  assert.deepEqual(legadoEnvios[0].payload.mentions, ["5511000000088@s.whatsapp.net"]);
 
   const perfisComandos = [perfil("cmd_a", "cmd_a@g.us", ""), perfil("cmd_b", "cmd_b@g.us", "")];
   for (const item of perfisComandos) item.modulos.comandos.ativo = true;
@@ -128,6 +130,7 @@ async function entrada(clienteId, grupo, participante) {
     const socket = sock();
     await service.tratarMensagemGrupoComando({
       clienteId: "workspace_a", sessaoId: "sessao_compartilhada", sock: socket, planoLiberado: true,
+      enviarAutorizado: ({grupoId, payload}) => socket.sendMessage(grupoId, payload),
       mensagem: {
         key: { remoteJid: item.grupos[0], participant: "5511000000077@s.whatsapp.net", fromMe: false,
           id: `teste_${item.id}` },
@@ -147,12 +150,13 @@ async function entrada(clienteId, grupo, participante) {
   welcome.modulos.gerente.ativo = false;
   manager.modulos.boasVindas.ativo = false;
   manager.modulos.gerente.ativo = true;
-  assert.equal(storage.validarPerfisMensageiro([welcome, manager]).length, 2,
-    "mesma sessao/grupo pode ser compartilhada por modulos distintos");
+  storage.setMensageiroCliente("workspace_a", {perfis:[welcome,manager]});
+  assert.equal((await entrada("workspace_a", compartilhado, "5511000000081@s.whatsapp.net")).length, 1,
+    "mesma sessao/grupo com modulos distintos seleciona somente boas-vindas");
   manager.modulos.boasVindas.ativo = true;
-  assert.throws(() => storage.validarPerfisMensageiro([welcome, manager]),
-    error => error?.code === "grupo_duplicado_em_perfis" && error?.modulo === "boasVindas",
-    "mesmo modulo/grupo/sessao em dois perfis e rejeitado");
+  storage.setMensageiroCliente("workspace_a", {perfis:[welcome,manager]});
+  assert.equal((await entrada("workspace_a", compartilhado, "5511000000082@s.whatsapp.net")).length, 0,
+    "ambiguidade de perfis para o mesmo modulo bloqueia envio duplicado");
 
   const horario = "2026-08-24T14:59:00.000Z";
   const programacao = (id, perfilId, grupo, imagem) => ({

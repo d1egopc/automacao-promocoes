@@ -20,6 +20,7 @@ const {
   listarVinculosContatoPerfilCliente,
   salvarVinculoContatoPerfilCliente,
   removerVinculoContatoPerfilCliente,
+  sessaoPertenceAoCliente,
   encontrarGatilhoAtendimento
 } = deps;
 
@@ -111,8 +112,9 @@ router.post("/perfis/:perfilId/atendimento", (req, res) => {
   const dados = req.body?.config && typeof req.body.config === "object"
     ? req.body.config
     : req.body || {};
-  const sessaoInformada = String(dados.sessaoId || dados.sessaoAtendimentoId || "");
-  if (sessaoInformada && sessaoInformada !== perfil.sessaoId) {
+  const sessaoInformada = String(dados.sessaoAtendimentoId || dados.sessaoId || "");
+  if (sessaoInformada && (typeof sessaoPertenceAoCliente === "function"
+    ? sessaoPertenceAoCliente(clienteId, sessaoInformada) !== true : sessaoInformada !== perfil.sessaoId)) {
     return res.status(400).json({ ok: false, codigo: "sessao_divergente" });
   }
   try {
@@ -135,7 +137,7 @@ router.get("/perfis/:perfilId/contatos", (req, res) => {
   if (!perfil) {
     return res.status(404).json({ ok: false, codigo: "perfil_nao_encontrado" });
   }
-  const vinculos = listarVinculosContatoPerfilCliente(clienteId, perfil.sessaoId)
+  const vinculos = listarVinculosContatoPerfilCliente(clienteId, getAtendimentoConfigPerfilCliente(clienteId, perfil.id).sessaoId)
     .filter(item => item.perfilId === perfil.id);
   return res.json({ ok: true, perfilId: perfil.id, vinculos });
 });

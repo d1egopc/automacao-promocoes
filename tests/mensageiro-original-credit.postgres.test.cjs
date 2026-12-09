@@ -1,6 +1,7 @@
 "use strict";
 // Disposable PostgreSQL fixture only; never use production connection strings.
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto");
+const sources=require("../modules/engine/universal-credit-sources.repository");
 const {Client,Pool}=require("pg"),{SQL_SCHEMA_FINANCEIRO_V1}=require("../modules/financeiro/financeiro.schema"),{prepararModoOperacionalReal}=require("../modules/engine/universal-runtime-bootstrap"),balance=require("../modules/engine/universal-credits.repository"),{V4Repository}=require("../modules/mensageiro-v4/repository"),{Credits}=require("../modules/mensageiro-v4/credits");
 const cfg={host:"127.0.0.1",port:55439,user:"postgres",database:"optimus_messenger_v4_fixture",connectionTimeoutMillis:5000},schema="original_credit_"+crypto.randomBytes(6).toString("hex"),epoch="2026-10-25T10:00:00.000Z",G="fixture@g.us";
 let admin,pool,root,repo,created=false,previousData;
@@ -23,10 +24,14 @@ test("origem original usa ledger real: escopo, reserva, ACK, repeticao e reinici
  const args={...context,parentKey:"original:"+"a".repeat(64),slot:1,revalidate:async()=>{},content:{text:"fixture"},transport:async(_,o)=>{sends++;return {key:{id:o.messageId}};}};
  await assert.rejects(()=>credits.send({...args,workspaceId:"fixture_b"}),/credit_scope_blocked/);
  const result=await credits.send(args);let b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.balance,2);assert.equal(b.reserved,1);
+ const totals=await sources.totalsTx(pool,{epoch,workspaceId:"fixture_a"});assert.equal(totals.held,1);
  await assert.rejects(()=>credits.send(args),/outbound_duplicate_no_replay/);assert.equal(sends,1);
  const ack={sessionId:context.sessionId,updates:[{key:{id:result.key.id,remoteJid:G,fromMe:true},update:{status:3}}]};await credits.observe(ack);await credits.observe(ack);b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.balance,1);assert.equal(b.reserved,0);
  await assert.rejects(()=>credits.send({...args,slot:2,revalidate:async()=>{throw Error("context_changed");}}),/context_changed/);b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.balance,1);assert.equal(b.reserved,0);
- await assert.rejects(()=>credits.send({...args,slot:3,transport:async()=>{throw Error("connection_lost");}}),/connection_lost/);b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.reserved,1);
+ let ambiguousId="";
+ await assert.rejects(()=>credits.send({...args,slot:3,transport:async(_,o)=>{ambiguousId=o.messageId;throw Error("connection_lost");}}),/connection_lost/);b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.reserved,1);
  const row=(await repo.call("outbound_targets")).find(x=>x.workspaceId==="fixture_a");assert.ok(row);credits=mk();await credits.recover({discover:true});b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.balance,1);assert.equal(b.reserved,1);
+ const recoveredAck={sessionId:context.sessionId,updates:[{key:{id:ambiguousId,remoteJid:G,fromMe:true},update:{status:3}}]};await credits.observe(recoveredAck);await credits.observe(recoveredAck);
+ b=await balance.readBalance({pool,workspaceId:"fixture_a"});assert.equal(b.balance,0);assert.equal(b.reserved,0);
  const other=await balance.readBalance({pool,workspaceId:"fixture_b"});assert.equal(other.balance,0);assert.equal(other.reserved,0);
 });

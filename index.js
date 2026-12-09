@@ -27289,6 +27289,7 @@ app.post("/radar/adicionar-fila", async (req, res) => {
 app.use("/mensageiro", criarRotasMensageiro({
   getClienteId,
   usuarioTemRecurso,
+  sessaoPertenceAoCliente: (clienteId, sessaoId) => Boolean(sessoesMeta?.[sessaoId] && canalPertenceAoWorkspace(sessoesMeta[sessaoId], clienteId, { usuarios })),
   getMensageiroCliente: mensageiro.getMensageiroCliente,
   setMensageiroCliente: mensageiro.setMensageiroCliente,
   getAtendimentoConfigCliente: clienteId => mensageiro.getMensageiroCliente(clienteId).atendimento || {},
@@ -27518,14 +27519,8 @@ async function dispatchMensageiroV3Ingress({ clienteId, sessaoId, card, mensagem
 
 function getSockMensageiroLegacySeguro(sessaoId) {
   const id = String(sessaoId || "").trim();
-  const meta = sessoesMeta?.[id] || {};
-  const workspaceId = String(meta.workspaceId || meta.clienteId || "").trim();
-  try {
-    if (workspaceId && mensageiroV3Routes.fence.v3Required(workspaceId)) return null;
-  } catch (error) {
-    console.warn("[MENSAGEIRO-V3-FENCE-BLOCKED]", error?.message || String(error));
-    return null;
-  }
+  // V3/V4 dispatch is retired; the original scheduler is the sole consumer.
+  // Transport still verifies workspace, session, group and the financial hold.
   return sessoes[id];
 }
 
