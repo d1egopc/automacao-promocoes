@@ -475,6 +475,13 @@ async function executarRespostaAtendimento({ sock, jid, resposta, clienteId = ""
     await sock.sendPresenceUpdate?.("paused", jidFinal);
   } catch {}
 
+  if (tipo === "imagem_texto" && resposta?.imagem) {
+    const imagem = String(resposta.imagem);
+    const image = imagem.startsWith("data:image/") ? Buffer.from(imagem.split(",")[1] || "", "base64") : { url: imagem };
+    await sock.sendMessage(jidFinal, { image, caption: conteudo });
+    return true;
+  }
+
   if (tipo === "imagemUrl") {
     logMensageiroJson("[MENSAGEIRO-ATENDIMENTO-ENVIO-TENTANDO]", {
       clienteId,

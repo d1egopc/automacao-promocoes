@@ -87,15 +87,16 @@ function createV3HandlerAdapters({ store } = {}) {
     return buildV3HandlerConfig(store.getProfile(workspaceId, profileId));
   };
   const withConfig = args => ({ ...args, clienteId: args.workspaceId || args.clienteId, configOverride: configFor(args) });
+  const withProtectedTransport = args => ({ ...withConfig(args), exigirTransporteAutorizado: true });
   return {
-    commands: args => require("../mensageiro/service").tratarMensagemGrupoComando(withConfig(args)),
-    attendance: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args)),
+    commands: args => require("../mensageiro/service").tratarMensagemGrupoComando({ ...withConfig(args), sock: undefined }),
+    attendance: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withProtectedTransport(args)),
     groupManager: args => require("../mensageiro/gerente.service").tratarMensagemGrupoGerente(withConfig(args)),
-    welcome: args => require("../mensageiro/service").tratarEventoGrupoMensageiro(withConfig(args)),
-    farewell: args => require("../mensageiro/service").tratarEventoGrupoMensageiro(withConfig(args)),
-    faq: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args)),
-    flows: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args)),
-    quickReplies: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args))
+    welcome: args => require("../mensageiro/service").tratarEventoGrupoMensageiro(withProtectedTransport(args)),
+    farewell: args => require("../mensageiro/service").tratarEventoGrupoMensageiro(withProtectedTransport(args)),
+    faq: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withProtectedTransport(args)),
+    flows: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withProtectedTransport(args)),
+    quickReplies: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withProtectedTransport(args))
   };
 }
 

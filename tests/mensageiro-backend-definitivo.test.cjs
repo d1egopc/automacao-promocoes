@@ -2,7 +2,7 @@
 // The restored Mensageiro is the only active engine. Keep the critical gate,
 // exercising its real routes, isolated workspaces, triggers and financial path.
 const test=require("node:test"), assert=require("node:assert/strict"), {spawnSync}=require("node:child_process"), fs=require("node:fs"),path=require("node:path");
-const files=["mensageiro-original-credit-identity.test.cjs","mensageiro-original-credits.test.cjs","mensageiro-original-outbox.test.cjs","mensageiro-original-pv-imagem.test.cjs","mensageiro-original-grupo-escopo.test.cjs","mensageiro-grupo-envio.test.cjs","mensageiro-bot-comandos.test.cjs","mensageiro-programacoes.test.cjs","mensageiro-atendimento-perfil-pv.test.cjs","mensageiro-multiperfil-isolamento.test.cjs"];
+const files=["mensageiro-original-credit-identity.test.cjs","mensageiro-original-credits.test.cjs","mensageiro-original-outbox.test.cjs","mensageiro-original-pv-imagem.test.cjs","mensageiro-adapter-transport-isolation.test.cjs","mensageiro-v4-historico.test.cjs","mensageiro-original-grupo-escopo.test.cjs","mensageiro-grupo-envio.test.cjs","mensageiro-bot-comandos.test.cjs","mensageiro-programacoes.test.cjs","mensageiro-atendimento-perfil-pv.test.cjs","mensageiro-multiperfil-isolamento.test.cjs"];
 test("motor original: financeiro, perfis, grupos, atendimento e programacoes",()=>{
  const env={...process.env}; delete env.NODE_TEST_CONTEXT;
  const run=spawnSync(process.execPath,["--test","--test-reporter=tap",...files.map(f=>path.join(__dirname,f))],{encoding:"utf8",env,timeout:120000,maxBuffer:4*1024*1024});

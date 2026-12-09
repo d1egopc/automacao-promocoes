@@ -456,6 +456,8 @@ class V4Engine {
           clienteId: workspaceId,
           sessaoId: sessionId,
           sock: guardedSocket,
+          protegerTransporte: () => guardedSocket,
+          ...(card === "commands" ? { enviarAutorizado: ({ grupoId, payload }) => guardedSocket.sendMessage(grupoId, payload) } : {}),
           mensagem: message,
           evento: event,
           planoLiberado: true,
