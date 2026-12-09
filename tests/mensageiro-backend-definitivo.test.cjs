@@ -5,7 +5,7 @@ const test=require("node:test"), assert=require("node:assert/strict"), {spawnSyn
 const files=["mensageiro-original-credit-identity.test.cjs","mensageiro-original-credits.test.cjs","mensageiro-original-outbox.test.cjs","mensageiro-original-grupo-escopo.test.cjs","mensageiro-grupo-envio.test.cjs","mensageiro-bot-comandos.test.cjs","mensageiro-programacoes.test.cjs","mensageiro-atendimento-perfil-pv.test.cjs","mensageiro-multiperfil-isolamento.test.cjs"];
 test("motor original: financeiro, perfis, grupos, atendimento e programacoes",()=>{
  const env={...process.env}; delete env.NODE_TEST_CONTEXT;
- const run=spawnSync(process.execPath,["--test",...files.map(f=>path.join(__dirname,f))],{encoding:"utf8",env,timeout:120000,maxBuffer:4*1024*1024});
+ const run=spawnSync(process.execPath,["--test","--test-reporter=tap",...files.map(f=>path.join(__dirname,f))],{encoding:"utf8",env,timeout:120000,maxBuffer:4*1024*1024});
  assert.equal(run.status,0,`${run.error?.message||""}\n${(run.stdout||"").slice(-12000)}\n${(run.stderr||"").slice(-3000)}`);
  assert.match(run.stdout,/^# tests [1-9]\d*/m); assert.match(run.stdout,/^# skipped 0$/m);
 });
