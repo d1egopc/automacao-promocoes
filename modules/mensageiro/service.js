@@ -399,7 +399,10 @@ async function resolverJidPrivadoMensageiro(sock, jid, contexto = {}) {
 
   for (const contato of coletarPossiveisContatosMensageiro(sock)) {
     const jidResolvido = extrairJidWhatsappDeContato(contato, jidOriginal);
-    if (jidResolvido) return jidResolvido;
+    if (jidResolvido) {
+      registrarMapeamentoLidMensageiro(sock, jidOriginal, jidResolvido);
+      return jidResolvido;
+    }
   }
 
   const jidOnWhatsApp = await tentarResolverLidViaOnWhatsApp(sock, jidOriginal);
@@ -921,36 +924,48 @@ async function tratarMensagemPrivadaAtendimento(dados = {}) {
   return executarAtendimentoPrivadoExclusivo(chave, () => processarMensagemPrivadaAtendimento(dados));
 }
 
+function selecionarEventoGrupo(config, sessaoId, grupoId, acao) {
+  const modulo = acao === "add" ? "boasVindas" :
+    ["remove", "leave"].includes(acao) ? "despedida" : "";
+  if (!modulo || !config?.ativo || !grupoId) return null;
+  const perfis = Array.isArray(config.perfis) ? config.perfis : [];
+  if (!perfis.length) {
+    if (config.sessaoId && config.sessaoId !== sessaoId) return null;
+    if (Array.isArray(config.grupos) && config.grupos.length && !config.grupos.includes(grupoId)) return null;
+    if (config[modulo + "Ativo"] !== true) return null;
+    return { perfilId: "", mensagem: config["mensagem" + (modulo === "boasVindas" ? "BoasVindas" : "Despedida")],
+      imagem: config["imagem" + (modulo === "boasVindas" ? "BoasVindas" : "Despedida")],
+      envio: config[modulo + "Envio"] || {} };
+  }
+  const elegiveis = perfis.filter(perfil => {
+    if (!perfil || perfil.ativo !== true || perfil.removidoEm || perfil.sessaoId !== sessaoId) return false;
+    const m = perfil.modulos?.[modulo];
+    if (!m || m.ativo !== true) return false;
+    const grupos = m.gruposConfigurados === true ? m.grupos : perfil.grupos;
+    return Array.isArray(grupos) && grupos.includes(grupoId);
+  });
+  if (elegiveis.length !== 1) return null;
+  const perfil = elegiveis[0], dados = perfil.modulos[modulo].configuracao || {};
+  return { perfilId: perfil.id, mensagem: dados.mensagem, imagem: dados.imagem, envio: dados.envio || {} };
+}
+
 async function tratarEventoGrupoMensageiro({
   clienteId,
   sessaoId,
   sock,
-  evento
+  evento,
+  configOverride = null
 }) {
   try {
-    const config = getMensageiroCliente(clienteId);
-
-    if (!config?.ativo) return;
-    if (config.sessaoId && config.sessaoId !== sessaoId) return;
+    const config = configOverride || getMensageiroCliente(clienteId);
 
     const grupoId = evento.id;
     const participantes = evento.participants || [];
     const acao = evento.action;
 
-    if (!grupoPermitido(clienteId, grupoId)) return;
-
-    if (acao === "add" && !config.boasVindasAtivo) return;
-    if ((acao === "remove" || acao === "leave") && !config.despedidaAtivo) return;
-
-    const mensagem =
-      acao === "add"
-        ? obterMensagemBoasVindas(clienteId)
-        : obterMensagemDespedida(clienteId);
-
-    const imagem =
-      acao === "add"
-        ? config.imagemBoasVindas
-        : config.imagemDespedida;
+    const selecionado = selecionarEventoGrupo(config, sessaoId, grupoId, acao);
+    if (!selecionado) return;
+    const { mensagem, imagem, envio, perfilId } = selecionado;
 
 for (const participante of participantes) {
 
@@ -962,8 +977,7 @@ for (const participante of participantes) {
   const numero = String(participante).split("@")[0];
   const jidOriginal = normalizarJidMensageiro(participante);
   const destinoPrivado =
-    await resolverJidPrivadoMensageiro(sock, jidOriginal, { clienteId, sessaoId }) ||
-    jidOriginal;
+    await resolverJidPrivadoMensageiro(sock, jidOriginal, { clienteId, sessaoId });
 
   if (!destinoPrivado || destinoPrivado === "status@broadcast" || destinoPrivado.endsWith("@newsletter") || destinoPrivado.endsWith("@g.us")) {
     continue;
@@ -976,7 +990,7 @@ for (const participante of participantes) {
 
     // ANTI DUPLICAÇÃO
 const chaveEvento =
-  `${clienteId}:${sessaoId}:${grupoId}:${participante}:${acao}`;
+  `${clienteId}:${perfilId}:${sessaoId}:${grupoId}:${participante}:${acao}`;
 
 const agora = Date.now();
 const ultimo =
@@ -995,7 +1009,17 @@ eventosMensageiroRecentes.set(
   agora
 );
 
-      if (imagem) {
+      if (envio.destino === "grupo") {
+        const mention = /^\d+@s\.whatsapp\.net$/.test(destinoPrivado) ? destinoPrivado : "";
+        const prefixo = mention ? `@${mention.split("@")[0]} ` : "";
+        const textoGrupo = prefixo + textoFinal;
+        const mostrarImagem = imagem && envio.modoGrupo !== "texto";
+        const payload = mostrarImagem
+          ? { image: String(imagem).startsWith("data:image") ? Buffer.from(String(imagem).split(",")[1] || "", "base64") : { url: String(imagem) }, caption: textoGrupo }
+          : { text: textoGrupo };
+        if (mention) payload.mentions = [mention];
+        await sock.sendMessage(grupoId, payload);
+      } else if (imagem) {
   const imagemStr = String(imagem);
 
   if (imagemStr.startsWith("data:image")) {

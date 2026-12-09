@@ -1,0 +1,26 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const data=fs.mkdtempSync(path.join(os.tmpdir(),"mensageiro-original-grupo-"));
+process.env.DATA_DIR=data;
+const storage=require("../modules/mensageiro/storage");
+const service=require("../modules/mensageiro/service");
+test.after(()=>fs.rmSync(data,{recursive:true,force:true}));
+
+test("eventos respeitam workspace, sessão, perfil e grupo, sem adotar perfil ambíguo",async()=>{
+  const group="teste@g.us",participant="5511999999999@s.whatsapp.net",sent=[];
+  const socket={sendMessage:async(jid,payload)=>{sent.push({jid,payload});return {key:{id:"fixture"}};}};
+  const profile=(id,session,text)=>({id,ativo:true,sessaoId:session,grupos:[group],modulos:{
+    boasVindas:{ativo:true,configuracao:{mensagem:text}},despedida:{ativo:true,configuracao:{mensagem:"Tchau "+text}}
+  }});
+  storage.setMensageiroCliente("ws_a",{ativo:true,perfis:[profile("a","sessao_a","Olá A")]});
+  storage.setMensageiroCliente("ws_b",{ativo:true,perfis:[profile("b","sessao_b","Olá B")]});
+  const event=action=>({id:group,action,participants:[participant]});
+  const dispatch=(clienteId,sessaoId,acao)=>service.tratarEventoGrupoMensageiro({clienteId,sessaoId,sock:socket,evento:event(acao)});
+  await dispatch("ws_a","sessao_b","add");assert.equal(sent.length,0);
+  await dispatch("ws_a","sessao_a","add");assert.equal(sent.length,1);assert.equal(sent[0].payload.text,"Olá A");
+  await dispatch("ws_a","sessao_a","add");assert.equal(sent.length,1);
+  await dispatch("ws_b","sessao_b","add");assert.equal(sent.length,2);assert.equal(sent[1].payload.text,"Olá B");
+  await dispatch("ws_b","sessao_b","remove");assert.equal(sent.length,3);assert.equal(sent[2].payload.text,"Tchau Olá B");
+  storage.setMensageiroCliente("ws_a",{ativo:true,perfis:[profile("a","sessao_a","A"),profile("outro","sessao_a","Outro")]});
+  await dispatch("ws_a","sessao_a","remove");assert.equal(sent.length,3);
+});
