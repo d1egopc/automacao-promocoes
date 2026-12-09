@@ -1,6 +1,7 @@
 const eventosMensageiroRecentes = new Map();
 const atendimentosPrivadosEmExecucao = new Map();
 const eventosPrivadosRespondidos = new Map();
+const comandosRecentes = new Map();
 const DEDUPE_EVENTO_PRIVADO_MS = 24 * 60 * 60 * 1000;
 const MAX_EVENTOS_PRIVADOS_RESPONDIDOS = 5000;
 
@@ -780,7 +781,9 @@ async function processarMensagemPrivadaAtendimento({
   sock,
   mensagem,
   planoLiberado = false,
-  configOverride = null
+  configOverride = null,
+  protegerTransporte = null,
+  exigirTransporteAutorizado = false
 } = {}) {
   try {
     if (planoLiberado !== true) return;
@@ -818,6 +821,11 @@ async function processarMensagemPrivadaAtendimento({
     if (roteamento.modo === "bloqueado") return;
     const perfilId = roteamento.modo === "perfil" ? roteamento.perfil.id : "";
     const mensagemId = String(mensagem?.key?.id || "").trim();
+    if (exigirTransporteAutorizado && (typeof protegerTransporte !== "function" || !mensagemId)) return;
+    const sockAtendimento = typeof protegerTransporte === "function"
+      ? protegerTransporte({ perfilId: perfilId || "__legacy__", virtual: !perfilId, card: "attendance", mensagem, sock })
+      : sock;
+    if (!sockAtendimento) return;
     const chaveEvento = mensagemId
       ? JSON.stringify([clienteId, sessaoId, jid, mensagemId])
       : "";
@@ -826,7 +834,7 @@ async function processarMensagemPrivadaAtendimento({
     const processouV1 = await tratarMensagemAtendimentoV1({
       clienteId,
       sessaoId,
-      sock,
+      sock: sockAtendimento,
       mensagem,
       texto,
       jid,
@@ -880,7 +888,7 @@ async function processarMensagemPrivadaAtendimento({
     if (!jidFinalRespostaRapida) return;
 
     const enviado = await executarRespostaRapida({
-      sock,
+      sock: sockAtendimento,
       jid: jidFinalRespostaRapida,
       resposta: respostaRapida.resposta,
       delaySegundos: atendimento.delaySegundos,
@@ -922,6 +930,71 @@ async function tratarMensagemPrivadaAtendimento(dados = {}) {
     : normalizarJidMensageiro(jid) || jid;
   const chave = JSON.stringify([dados.clienteId, dados.sessaoId, contato]);
   return executarAtendimentoPrivadoExclusivo(chave, () => processarMensagemPrivadaAtendimento(dados));
+}
+
+async function tratarMensagemGrupoComando({ clienteId, sessaoId, mensagem, planoLiberado = false,
+  enviarAutorizado, configOverride = null } = {}) {
+  const grupoId = String(mensagem?.key?.remoteJid || ""), messageId = String(mensagem?.key?.id || "");
+  if (!clienteId || !sessaoId || !grupoId.endsWith("@g.us") || !messageId || mensagem?.key?.fromMe ||
+      planoLiberado !== true || typeof enviarAutorizado !== "function") return false;
+  const config = configOverride || getMensageiroCliente(clienteId);
+  if (config?.ativo !== true) return false;
+  const perfis = Array.isArray(config.perfis) ? config.perfis : [];
+  const virtuais = perfis.length ? perfis : [{ id:"__legacy__", ativo:true, sessaoId: config.sessaoGruposId || config.sessaoWhatsappId || config.sessaoId,
+    grupos:config.grupos || [], modulos:{ comandos:{ativo:true} } }];
+  const texto = normalizarTextoMensagem(extrairTextoMensagemAtendimento(mensagem));
+  const elegiveis = [];
+  for (const perfil of virtuais) {
+    if (!perfil || perfil.ativo !== true || perfil.removidoEm || perfil.sessaoId !== sessaoId) continue;
+    const modulo = perfil.modulos?.comandos;
+    if (!modulo || modulo.ativo !== true) continue;
+    const comandos = Array.isArray(modulo.comandos) ? modulo.comandos :
+      (Array.isArray(config.comandos) ? config.comandos.filter(item => !item.perfilId || item.perfilId === perfil.id) : []);
+    const comando = comandos.find(item => {
+      if (!item?.id || item.ativo === false) return false;
+      const grupos = item.gruposConfigurados === true ? item.grupos :
+        modulo.gruposConfigurados === true ? modulo.grupos : perfil.grupos;
+      if (!Array.isArray(grupos) || (grupos.length ? !grupos.includes(grupoId) : item.gruposConfigurados === true || modulo.gruposConfigurados === true || perfil.id !== "__legacy__")) return false;
+      return Array.isArray(item.gatilhos) && item.gatilhos.some(valor => {
+        const gatilho = normalizarTextoMensagem(valor);
+        return gatilho && (item.correspondencia === "inicia" ? texto === gatilho || texto.startsWith(gatilho + " ") : texto === gatilho);
+      });
+    });
+    if (comando) elegiveis.push({perfil, comando});
+  }
+  if (elegiveis.length !== 1) return false;
+  const { perfil, comando } = elegiveis[0];
+  const resposta = comando.resposta || {}, textoResposta = String(resposta.texto || "").trim(), imagem = String(resposta.imagem || "");
+  if (!textoResposta && !imagem) return false;
+  const participante = String(mensagem?.key?.participant || mensagem?.participant || "");
+  const chave = JSON.stringify(["comando", clienteId, sessaoId, perfil.id, grupoId, messageId]);
+  const chaveGrupo = JSON.stringify(["cooldown_grupo", clienteId, sessaoId, perfil.id, grupoId, comando.id]);
+  const chavePessoa = JSON.stringify(["cooldown_pessoa", clienteId, sessaoId, perfil.id, participante, comando.id]);
+  const agora = Date.now();
+  for (const [key, time] of comandosRecentes) if (agora - time > 24 * 60 * 60 * 1000) comandosRecentes.delete(key);
+  if (comandosRecentes.has(chave) || comandosRecentes.size >= MAX_EVENTOS_PRIVADOS_RESPONDIDOS ||
+      agora - (comandosRecentes.get(chaveGrupo) || 0) < Math.max(1000, Number(comando.cooldownSegundos || 30)*1000) ||
+      agora - (comandosRecentes.get(chavePessoa) || 0) < Math.max(1000, Number(comando.cooldownParticipanteSegundos || 60)*1000)) return false;
+  comandosRecentes.set(chave, agora);
+  const mention = comando.mencionarAutor === true && /^\d+@s\.whatsapp\.net$/.test(participante) ? participante : "";
+  const textoFinal = (mention ? `@${mention.split("@")[0]} ` : "") + textoResposta;
+  const payload = imagem && resposta.tipo !== "texto"
+    ? { image: imagem.startsWith("data:image") ? Buffer.from(imagem.split(",")[1] || "", "base64") : { url: imagem } }
+    : { text: textoFinal };
+  if (payload.image && resposta.tipo === "imagem_texto" && textoFinal) payload.caption = textoFinal;
+  if (mention) payload.mentions = [mention];
+  try {
+    await enviarAutorizado({ perfilId: perfil.id, virtual:perfil.id === "__legacy__", comandoId: comando.id, grupoId, messageId, payload });
+    comandosRecentes.set(chaveGrupo, agora); comandosRecentes.set(chavePessoa, agora);
+    try { registrarHistoricoAtendimento(clienteId, { tipo:"comando", origem:"grupo", grupo:grupoId,
+      comandoId:comando.id, comandoNome:comando.nome, status:"enviado", resultado:"enviado" }); } catch {}
+  } catch {
+    // An exception after transport starts can be ambiguous; never resend here.
+    try { registrarHistoricoAtendimento(clienteId, { tipo:"comando", origem:"grupo", grupo:grupoId,
+      comandoId:comando.id, comandoNome:comando.nome, status:"erro", resultado:"erro" }); } catch {}
+    return false;
+  }
+  return true;
 }
 
 function agendarExclusaoMensagemTemporaria({ sock, grupoId, mensagemKey, segundos } = {}) {
@@ -974,7 +1047,9 @@ async function tratarEventoGrupoMensageiro({
   sessaoId,
   sock,
   evento,
-  configOverride = null
+  configOverride = null,
+  protegerTransporte = null,
+  exigirTransporteAutorizado = false
 }) {
   try {
     const config = configOverride || getMensageiroCliente(clienteId);
@@ -986,6 +1061,12 @@ async function tratarEventoGrupoMensageiro({
     const selecionado = selecionarEventoGrupo(config, sessaoId, grupoId, acao);
     if (!selecionado) return;
     const { mensagem, imagem, envio, perfilId } = selecionado;
+    if (exigirTransporteAutorizado && typeof protegerTransporte !== "function") return;
+    const sockGrupo = typeof protegerTransporte === "function"
+      ? protegerTransporte({ perfilId: perfilId || "__legacy__", virtual: !perfilId,
+        card: acao === "add" ? "welcome" : "farewell", evento, sock })
+      : sock;
+    if (!sockGrupo) return;
 
 for (const participante of participantes) {
 
@@ -998,7 +1079,7 @@ for (const participante of participantes) {
   const jidOriginal = normalizarJidMensageiro(participante);
   const destinoPrivado = envio.destino === "grupo"
     ? jidOriginal
-    : await resolverJidPrivadoMensageiro(sock, jidOriginal, { clienteId, sessaoId });
+    : await resolverJidPrivadoMensageiro(sockGrupo, jidOriginal, { clienteId, sessaoId });
 
   if (!destinoPrivado || destinoPrivado === "status@broadcast" || destinoPrivado.endsWith("@newsletter") || destinoPrivado.endsWith("@g.us")) {
     continue;
@@ -1040,9 +1121,9 @@ eventosMensageiroRecentes.set(
           : { text: textoGrupo };
         if (mostrarImagem && envio.modoGrupo !== "imagem" && textoGrupo) payload.caption = textoGrupo;
         if (mention) payload.mentions = [mention];
-        const enviada = await sock.sendMessage(grupoId, payload);
+        const enviada = await sockGrupo.sendMessage(grupoId, payload);
         if (envio.mensagemTemporaria === true) {
-          agendarExclusaoMensagemTemporaria({ sock, grupoId, mensagemKey: enviada?.key, segundos: envio.apagarAposSegundos });
+          agendarExclusaoMensagemTemporaria({ sock: sockGrupo, grupoId, mensagemKey: enviada?.key, segundos: envio.apagarAposSegundos });
         }
       } else if (imagem) {
   const imagemStr = String(imagem);
@@ -1059,7 +1140,7 @@ eventosMensageiroRecentes.set(
       tipo: "imagem",
       conteudoPreview: textoFinal.slice(0, 120)
     });
-    await sock.sendMessage(destinoPrivado, {
+    await sockGrupo.sendMessage(destinoPrivado, {
       image: buffer,
       caption: textoFinal
     });
@@ -1072,7 +1153,7 @@ eventosMensageiroRecentes.set(
       tipo: "imagem",
       conteudoPreview: textoFinal.slice(0, 120)
     });
-    await sock.sendMessage(destinoPrivado, {
+    await sockGrupo.sendMessage(destinoPrivado, {
       image: { url: imagemStr },
       caption: textoFinal
     });
@@ -1086,11 +1167,13 @@ eventosMensageiroRecentes.set(
     tipo: "texto",
     conteudoPreview: textoFinal.slice(0, 120)
   });
-  await sock.sendMessage(destinoPrivado, {
+  await sockGrupo.sendMessage(destinoPrivado, {
     text: textoFinal
   });
 }
 
+      try { registrarHistoricoAtendimento(clienteId, { tipo: acao === "add" ? "boas_vindas" : "despedida",
+        origem:"grupo", grupo:grupoId, status:"enviado", resultado:"enviado" }); } catch {}
       logMensageiroJson("[MENSAGEIRO-ENVIADO]", {
         clienteId,
         sessaoId,
@@ -1123,6 +1206,7 @@ module.exports = {
   agendarExclusaoMensagemTemporaria,
 
   tratarEventoGrupoMensageiro,
+  tratarMensagemGrupoComando,
   tratarMensagemPrivadaAtendimento,
 
   getMensageiroCliente,

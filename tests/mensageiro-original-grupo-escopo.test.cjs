@@ -38,3 +38,19 @@ test("destino privado explícito prevalece e LID sem vínculo não gera envio",a
   assert.equal(sent.length,1);assert.equal(sent[0].jid,"5511888888888@s.whatsapp.net");
   await dispatch("peer@lid");assert.equal(sent.length,1);
 });
+
+test("comando de grupo exige perfil, sessão, plano e transporte autorizado",async()=>{
+  const group="comandos@g.us",sent=[];
+  storage.setMensageiroCliente("ws_cmd",{ativo:true,perfis:[{id:"cmd",ativo:true,sessaoId:"sessao_cmd",grupos:[group],
+    modulos:{comandos:{ativo:true,comandos:[{id:"oi",ativo:true,gatilhos:["!oi"],resposta:{tipo:"texto",texto:"Olá"}}]}}}]});
+  const enviarAutorizado=async value=>sent.push(value);
+  const request={clienteId:"ws_cmd",sessaoId:"sessao_cmd",planoLiberado:true,enviarAutorizado,
+    mensagem:{key:{id:"fixture-1",remoteJid:group,fromMe:false},message:{conversation:"!oi"}}};
+  assert.equal(await service.tratarMensagemGrupoComando({...request,enviarAutorizado:undefined}),false);
+  assert.equal(await service.tratarMensagemGrupoComando({...request,sessaoId:"outra"}),false);
+  assert.equal(await service.tratarMensagemGrupoComando({...request,planoLiberado:false}),false);
+  assert.equal(await service.tratarMensagemGrupoComando({...request,mensagem:{...request.mensagem,key:{...request.mensagem.key,remoteJid:"fora@g.us"}}}),false);
+  assert.equal(await service.tratarMensagemGrupoComando(request),true);
+  assert.equal(await service.tratarMensagemGrupoComando(request),false);
+  assert.equal(sent.length,1);assert.equal(sent[0].perfilId,"cmd");assert.equal(sent[0].payload.text,"Olá");
+});

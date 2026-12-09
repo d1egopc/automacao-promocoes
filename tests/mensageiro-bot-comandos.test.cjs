@@ -44,6 +44,7 @@ async function disparar({ texto = "!pix", grupo = "grupo_1@g.us", participante =
     clienteId: "cliente_bot",
     sessaoId: "sessao_bot",
     sock,
+    enviarAutorizado: ({ grupoId, payload }) => sock.sendMessage(grupoId, payload),
     planoLiberado: true,
     mensagem: {
       key: {
@@ -182,8 +183,7 @@ function perfilComandos({ grupos = ["grupo_1@g.us"], comandosGrupos = [], comand
   configurar([{ ...comandoPix, id: "cmd_mencao_falha", mencionarAutor: true, resposta: { tipo: "texto", texto: "segue", imagem: "" } }]);
   sock = criarSock({ falharMencao: true });
   await disparar({ id: "msg_mencao_falha", participante: "5511777777777@s.whatsapp.net", sock });
-  assert.strictEqual(sock.envios.length, 2, "falha de mencao tenta novamente sem quebrar");
-  assert.deepStrictEqual(sock.envios[1].payload, { text: "segue" }, "falha de mencao envia resposta sem mentions");
+  assert.strictEqual(sock.envios.length, 1, "falha de transporte ambigua nao gera reenvio ou cobranca duplicada");
 
   configurar([{ ...comandoPix, id: "cmd_erro", resposta: { tipo: "texto", texto: "erro", imagem: "" } }]);
   const sockErro = {

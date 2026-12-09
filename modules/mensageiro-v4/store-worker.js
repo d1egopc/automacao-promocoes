@@ -17,6 +17,64 @@ const {
 const store = new V3Store({ filePath: workerData.filePath });
 const { normalizeModule, MODULES } = require("./module-contract");
 const { template } = require("./templates");
+const fs = require("node:fs"), path = require("node:path");
+function originalAuthorized(w, a) {
+  const context = a.originalContext;
+  if (!context || !["commands", "welcome", "farewell", "attendance", "scheduled"].includes(context.card) ||
+      !/^[a-zA-Z0-9_-]{1,100}$/.test(w) || !a.profileId || !a.sessionId || !a.groupId) return false;
+  try {
+    const root = process.env.DATA_DIR || "/data";
+    const all = JSON.parse(fs.readFileSync(path.join(root, "mensageiro.json"), "utf8"));
+    const config = all?.[w], profiles = Array.isArray(config?.perfis) ? config.perfis : [];
+    const virtual = a.profileId === "__legacy__" && context.virtual === true && profiles.length === 0 && config?.ativo === true;
+    const matches = virtual ? [{ id:"__legacy__", ativo:true, sessaoId:a.sessionId, grupos:config.grupos || [],
+      modulos:{ comandos:{ativo:true}, boasVindas:{ativo:config.boasVindasAtivo === true},
+        despedida:{ativo:config.despedidaAtivo === true}, programacoes:{ativo:true} } }] :
+      profiles.filter(p => p?.id === a.profileId && p.ativo === true && !p.removidoEm && p.sessaoId === a.sessionId);
+    if (matches.length !== 1) return false;
+    const p = matches[0], card = context.card;
+    if (card === "attendance") {
+      if (!/^[0-9]{5,20}@s\.whatsapp\.net$/.test(a.groupId)) return false;
+      const file = path.join(root, "clientes", w, "mensageiro-config.json");
+      let saved;
+      try { saved = JSON.parse(fs.readFileSync(file, "utf8")); }
+      catch (error) { if (error?.code !== "ENOENT" || !virtual) throw error; saved = {}; }
+      const pv = virtual ? (saved?.atendimento || config?.atendimento || saved) : saved?.atendimentosPorPerfil?.[p.id];
+      const session = pv?.sessaoAtendimentoId || pv?.sessaoId || config?.atendimento?.sessaoAtendimentoId || config?.sessaoId;
+      return Boolean(pv && (virtual || pv.configurado === true) && (!session || session === a.sessionId) &&
+        [pv.ativo, pv.atendimentoAtivo, pv.faqAtivo, pv.fluxosAtivo, pv.respostasRapidasAtivo].some(x => x === true));
+    }
+    if (config.ativo !== true || !/^[A-Za-z0-9_:-]+@g\.us$/.test(context.sourceGroup || "")) return false;
+    const moduleName = {commands:"comandos",welcome:"boasVindas",farewell:"despedida",scheduled:"programacoes"}[card];
+    const module = p.modulos?.[moduleName];
+    if (!module || module.ativo !== true) return false;
+    const globalSession = config.sessaoGruposId || config.sessaoWhatsappId || config.sessaoId;
+    if (virtual && globalSession && globalSession !== a.sessionId) return false;
+    if (card === "scheduled") {
+      if (a.groupId !== context.sourceGroup || !context.scheduleId) return false;
+      const { gruposValidosProgramacao, sessaoDaProgramacao, perfilExcluidoBloqueia } = require("../mensageiro/programacoes.scheduler");
+      const schedule = Array.isArray(config.programacoes) && config.programacoes.find(s => s?.id === context.scheduleId &&
+        (virtual ? !s.perfilId : s.perfilId === p.id) && s.ativo === true);
+      return Boolean(schedule && sessaoDaProgramacao(config, schedule) === a.sessionId &&
+        gruposValidosProgramacao(config, schedule).includes(context.sourceGroup) &&
+        (!virtual || perfilExcluidoBloqueia({config, sessaoId:a.sessionId, grupoId:context.sourceGroup}).ok));
+    }
+    if (card === "commands") {
+      const commands = Array.isArray(module.comandos) ? module.comandos :
+        (Array.isArray(config.comandos) ? config.comandos.filter(item => !item.perfilId || item.perfilId === p.id) : []);
+      return a.groupId === context.sourceGroup && Boolean(context.commandId) && commands.some(command =>
+        command?.id === context.commandId && command.ativo !== false && (() => {
+          const groups = command.gruposConfigurados === true ? command.grupos : module.gruposConfigurados === true ? module.grupos : p.grupos;
+          return Array.isArray(groups) && (groups.length ? groups.includes(context.sourceGroup) :
+            virtual && command.gruposConfigurados !== true && module.gruposConfigurados !== true);
+        })());
+    }
+    const groups = module.gruposConfigurados === true ? module.grupos : p.grupos;
+    if (!Array.isArray(groups) || (!virtual || groups.length) && !groups.includes(context.sourceGroup)) return false;
+    return a.groupId === context.sourceGroup ||
+      (/^[0-9]{5,20}@s\.whatsapp\.net$/.test(a.groupId) && a.groupId === context.participant);
+  } catch { return false; }
+}
 const profile = (w, id) => {
   const p = store.state.workspaces[w] ? store.getProfile(w, id) : null;
   if (!p || p.id !== id || p.workspaceId !== w) fail("perfil_nao_encontrado");
@@ -96,7 +154,7 @@ function execute(operation, a) {
     for (const [workspaceId, ws] of Object.entries(store.state.workspaces))
       for (const row of Object.values(ws.claims || {})) {
         if (row.card !== "v4_outbound" || ["settled", "not_sent"].includes(row.stage) ||
-            row.identity?.workspaceId !== workspaceId || row.identity?.origin !== "mensageiro_v4" ||
+            row.identity?.workspaceId !== workspaceId || !["mensageiro_v4", "mensageiro_original"].includes(row.identity?.origin) ||
             row.identity?.destinationId !== row.groupId || !row.messageId) continue;
         const t = { workspaceId, profileId: row.profileId, sessionId: row.sessionId, groupId: row.groupId };
         targets.set(JSON.stringify(t), t);
@@ -108,6 +166,7 @@ function execute(operation, a) {
     fail("workspace_invalido");
   const w = a.workspaceId;
   store.reload();
+  if (operation === "authorize_original") return originalAuthorized(w, a);
   if (operation === "module" || operation === "apply_template") return store.transaction(() => {
     const p = profile(w,a.profileId);
     if(a.expectedRevision !== p.revision) fail("conflito_revisao");
@@ -400,6 +459,26 @@ function execute(operation, a) {
   }
   if (operation === "outbound_create")
     return store.transaction(() => {
+      if (a.identity?.origin === "mensageiro_original") {
+        if (!originalAuthorized(w, a) || a.identity.workspaceId !== w ||
+            a.identity.operationId !== a.key || a.identity.destinationId !== a.groupId ||
+            !/^original:[a-f0-9]{64}$/.test(a.parentKey || "") ||
+            !/^original:[a-f0-9]{64}$/.test(a.key || "") ||
+            !/^[A-Za-z0-9_-]{8,100}$/.test(a.messageId || "")) fail("outbound_scope_invalid");
+        const parent = store.state.workspaces[w]?.claims[a.parentKey];
+        if (parent && (parent.card !== "original_parent" || parent.profileId !== a.profileId ||
+            parent.sessionId !== a.sessionId || parent.originalCard !== a.originalContext.card ||
+            parent.sourceGroup !== (a.originalContext.sourceGroup || "") || parent.status !== "claimed")) fail("outbound_scope_invalid");
+        if (!parent) {
+          store._workspace(w, true);
+          store.claimExecution(w, a.parentKey, { profileId: a.profileId,
+            sessionId: a.sessionId, card: "original_parent", originalCard: a.originalContext.card,
+            sourceGroup: a.originalContext.sourceGroup || "" });
+        }
+        return store.claimExecution(w, a.key, { profileId: a.profileId, card: "v4_outbound",
+          parentKey: a.parentKey, sessionId: a.sessionId, groupId: a.groupId,
+          identity: a.identity, messageId: a.messageId, stage: "prepared" });
+      }
       const p = profile(w, a.profileId);
       const parent = store.state.workspaces[w]?.claims[a.parentKey];
       if (!parent || parent.profileId !== p.id || parent.status !== "claimed" ||

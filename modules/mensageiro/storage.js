@@ -125,6 +125,7 @@ function criarConfigPadraoMensageiro(clienteId) {
     imagemDespedida: "",
 
     grupos: [],
+    comandos: [],
     programacoes: [],
 
     atendimento: criarAtendimentoPadraoMensageiro(),
