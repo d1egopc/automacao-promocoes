@@ -24,3 +24,17 @@ test("eventos respeitam workspace, sessão, perfil e grupo, sem adotar perfil am
   storage.setMensageiroCliente("ws_a",{ativo:true,perfis:[profile("a","sessao_a","A"),profile("outro","sessao_a","Outro")]});
   await dispatch("ws_a","sessao_a","remove");assert.equal(sent.length,3);
 });
+
+test("destino privado explícito prevalece e LID sem vínculo não gera envio",async()=>{
+  const group="teste@g.us",sent=[];
+  const socket={sendMessage:async(jid,payload)=>{sent.push({jid,payload});return {key:{id:"fixture"}};}};
+  storage.setMensageiroCliente("ws_c",{ativo:true,boasVindasEnvio:{destino:"grupo"},perfis:[{
+    id:"c",ativo:true,sessaoId:"sessao_c",grupos:[group],modulos:{boasVindas:{ativo:true,conteudoConfigurado:true,
+      configuracao:{mensagem:"Olá",envio:{destino:"privado"}}}}
+  }]});
+  const dispatch=participant=>service.tratarEventoGrupoMensageiro({clienteId:"ws_c",sessaoId:"sessao_c",sock:socket,
+    evento:{id:group,action:"add",participants:[participant]}});
+  await dispatch("5511888888888@s.whatsapp.net");
+  assert.equal(sent.length,1);assert.equal(sent[0].jid,"5511888888888@s.whatsapp.net");
+  await dispatch("peer@lid");assert.equal(sent.length,1);
+});
