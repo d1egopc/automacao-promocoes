@@ -14,6 +14,7 @@ const WINDOWS_BACKEND = "C:\\Users\\Liva D1EGOPC\\Documents\\BACKEND-OFICIAL-202
 const NON_RUNTIME_EXACT = new Set([
   "AGENTS.md",
   "scripts/deploy-backend-vps-manual.sh",
+  "scripts/maintenance-ci-sign.cjs",
   "scripts/full-image-runtime-manifest.cjs",
   "scripts/verify-full-image-equivalence.cjs",
   "scripts/guardian-v1.cjs",
@@ -647,8 +648,22 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
         }
       }
       const candidate = executeSpec(spec, repo);
+      if (/^(?:\s*(?:#|ℹ)\s*skipped\s+[1-9]\d*\b|ok\s+\d+.*#\s*SKIP\b|.*#\s*SKIP\b)/im.test(commandText(candidate))) {
+        results.push({id:spec.id,file:spec.file,status:"BLOCKED",stage:"candidate",cause:"skipped_tests"});
+        continue;
+      }
+      const fileSha256 = crypto.createHash("sha256").update(fs.readFileSync(path.join(repo, spec.file))).digest("hex");
+      // Same normalization used by the homologated composition runner.
+      const fingerprint = (value, directory) => {
+        const normalized = commandText(value).replaceAll(directory, "<checkout>")
+          .replaceAll(directory.replaceAll("\\", "/"), "<checkout>").replace(/\\/g, "/")
+          .replace(/Node\.js v\d+\.\d+\.\d+/g, "Node.js <version>")
+          .split(/\r?\n/).filter(line => !/^\s*(?:#|ℹ)\s*duration_ms\b/.test(line) && !/^\s*duration_ms:/.test(line)).join("\n").trim();
+        if (!/AssertionError|ERR_ASSERTION/.test(normalized) || /MODULE_NOT_FOUND|ENOENT|EACCES|ETIMEDOUT|browser_indisponivel/.test(normalized)) return null;
+        return crypto.createHash("sha256").update(normalized).digest("hex");
+      };
       if (candidate.status === 0) {
-        results.push({ id: spec.id, file: spec.file, status: "PASS", stage: "candidate", cause: "" });
+        results.push({ id: spec.id, file: spec.file, status: "PASS", stage: "candidate", cause: "", critical: !spec.compareBaseline, testFileSha256: fileSha256 });
         continue;
       }
       if (environmentBlocked(candidate)) {
@@ -667,10 +682,14 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
           continue;
         }
         const baseline = executeSpec(spec, baselineFixture.tree, path.join(repo, "node_modules"));
+        const sameTest = crypto.createHash("sha256").update(fs.readFileSync(baselineFile)).digest("hex") === fileSha256;
+        const candidateFingerprint = fingerprint(candidate, repo), baselineFingerprint = fingerprint(baseline, baselineFixture.tree);
         results.push({
           id: spec.id,
           file: spec.file,
-          status: classifyTestOutcome(candidate.status, baseline.status),
+          status: classifyTestOutcome(candidate.status, baseline.status) === "BASELINE_DEBT" &&
+            (!sameTest || !candidateFingerprint || candidateFingerprint !== baselineFingerprint) ? "FAIL" : classifyTestOutcome(candidate.status, baseline.status),
+          critical: !spec.compareBaseline, testFileSha256: fileSha256, candidateFingerprint, baselineFingerprint,
           stage: baseline.status === 0 ? "candidate" : "baseline_and_candidate",
           cause: causeFrom(candidate)
         });
