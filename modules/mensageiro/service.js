@@ -924,6 +924,16 @@ async function tratarMensagemPrivadaAtendimento(dados = {}) {
   return executarAtendimentoPrivadoExclusivo(chave, () => processarMensagemPrivadaAtendimento(dados));
 }
 
+function agendarExclusaoMensagemTemporaria({ sock, grupoId, mensagemKey, segundos } = {}) {
+  if (!sock || !grupoId || !mensagemKey?.id || mensagemKey.remoteJid !== grupoId || mensagemKey.fromMe !== true) return;
+  const atraso = Math.max(1, Math.min(3600, Number(segundos) || 20)) * 1000;
+  const timer = setTimeout(() => {
+    Promise.resolve().then(() => sock.sendMessage(grupoId, { delete: mensagemKey }))
+      .catch(() => console.warn("[MENSAGEIRO] falha_exclusao_temporaria"));
+  }, atraso);
+  timer.unref?.();
+}
+
 function selecionarEventoGrupo(config, sessaoId, grupoId, acao) {
   const modulo = acao === "add" ? "boasVindas" :
     ["remove", "leave"].includes(acao) ? "despedida" : "";
@@ -945,8 +955,18 @@ function selecionarEventoGrupo(config, sessaoId, grupoId, acao) {
     return Array.isArray(grupos) && grupos.includes(grupoId);
   });
   if (elegiveis.length !== 1) return null;
-  const perfil = elegiveis[0], dados = perfil.modulos[modulo].configuracao || {};
-  return { perfilId: perfil.id, mensagem: dados.mensagem, imagem: dados.imagem, envio: dados.envio || {} };
+  const perfil = elegiveis[0], moduloConfig = perfil.modulos[modulo];
+  const dados = moduloConfig.configuracao || {}, envioPerfil = dados.envio || {};
+  const envioConfigurado = moduloConfig.conteudoConfigurado === true || envioPerfil.destino === "grupo" ||
+    (envioPerfil.modoGrupo && envioPerfil.modoGrupo !== "imagem_texto") ||
+    envioPerfil.mensagemTemporaria === true || Number(envioPerfil.apagarAposSegundos || 20) !== 20;
+  const envioGlobal = config[modulo + "Envio"] || {};
+  const prefixo = modulo === "boasVindas" ? "BoasVindas" : "Despedida";
+  const explicito = moduloConfig.conteudoConfigurado === true;
+  return { perfilId: perfil.id,
+    mensagem: dados.mensagem || (explicito ? "" : config["mensagem" + prefixo]),
+    imagem: dados.imagem || (explicito ? "" : config["imagem" + prefixo]),
+    envio: envioConfigurado ? envioPerfil : envioGlobal };
 }
 
 async function tratarEventoGrupoMensageiro({
@@ -976,8 +996,9 @@ for (const participante of participantes) {
 
   const numero = String(participante).split("@")[0];
   const jidOriginal = normalizarJidMensageiro(participante);
-  const destinoPrivado =
-    await resolverJidPrivadoMensageiro(sock, jidOriginal, { clienteId, sessaoId });
+  const destinoPrivado = envio.destino === "grupo"
+    ? jidOriginal
+    : await resolverJidPrivadoMensageiro(sock, jidOriginal, { clienteId, sessaoId });
 
   if (!destinoPrivado || destinoPrivado === "status@broadcast" || destinoPrivado.endsWith("@newsletter") || destinoPrivado.endsWith("@g.us")) {
     continue;
@@ -1010,15 +1031,19 @@ eventosMensageiroRecentes.set(
 );
 
       if (envio.destino === "grupo") {
-        const mention = /^\d+@s\.whatsapp\.net$/.test(destinoPrivado) ? destinoPrivado : "";
+        const mention = /^(?:\d+@s\.whatsapp\.net|[A-Za-z0-9_-]+@lid)$/.test(destinoPrivado) ? destinoPrivado : "";
         const prefixo = mention ? `@${mention.split("@")[0]} ` : "";
         const textoGrupo = prefixo + textoFinal;
         const mostrarImagem = imagem && envio.modoGrupo !== "texto";
         const payload = mostrarImagem
-          ? { image: String(imagem).startsWith("data:image") ? Buffer.from(String(imagem).split(",")[1] || "", "base64") : { url: String(imagem) }, caption: textoGrupo }
+          ? { image: String(imagem).startsWith("data:image") ? Buffer.from(String(imagem).split(",")[1] || "", "base64") : { url: String(imagem) } }
           : { text: textoGrupo };
+        if (mostrarImagem && envio.modoGrupo !== "imagem" && textoGrupo) payload.caption = textoGrupo;
         if (mention) payload.mentions = [mention];
-        await sock.sendMessage(grupoId, payload);
+        const enviada = await sock.sendMessage(grupoId, payload);
+        if (envio.mensagemTemporaria === true) {
+          agendarExclusaoMensagemTemporaria({ sock, grupoId, mensagemKey: enviada?.key, segundos: envio.apagarAposSegundos });
+        }
       } else if (imagem) {
   const imagemStr = String(imagem);
 
@@ -1095,6 +1120,7 @@ module.exports = {
   executarRespostaRapida,
   executarRespostaAtendimento,
   aplicarDelayAtendimento,
+  agendarExclusaoMensagemTemporaria,
 
   tratarEventoGrupoMensageiro,
   tratarMensagemPrivadaAtendimento,
