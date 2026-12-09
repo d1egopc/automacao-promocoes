@@ -50,6 +50,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Critical tests
+        run: |
+          node --test tests/telemetria-permanent-contract.test.cjs
+          node --test tests/telemetria-operacional.test.cjs
+          node --test tests/telemetria-prepared-input.test.cjs
       - name: Existing Guardian and essential protections
         env:
           BASE_SHA: ${{ needs.baseline.outputs.source }}
