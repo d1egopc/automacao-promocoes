@@ -40,6 +40,7 @@ async function verificarRotas() {
   app.use('/mensageiro', criarRotasMensageiro({
     getClienteId: req => req.headers['x-workspace'],
     usuarioTemRecurso: req => req.headers['x-autorizado'] === 'sim',
+    sessaoPertenceAoCliente: (workspace, session) => workspace === 'alpha' && ['sessao-a','sessao-b','sessao-pv'].includes(session),
     getMensageiroCliente: storage.getMensageiroCliente,
     getAtendimentoConfigPerfilCliente: storage.getAtendimentoConfigPerfilCliente,
     setAtendimentoConfigPerfilCliente: storage.setAtendimentoConfigPerfilCliente,
@@ -59,6 +60,12 @@ async function verificarRotas() {
     assert.equal((await req('/mensageiro/perfis/pescaria/atendimento', 'alpha', 'sim', {
       method: 'POST', body: JSON.stringify({ sessaoId: 'outra-sessao', ativo: true })
     })).status, 400);
+    const independente = await req('/mensageiro/perfis/pv-extra/atendimento', 'alpha', 'sim', {
+      method:'POST', body:JSON.stringify({sessaoAtendimentoId:'sessao-pv',ativo:true}) });
+    assert.equal(independente.status,200);
+    assert.equal((await independente.json()).config.sessaoId,'sessao-pv');
+    assert.equal((await req('/mensageiro/perfis/pv-extra/atendimento','alpha','sim',{
+      method:'POST',body:JSON.stringify({sessaoAtendimentoId:'sessao-pv',ativo:false})})).status,200);
     assert.equal((await req('/mensageiro/perfis/pescaria/contatos', 'beta')).status, 404);
     assert.equal((await req('/mensageiro/perfis/pescaria/contatos', 'alpha', 'sim', {
       method: 'POST', body: JSON.stringify({ contatoId: '5511888880000@s.whatsapp.net' })
@@ -74,7 +81,7 @@ async function verificarRotas() {
 
 (async () => {
   storage.setMensageiroCliente('alpha', { ativo: true, sessaoId: 'sessao-a',
-    perfis: [perfil('pescaria', 'sessao-a'), perfil('roupas', 'sessao-a'), perfil('outra', 'sessao-b')] });
+    perfis: [perfil('pescaria', 'sessao-a'), perfil('roupas', 'sessao-a'), perfil('outra', 'sessao-b'), perfil('pv-extra','sessao-a')] });
   storage.setMensageiroCliente('beta', { ativo: true, sessaoId: 'sessao-a', perfis: [perfil('beta', 'sessao-a')] });
   await verificarRotas();
   const vazio = storage.getAtendimentoConfigPerfilCliente('alpha', 'pescaria');
@@ -271,6 +278,14 @@ async function verificarRotas() {
   } finally {
     Date.now = originalDateNow;
   }
+  storage.setMensageiroCliente('gamma',{ativo:true,perfis:[perfil('pv-independente','sessao-grupos')]});
+  storage.setAtendimentoConfigPerfilCliente('gamma','pv-independente',{
+    ...atendimento('PV INDEPENDENTE'), sessaoAtendimentoId:'sessao-pv',delaySegundos:0});
+  assert.equal((await mensagem('gamma','sessao-grupos','5511999992991@s.whatsapp.net')).length,0,
+    'sessao dos grupos nao responde pelo PV configurado em outra sessao');
+  assert.equal((await mensagem('gamma','sessao-pv','5511999992992@s.whatsapp.net'))[0].payload.text,'PV INDEPENDENTE');
+  storage.salvarVinculoContatoPerfilCliente('gamma','pv-independente','5511999992993@s.whatsapp.net');
+  assert.equal(storage.listarVinculosContatoPerfilCliente('gamma','sessao-pv').length,1);
   const semConsulta = sock();
   fs.writeFileSync(path.join(dir, 'clientes', 'gamma', 'mensageiro-config.json'), '{invalido');
   await chamada('gamma', '5511999992007@s.whatsapp.net', 'consulta-falhou', semConsulta);

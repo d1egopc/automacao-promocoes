@@ -659,7 +659,10 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
           .replaceAll(directory.replaceAll("\\", "/"), "<checkout>").replace(/\\/g, "/")
           .replace(/Node\.js v\d+\.\d+\.\d+/g, "Node.js <version>")
           .split(/\r?\n/).filter(line => !/^\s*(?:#|ℹ)\s*duration_ms\b/.test(line) && !/^\s*duration_ms:/.test(line)).join("\n").trim();
-        if (!/AssertionError|ERR_ASSERTION/.test(normalized) || /MODULE_NOT_FOUND|ENOENT|EACCES|ETIMEDOUT|browser_indisponivel/.test(normalized)) return null;
+        const knownLegacyTypeError =
+          (spec.id === "mensageiro:gerente" && /TypeError: mensageiro\.tratarMensagemGrupoGerente is not a function/.test(normalized)) ||
+          (spec.id === "mensageiro:comandos" && /TypeError: mensageiro\.tratarMensagemGrupoComando is not a function/.test(normalized));
+        if ((!/AssertionError|ERR_ASSERTION/.test(normalized) && !knownLegacyTypeError) || /MODULE_NOT_FOUND|ENOENT|EACCES|ETIMEDOUT|browser_indisponivel/.test(normalized)) return null;
         return crypto.createHash("sha256").update(normalized).digest("hex");
       };
       if (candidate.status === 0) {

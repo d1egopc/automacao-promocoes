@@ -10,7 +10,7 @@ const sourceCredits = require("../engine/universal-credit-sources.repository");
 function texto(valor) { return String(valor ?? "").trim(); }
 
 function identidade({ workspaceId, operationId, destinationId, origin = "manual_v2" }) {
-  if (!["manual_v2", "mensageiro_v4"].includes(origin)) throw new Error("credit_origin_invalid");
+  if (!["manual_v2", "mensageiro_v4", "mensageiro_original"].includes(origin)) throw new Error("credit_origin_invalid");
   const workspace = texto(workspaceId);
   const operacao = texto(operationId);
   const destino = texto(destinationId);
@@ -18,7 +18,9 @@ function identidade({ workspaceId, operationId, destinationId, origin = "manual_
     throw new Error("manual_universal_credit_identity_invalid");
   }
   const digest = createHash("sha256")
-    .update(JSON.stringify([workspace, operacao, destino]))
+    .update(JSON.stringify(origin === "mensageiro_original"
+      ? [origin, workspace, operacao, destino]
+      : [workspace, operacao, destino]))
     .digest("hex");
   const targetId = (BigInt(`0x${digest.slice(0, 16)}`) & ((1n << 63n) - 1n)) || 1n;
   return {
@@ -26,7 +28,8 @@ function identidade({ workspaceId, operationId, destinationId, origin = "manual_
     workspaceId: workspace,
     operationId: operacao,
     destinationId: destino,
-    idempotencyKey: `${origin === "manual_v2" ? "manual-universal" : "mensageiro-v4-universal"}:${digest}`,
+    idempotencyKey: `${origin === "manual_v2" ? "manual-universal" :
+      origin === "mensageiro_v4" ? "mensageiro-v4-universal" : "mensageiro-original-universal"}:${digest}`,
     targetId: targetId.toString()
   };
 }

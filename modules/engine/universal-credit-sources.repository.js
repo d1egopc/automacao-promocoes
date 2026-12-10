@@ -158,7 +158,7 @@ async function totalsTx(client, { epoch, workspaceId }) {
     FROM engine_universal_credit_holds
     WHERE operation_epoch_started_at=$1 AND workspace_id=$2`,
   [epoch, workspaceId])).rows[0];
-  // Manual V2 and Mensageiro V4 reserve in the same ledger/source authority,
+  // Manual V2 and Mensageiro reserve in the same ledger/source authority,
   // but do not create engine_universal_credit_holds rows. Include their live
   // durable holds when reconciling a later Pix/courtesy/top-up movement.
   const manual = (await client.query(`SELECT
@@ -170,7 +170,7 @@ async function totalsTx(client, { epoch, workspaceId }) {
       AND amount=0 AND projection_status='ignored'
       AND metadata->>'authority'='postgresql_universal'
       AND metadata->>'reservationState'='held'
-      AND metadata->>'origin' IN ('manual_v2','mensageiro_v4')`,
+      AND metadata->>'origin' IN ('manual_v2','mensageiro_v4','mensageiro_original')`,
   [epoch, workspaceId])).rows[0];
   return { backed: Number(sources.backed), reserved: Number(sources.reserved),
     unclassifiedAvailable: Number(sources.unclassified_available),

@@ -353,3 +353,22 @@ test("the existing V3 scheduler uses the universal credit adapter, preserves con
   await f.credits.observe(f.ack()); await f.credits.observe(f.ack()); await scheduler.tick();
   assert.equal((await f.balance()).balance, 0); assert.equal(f.sent.length, 1);
 });
+
+test("adaptador de comandos usa reserva real antes do socket e liquida apenas no ACK", async t => {
+  const f = await fixture(t, 1);
+  f.store.saveCard(f.w, f.p.id, "commands", { active:true, configuration:{
+    comandos:[{id:"cmd",ativo:true,gatilhos:["!pix"],resposta:{tipo:"texto",texto:"fixture"}}] } });
+  await universal(f); f.engine.handlers = null;
+  const originalMessage = f.message;
+  f.message = id => ({...originalMessage(id),message:{conversation:"!pix"}});
+  const originalSend = f.sock.sendMessage;
+  f.sock.sendMessage = async (...args) => {
+    assert.equal((await f.balance()).reserved,1,"reserva deve existir antes do transporte");
+    return originalSend(...args);
+  };
+  await f.dispatchUniversal("commands","adapter-1");
+  assert.equal(f.sent.length,1);assert.equal((await f.balance()).balance,1);assert.equal((await f.balance()).reserved,1);
+  await f.credits.observe(f.ack());await f.credits.observe(f.ack());
+  assert.equal((await f.balance()).balance,0);assert.equal((await f.balance()).reserved,0);
+  await f.dispatchUniversal("commands","adapter-2");assert.equal(f.sent.length,1,"sem credito nao existe envio gratis");
+});

@@ -27289,6 +27289,7 @@ app.post("/radar/adicionar-fila", async (req, res) => {
 app.use("/mensageiro", criarRotasMensageiro({
   getClienteId,
   usuarioTemRecurso,
+  sessaoPertenceAoCliente: (clienteId, sessaoId) => Boolean(sessoesMeta?.[sessaoId] && canalPertenceAoWorkspace(sessoesMeta[sessaoId], clienteId, { usuarios })),
   getMensageiroCliente: mensageiro.getMensageiroCliente,
   setMensageiroCliente: mensageiro.setMensageiroCliente,
   getAtendimentoConfigCliente: clienteId => mensageiro.getMensageiroCliente(clienteId).atendimento || {},
@@ -27344,6 +27345,61 @@ const mensageiroV4Credits = new V4Credits({ repository: mensageiroV4Repository,
   scope: mensageiroV4Scope, getPool: getEnginePool,
   allowed: workspaceId => modoMotorReal === "UNIVERSAL" && usuarioAtivoOperacional(workspaceId) && clienteTemRecursoMensageiro(workspaceId),
   prepare: workspaceId => renovarCreditosUniversalSeNecessario(obterUsuario(workspaceId)) });
+// Reuse only the existing financial outbox; no V4 message consumer is enabled.
+const mensageiroOriginalCredits = new V4Credits({ repository: mensageiroV4Repository,
+  scope: { targets: [] }, getPool: getEnginePool, origin: "mensageiro_original",
+  allowed: workspaceId => modoMotorReal === "UNIVERSAL" && usuarioAtivoOperacional(workspaceId) && clienteTemRecursoMensageiro(workspaceId),
+  prepare: workspaceId => renovarCreditosUniversalSeNecessario(obterUsuario(workspaceId)),
+  authorizeOriginal: args => mensageiroV4Repository.call("authorize_original", args) });
+let mensageiroOriginalRecovery;
+function recuperarCreditosMensageiroOriginal() {
+  if (!mensageiroOriginalRecovery) mensageiroOriginalRecovery = mensageiroOriginalCredits.recover({ discover: true })
+    .catch(error => { mensageiroOriginalRecovery = null; throw error; });
+  return mensageiroOriginalRecovery;
+}
+function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, virtual = false,
+  card, mensagem, evento, commandId, scheduleId, scheduleAt, sock }) {
+  const sourceGroup = String(evento?.id || mensagem?.key?.remoteJid || "");
+  const identidade = card === "scheduled" ? (scheduleId && scheduleAt ? `${scheduleId}:${scheduleAt}` : "") :
+    require("./modules/mensageiro-v3/operational-gates").eventIdentity({ message: mensagem, event: evento && { ...evento, participants: Array.isArray(evento.participants) ? evento.participants.map(p => typeof p === "string" ? p : p?.id || p?.lid || "") : evento.participants }, card });
+  if (!identidade || !sock || !perfilId) return null;
+  const parentKey = "original:" + crypto.createHash("sha256").update(JSON.stringify([clienteId, sessaoId, perfilId, card, sourceGroup, identidade])).digest("hex");
+  const sentIds = new Set(); let slot = 0;
+  const contextValid = () => socketEhAtual(sessoes, sessaoId, sock) && mensageiroV4OwnsSession(clienteId, sessaoId) &&
+    usuarioAtivoOperacional(clienteId) && clienteTemRecursoMensageiro(clienteId) &&
+    (card === "attendance" || (gruposPorSessao[sessaoId] || []).some(g => String(g?.id || g?.jid || g?.grupoId || g || "") === sourceGroup));
+  return new Proxy(sock, { get(target, name) {
+    if (name !== "sendMessage") { const value = Reflect.get(target, name); return typeof value === "function" ? value.bind(target) : value; }
+    return async (destination, content, options) => {
+      if (!contextValid()) throw new Error("context_changed");
+      if (content?.delete) {
+        if (destination !== sourceGroup || content.delete.remoteJid !== sourceGroup || content.delete.fromMe !== true ||
+            !sentIds.has(content.delete.id)) throw new Error("scope_unauthorized");
+        return target.sendMessage(destination, content, options);
+      }
+      if (++slot > 8) throw new Error("outbound_limit");
+      if (card === "attendance") {
+        const from = String(mensagem?.key?.remoteJid || "");
+        if (destination !== from && target.__mensageiroLidMap?.[from]?.jid !== destination) throw new Error("scope_unauthorized");
+      } else if (destination !== sourceGroup) {
+        const participants = Array.isArray(evento?.participants) ? evento.participants : [];
+        if (!participants.some(p => { const jid = String(typeof p === "string" ? p : p?.id || p?.lid || "");
+          return jid === destination || target.__mensageiroLidMap?.[jid]?.jid === destination; })) throw new Error("scope_unauthorized");
+      }
+      const originalContext = { card, sourceGroup: card === "attendance" ? "" : sourceGroup, virtual,
+        ...(card === "commands" ? { commandId } : {}),
+        ...(card === "scheduled" ? { scheduleId } : {}),
+        ...(["welcome", "farewell"].includes(card) && destination !== sourceGroup ? { participant: destination } : {}) };
+      const args = { workspaceId: clienteId, sessionId: sessaoId, profileId: perfilId, groupId: destination, originalContext };
+      await recuperarCreditosMensageiroOriginal();
+      const result = await mensageiroOriginalCredits.send({ ...args, parentKey, slot, content, options,
+        revalidate: async () => { if (!contextValid() || !(await mensageiroV4Repository.call("authorize_original", args))) throw new Error("context_changed"); },
+        transport: (payload, transportOptions) => target.sendMessage(destination, payload, transportOptions) });
+      if (result?.key?.id) sentIds.add(result.key.id);
+      return result;
+    };
+  } });
+}
 // One bounded worker read restores pending financial correlations, never runtime targets or sends.
 // Disabled: restored legacy Mensageiro owns atendimento and event actions.
 const mensageiroV4Engine = new V4Engine({
@@ -27463,14 +27519,8 @@ async function dispatchMensageiroV3Ingress({ clienteId, sessaoId, card, mensagem
 
 function getSockMensageiroLegacySeguro(sessaoId) {
   const id = String(sessaoId || "").trim();
-  const meta = sessoesMeta?.[id] || {};
-  const workspaceId = String(meta.workspaceId || meta.clienteId || "").trim();
-  try {
-    if (workspaceId && mensageiroV3Routes.fence.v3Required(workspaceId)) return null;
-  } catch (error) {
-    console.warn("[MENSAGEIRO-V3-FENCE-BLOCKED]", error?.message || String(error));
-    return null;
-  }
+  // V3/V4 dispatch is retired; the original scheduler is the sole consumer.
+  // Transport still verifies workspace, session, group and the financial hold.
   return sessoes[id];
 }
 
@@ -35311,7 +35361,20 @@ registrarListenerUnicoSocket({
       // Independent consumer: enqueue after the unchanged native guards and
       // before awaiting Radar. Private/group work never holds shared ingress.
       if (!mensagem?.key?.fromMe && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
-        void mensageiro.tratarMensagemPrivadaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem, planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro) }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
+        void mensageiro.tratarMensagemPrivadaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem,
+          planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro), exigirTransporteAutorizado:true,
+          protegerTransporte: args => protegerTransporteMensageiroOriginal({ ...args, clienteId:clienteIdMensageiro, sessaoId:id })
+        }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
+      } else if (!mensagem?.key?.fromMe && upsertTypeMensagem === "notify" && String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
+        void mensageiro.tratarMensagemGrupoComando({ clienteId:clienteIdMensageiro, sessaoId:id, mensagem,
+          planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro),
+          enviarAutorizado: async ({ perfilId, virtual, comandoId, grupoId, payload }) => {
+            const seguro = protegerTransporteMensageiroOriginal({ clienteId:clienteIdMensageiro, sessaoId:id, perfilId,
+              card:"commands", virtual, commandId:comandoId, mensagem, sock });
+            if (!seguro) throw new Error("context_changed");
+            return seguro.sendMessage(grupoId, payload);
+          }
+        }).catch(e=>console.warn("[MENSAGEIRO-COMANDO-ERRO]",e?.message||"handler_failed"));
       }
 
       const execucaoRadar = await executarConsumidorMensagemIsolado({
@@ -35422,7 +35485,13 @@ registrarListenerUnicoSocket({
   logger: console,
   handler: async (updates = []) => {
     if (!socketEhAtual(sessoes, id, sock)) return;
-    // Keep the existing Baileys update listener; retired V3/V4 consumers are inactive.
+    // Only financial ACK correlation uses this existing listener; no V4 consumer is started.
+    try {
+      await recuperarCreditosMensageiroOriginal();
+      const lista = Array.isArray(updates) ? updates : [];
+      for (let i = 0; i < lista.length; i += 64)
+        await mensageiroOriginalCredits.observe({ sessionId: id, updates: lista.slice(i, i + 64) });
+    } catch (_) { console.warn("[MENSAGEIRO-ACK] correlacao_indisponivel"); }
   }
 });
 
@@ -35450,7 +35519,10 @@ sock.ev.on("group-participants.update", async (evento) => {
       return;
     }
 
-    void mensageiro.tratarEventoGrupoMensageiro({ clienteId:clienteIdMensageiro, sessaoId:id, sock, evento }).catch(e=>console.warn("[MENSAGEIRO-GRUPO-ERRO]",e?.message||"handler_failed"));
+    void mensageiro.tratarEventoGrupoMensageiro({ clienteId:clienteIdMensageiro, sessaoId:id, sock, evento,
+      exigirTransporteAutorizado:true,
+      protegerTransporte: args => protegerTransporteMensageiroOriginal({ ...args, clienteId:clienteIdMensageiro, sessaoId:id })
+    }).catch(e=>console.warn("[MENSAGEIRO-GRUPO-ERRO]",e?.message||"handler_failed"));
   } catch (e) {
     console.log("[ERRO]âš ï¸ Erro evento Mensageiro:", e.message);
   }
@@ -36214,8 +36286,11 @@ app.listen(PORT, () => {
   iniciarManualV2RetentionOperacional();
   mensageiro.iniciarSchedulerProgramacoesMensageiro({
     getSock: sessaoId => getSockMensageiroLegacySeguro(sessaoId),
-    getStatusSessao: sessaoId => statusSessao[sessaoId] || ""
+    getStatusSessao: sessaoId => statusSessao[sessaoId] || "",
+    exigirTransporteAutorizado: true,
+    protegerTransporte: protegerTransporteMensageiroOriginal
   });
+  recuperarCreditosMensageiroOriginal().catch(() => console.warn("[MENSAGEIRO-ACK] recuperacao_indisponivel"));
   iniciarInfraMemoryTelemetryOperacional();
   iniciarAgendadorCortesia();
 

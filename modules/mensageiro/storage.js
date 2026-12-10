@@ -125,6 +125,7 @@ function criarConfigPadraoMensageiro(clienteId) {
     imagemDespedida: "",
 
     grupos: [],
+    comandos: [],
     programacoes: [],
 
     atendimento: criarAtendimentoPadraoMensageiro(),
@@ -321,7 +322,9 @@ function normalizarAtendimentoPerfil(perfil, dados = {}) {
     faqAtivo: raw.faqAtivo === true,
     fluxosAtivo: raw.fluxosAtivo === true,
     respostasRapidasAtivo: raw.respostasRapidasAtivo === true,
-    sessaoId: perfil.sessaoId,
+    sessaoId: String(raw.sessaoIndependente === true ? raw.sessaoAtendimentoId || raw.sessaoId || "" : perfil.sessaoId || ""),
+    sessaoAtendimentoId: String(raw.sessaoIndependente === true ? raw.sessaoAtendimentoId || raw.sessaoId || "" : perfil.sessaoId || ""),
+    sessaoIndependente: raw.sessaoIndependente === true,
     escopo: "privado",
     delaySegundos: Math.max(0, Math.min(60, Number(raw.delaySegundos ?? 2) || 0)),
     cooldownMinutos: Math.max(1, Math.min(120, Number(raw.cooldownMinutos ?? 10) || 10)),
@@ -358,7 +361,7 @@ function lerArquivoAtendimentoClienteEstrito(clienteId) {
 
 function listarAtendimentosPerfilCliente(clienteId, sessaoId, { estrito = false } = {}) {
   const perfis = (getMensageiroCliente(clienteId).perfis || []).filter(perfil =>
-    perfil?.ativo !== false && !perfil?.removidoEm && perfil?.sessaoId === sessaoId
+    perfil?.ativo !== false && !perfil?.removidoEm
   );
   if (!perfis.length) return [];
   const arquivo = estrito
@@ -375,7 +378,7 @@ function listarAtendimentosPerfilCliente(clienteId, sessaoId, { estrito = false 
   return perfis.map(perfil => ({
     perfil,
     atendimento: normalizarAtendimentoPerfil(perfil, porPerfil[perfil.id])
-  }));
+  })).filter(item => item.atendimento.sessaoId === sessaoId);
 }
 
 function setAtendimentoConfigPerfilCliente(clienteId, perfilId, dados = {}) {
@@ -385,9 +388,12 @@ function setAtendimentoConfigPerfilCliente(clienteId, perfilId, dados = {}) {
     ? arquivo.atendimentosPorPerfil
     : {};
   const atual = normalizarAtendimentoPerfil(perfil, porPerfil[perfil.id]);
+  const escolha = String(dados?.sessaoAtendimentoId ?? dados?.sessaoId ?? atual.sessaoAtendimentoId ?? perfil.sessaoId ?? "");
   const atualizado = normalizarAtendimentoPerfil(perfil, {
     ...atual,
     ...(dados && typeof dados === "object" ? dados : {}),
+    sessaoId: escolha, sessaoAtendimentoId: escolha,
+    sessaoIndependente: Boolean(escolha && escolha !== perfil.sessaoId),
     configurado: true
   });
   writeClienteJson(clienteId, "mensageiro-config.json", {
@@ -418,22 +424,24 @@ function listarVinculosContatoPerfilCliente(clienteId, sessaoId = "", { incluirI
   return lista
     .filter(item => item && item.sessaoId === sessaoId &&
       (incluirInvalidos || perfis.some(perfil =>
-        perfil.id === item.perfilId && !perfil.removidoEm && perfil.sessaoId === sessaoId)) &&
+        perfil.id === item.perfilId && !perfil.removidoEm &&
+        normalizarAtendimentoPerfil(perfil, arquivo.atendimentosPorPerfil?.[perfil.id]).sessaoId === sessaoId)) &&
       /^\d{5,20}@(s\.whatsapp\.net|lid)$/.test(item.contatoId || ""))
     .map(item => ({ sessaoId: item.sessaoId, contatoId: item.contatoId, perfilId: item.perfilId }));
 }
 
 function salvarVinculoContatoPerfilCliente(clienteId, perfilId, contato) {
   const perfil = perfilAtendimentoCliente(clienteId, perfilId);
-  if (!perfil.sessaoId) throw erroContratoMensageiro("sessao_invalida", "Perfil sem sessao WhatsApp.");
+  const sessaoId = getAtendimentoConfigPerfilCliente(clienteId, perfilId).sessaoId;
+  if (!sessaoId) throw erroContratoMensageiro("sessao_invalida", "Perfil sem sessao WhatsApp.");
   const contatoId = normalizarContatoVinculado(contato);
   const arquivo = readClienteJson(clienteId, "mensageiro-config.json", {});
   const anteriores = Array.isArray(arquivo?.vinculosContatoPerfil) ? arquivo.vinculosContatoPerfil : [];
-  const vinculo = { sessaoId: perfil.sessaoId, contatoId, perfilId: perfil.id };
+  const vinculo = { sessaoId, contatoId, perfilId: perfil.id };
   writeClienteJson(clienteId, "mensageiro-config.json", {
     ...arquivo,
     vinculosContatoPerfil: [
-      ...anteriores.filter(item => item?.sessaoId !== perfil.sessaoId || item?.contatoId !== contatoId),
+      ...anteriores.filter(item => item?.sessaoId !== sessaoId || item?.contatoId !== contatoId),
       vinculo
     ]
   });
@@ -442,16 +450,17 @@ function salvarVinculoContatoPerfilCliente(clienteId, perfilId, contato) {
 
 function removerVinculoContatoPerfilCliente(clienteId, perfilId, contato) {
   const perfil = perfilAtendimentoCliente(clienteId, perfilId);
+  const sessaoId = getAtendimentoConfigPerfilCliente(clienteId, perfilId).sessaoId;
   const contatoId = normalizarContatoVinculado(contato);
   const arquivo = readClienteJson(clienteId, "mensageiro-config.json", {});
   const anteriores = Array.isArray(arquivo?.vinculosContatoPerfil) ? arquivo.vinculosContatoPerfil : [];
-  const existe = anteriores.some(item => item?.sessaoId === perfil.sessaoId &&
+  const existe = anteriores.some(item => item?.sessaoId === sessaoId &&
     item?.contatoId === contatoId && item?.perfilId === perfil.id);
   if (!existe) return false;
   writeClienteJson(clienteId, "mensageiro-config.json", {
     ...arquivo,
     vinculosContatoPerfil: anteriores.filter(item =>
-      item?.sessaoId !== perfil.sessaoId || item?.contatoId !== contatoId)
+      item?.sessaoId !== sessaoId || item?.contatoId !== contatoId)
   });
   return true;
 }

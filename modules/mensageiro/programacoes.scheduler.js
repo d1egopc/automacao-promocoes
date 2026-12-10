@@ -412,7 +412,12 @@ async function processarProgramacao({ clienteId, programacao, deps = {}, agora =
           ? deps.getStatusSessao(sessaoId)
           : "";
         if (statusAntesDoEnvio && !["open", "aberto"].includes(String(statusAntesDoEnvio).toLowerCase())) break;
-        await sock.sendMessage(grupoId, envio.payload);
+        const protegido = typeof deps.protegerTransporte === "function"
+          ? deps.protegerTransporte({ clienteId, sessaoId, perfilId: programacao.perfilId || "__legacy__",
+              virtual: !programacao.perfilId, card: "scheduled", evento: { id: grupoId },
+              scheduleId: programacao.id, scheduleAt: programacao.nextRunAt, sock }) : null;
+        if (deps.exigirTransporteAutorizado && !protegido) throw new Error("transporte_nao_autorizado");
+        await (protegido || sock).sendMessage(grupoId, envio.payload);
         enviados += 1;
         registrarHistoricoProgramacao(clienteId, {
           grupo: grupoId,
@@ -540,6 +545,9 @@ module.exports = {
   montarPayloadProgramacao,
   autorizacaoProgramacaoAtual,
   autorizacaoDestinoProgramacaoAtual,
+  gruposValidosProgramacao,
+  sessaoDaProgramacao,
+  perfilExcluidoBloqueia,
   processarProgramacao,
   rodarProgramacoesMensageiroPendentes,
   iniciarSchedulerProgramacoesMensageiro,

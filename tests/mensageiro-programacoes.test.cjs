@@ -404,6 +404,20 @@ function forcarDue(id, nextRunAt = "2026-08-24T14:59:00.000Z") {
     "finalizacao nao sobrescreve edicao persistida"
   );
 
+  configurar([baseProgramacao({ id:"financeiro_protegido", nextRunAt:"2026-08-24T14:59:00.000Z" })], { perfis:[] });
+  const sockProtegido = criarSock(), autorizacoes = [];
+  await scheduler.rodarProgramacoesMensageiroPendentes({ agora:new Date("2026-08-24T12:00:00-03:00"),
+    getSock:()=>sockProtegido, getStatusSessao:()=>"open", exigirTransporteAutorizado:true,
+    protegerTransporte: args => { autorizacoes.push(args); return {sendMessage:(jid,payload)=>sockProtegido.sendMessage(jid,payload)}; } });
+  assert.strictEqual(sockProtegido.envios.length,1,"programacao passa pelo transporte autorizado");
+  assert.equal(autorizacoes[0].scheduleId,"financeiro_protegido");
+  assert.equal(autorizacoes[0].scheduleAt,"2026-08-24T14:59:00.000Z");
+  configurar([baseProgramacao({ id:"financeiro_ausente", nextRunAt:"2026-08-24T14:59:00.000Z" })], { perfis:[] });
+  const semAutorizacao = criarSock();
+  await scheduler.rodarProgramacoesMensageiroPendentes({ agora:new Date("2026-08-24T12:00:00-03:00"),
+    getSock:()=>semAutorizacao, getStatusSessao:()=>"open", exigirTransporteAutorizado:true });
+  assert.strictEqual(semAutorizacao.envios.length,0,"programacao nao envia sem transporte autorizado");
+
   const antiga = storage.setMensageiroCliente("cliente_antigo_prog", { ativo: true });
   assert.deepStrictEqual(antiga.programacoes, [], "config antiga sem programacoes continua valida");
 

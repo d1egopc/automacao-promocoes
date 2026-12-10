@@ -836,7 +836,7 @@ jobs:
           node --test tests/telemetria-operacional.postgres.test.cjs
 
   v4-financial:
-    if: github.ref == 'refs/heads/validation/mensageiro-v4-20261025' || github.ref == 'refs/heads/validation/mensageiro-v4-canary-runtime-20261025' || github.ref == 'refs/heads/validation/mensageiro-v4-ingress-probe-20261026' || github.ref == 'refs/heads/validation/v4-admin-observation-20261026' || github.ref == 'refs/heads/validation/guardian-v1-messenger-readiness-20261028' || github.ref == 'refs/heads/validation/guardian-v1-messenger-universal-20261028' || github.ref == 'refs/heads/validation/guardian-v1-messenger-backend-definitivo-20261028'
+    if: startsWith(github.ref, 'refs/heads/validation/guardian-v1-mensageiro-original-') || github.ref == 'refs/heads/validation/mensageiro-v4-20261025' || github.ref == 'refs/heads/validation/mensageiro-v4-canary-runtime-20261025' || github.ref == 'refs/heads/validation/mensageiro-v4-ingress-probe-20261026' || github.ref == 'refs/heads/validation/v4-admin-observation-20261026' || github.ref == 'refs/heads/validation/guardian-v1-messenger-readiness-20261028' || github.ref == 'refs/heads/validation/guardian-v1-messenger-universal-20261028' || github.ref == 'refs/heads/validation/guardian-v1-messenger-backend-definitivo-20261028'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -867,6 +867,7 @@ jobs:
           export V4_FIXTURE_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
           test -n "$V4_FIXTURE_SERVER_HOST"
           node --test tests/mensageiro-v4-credit-scope.postgres.test.cjs
+          node --test tests/mensageiro-original-credit.postgres.test.cjs
 
   universal-offer-anchor-postgres:
     if: github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor' || github.ref == 'refs/heads/validation/universal-closure-p0-20261112' || github.ref == 'refs/heads/validation/guardian-v1-anchor-release-gates-20261112' || github.ref == 'refs/heads/validation/guardian-v1-ml-recovery-p0-20261113' || github.ref == 'refs/heads/codex/ml-anchor-fast-local' || github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114' || github.ref == 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0' || github.ref == 'refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116'
