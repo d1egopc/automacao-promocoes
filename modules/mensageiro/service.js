@@ -204,13 +204,14 @@ function encontrarGatilhoAtendimento(texto = "", gatilhos = []) {
   return null;
 }
 
-function aplicarDelayAtendimento(delaySegundos = 0) {
-  const segundos = Math.max(0, Number(delaySegundos || 0) || 0);
-  const ms = Math.min(segundos, 60) * 1000;
-
-  if (!ms) return Promise.resolve();
-
-  return new Promise(resolve => setTimeout(resolve, ms));
+function aplicarDelayAtendimento(delaySegundos = 0, sinalCancelamento) {
+  const ms=Math.min(60,Math.max(0,Number(delaySegundos)||0))*1000;
+  if(!ms || sinalCancelamento?.aborted)return Promise.resolve();
+  return new Promise(resolve=>{
+    const concluir=()=>{clearTimeout(timer);sinalCancelamento?.removeEventListener("abort",concluir);resolve();};
+    const timer=setTimeout(concluir,ms);
+    sinalCancelamento?.addEventListener("abort",concluir,{once:true});
+  });
 }
 
 function logMensageiroJson(tag, dados = {}) {
@@ -453,7 +454,7 @@ async function executarRespostaRapida({ sock, jid, resposta, delaySegundos = 0, 
   return true;
 }
 
-async function executarRespostaAtendimento({ sock, jid, resposta, clienteId = "", sessaoId = "", jidOriginalLog = "" } = {}) {
+async function executarRespostaAtendimento({ sock, jid, resposta, clienteId = "", sessaoId = "", jidOriginalLog = "", sinalCancelamento } = {}) {
   const conteudo = String(resposta?.conteudo || "").trim();
   const tipo = String(resposta?.tipo || "texto");
 
@@ -469,7 +470,7 @@ async function executarRespostaAtendimento({ sock, jid, resposta, clienteId = ""
     console.log("[MENSAGEIRO-FLUXO] digitando indisponivel:", e.message);
   }
 
-  await aplicarDelayAtendimento(resposta?.delaySegundos || 0);
+  await aplicarDelayAtendimento(resposta?.delaySegundos || 0,sinalCancelamento);
 
   try {
     await sock.sendPresenceUpdate?.("paused", jidFinal);
@@ -593,6 +594,7 @@ async function tratarMensagemAtendimentoV1({
   configAtendimento = null,
   perfilId = "",
   chaveEvento = "",
+  sinalCancelamento,
   configOverride = null
 } = {}) {
   configAtendimento = configAtendimento || (configOverride?.atendimento || getAtendimentoConfigCliente(clienteId));
@@ -676,6 +678,7 @@ async function tratarMensagemAtendimentoV1({
         sock,
         jid: jidFinalAtendimento,
         resposta,
+        sinalCancelamento,
         clienteId,
         sessaoId,
         jidOriginalLog: jidOriginalAtendimento
@@ -782,161 +785,158 @@ async function resolverAtendimentoPrivadoPerfil({
   };
 }
 
-async function processarMensagemPrivadaAtendimento({
-  clienteId,
-  sessaoId,
-  sock,
-  mensagem,
-  planoLiberado = false,
-  configOverride = null,
-  protegerTransporte = null,
-  exigirTransporteAutorizado = false
-} = {}) {
+// One decision path inside the original Mensageiro; transport/credits stay there.
+const decisoesPrivadasPendentes = new Map();
+const { interpretar, responderLocal, contem, encontrarFaqLocal } = require("./atendimento-local");
+const chavePrivada = (clienteId,sessaoId,contato) => JSON.stringify([clienteId,sessaoId,contato]);
+function contatoPrivadoContexto(sock,mensagem) {
+  const jid=normalizarJidMensageiro(mensagem?.key?.remoteJid||"");
+  const pn=String(mensagem?.key?.senderPn||mensagem?.senderPn||mensagem?.key?.recipientPn||sock?.__mensageiroLidMap?.[jid]?.jid||"");
+  return /^\d{5,20}(@s\.whatsapp\.net)?$/.test(pn)?(pn.includes("@")?pn:`${pn}@s.whatsapp.net`):jid;
+}
+function cancelarDecisaoPrivada(clienteId,sessaoId,contato) {
+  const item=decisoesPrivadasPendentes.get(chavePrivada(clienteId,sessaoId,contato));
+  if(item){item.cancelada=true;item.controller?.abort();}
+}
+async function observarSaidaHumanaAtendimento({clienteId,sessaoId,sock,mensagem,tipo,isAutomated,controleConversa}={}) {
+  if(tipo!=="notify" || !mensagem?.key?.fromMe || !mensagem.key.id || motivoJidAtendimentoIgnorado(mensagem.key.remoteJid) ||
+      typeof isAutomated!=="function" || typeof controleConversa!=="function")return;
+  const contato=contatoPrivadoContexto(sock,mensagem);
+  const candidatos=listarAtendimentosPerfilCliente(clienteId,sessaoId,{estrito:true}).filter(x=>x.atendimento.configurado);
+  const global=getMensageiroCliente(clienteId);
+  if(!candidatos.length && !(global.perfis||[]).length && global.ativo===true){
+    const atendimento=getAtendimentoConfigCliente(clienteId);
+    if((atendimento.sessaoAtendimentoId||atendimento.sessaoId||global.sessaoId)===sessaoId)candidatos.push({perfil:{id:"__legacy__"},atendimento});
+  }
+  // Check all original claims for this session before identifying a human send.
+  if(await isAutomated(mensagem.key.id))return;
+  cancelarDecisaoPrivada(clienteId,sessaoId,contato);
+  for(const {perfil,atendimento} of candidatos)await controleConversa({workspaceId:clienteId,profileId:perfil.id,sessionId:sessaoId,
+    contactId:contato,groupId:mensagem.key.remoteJid,action:"human",paused:true,minutes:atendimento.humano?.inatividadeMinutos??60});
+}
+async function controlarHumanoAtendimento({clienteId,perfilId,contatoId,pausado,controleConversa}={}) {
+  const perfil=(getMensageiroCliente(clienteId).perfis||[]).find(x=>x.id===perfilId&&!x.removidoEm);
+  if(!perfil || typeof controleConversa!=="function")throw new Error("scope_unauthorized");
+  const config=require("./storage").getAtendimentoConfigPerfilCliente(clienteId,perfilId);
+  cancelarDecisaoPrivada(clienteId,config.sessaoId,contatoId);
+  return controleConversa({workspaceId:clienteId,profileId:perfilId,sessionId:config.sessaoId,contactId:contatoId,groupId:contatoId,
+    action:"human",paused:pausado===true,minutes:config.humano?.inatividadeMinutos??60});
+}
+async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mensagem,planoLiberado=false,
+  configOverride=null,protegerTransporte=null,exigirTransporteAutorizado=false,controleConversa=null,tokenAtendimento=null}={}) {
+  let token,chaveFila;
   try {
-    if (planoLiberado !== true) return;
-
-    const jid = mensagem?.key?.remoteJid || "";
-    const motivoJidIgnorado = motivoJidAtendimentoIgnorado(jid);
-
-    if (motivoJidIgnorado) {
-      logAtendimentoJidIgnorado({
-        clienteId,
-        sessaoId,
-        jid,
-        motivo: motivoJidIgnorado
-      });
-      return;
-    }
-    if (mensagem?.key?.fromMe) return;
-
-    registrarMapeamentoLidMensageiro(
-      sock,
-      mensagem?.key?.remoteJid,
-      mensagem?.key?.senderPn || mensagem?.senderPn
-    );
-
-    const texto = extrairTextoMensagemAtendimento(mensagem);
-
-    const roteamento = await resolverAtendimentoPrivadoPerfil({
-      clienteId,
-      sessaoId,
-      sock,
-      mensagem,
-      jid,
-      configOverride
-    });
-    if (roteamento.modo === "bloqueado") return;
-    const perfilId = roteamento.modo === "perfil" ? roteamento.perfil.id : "";
-    const mensagemId = String(mensagem?.key?.id || "").trim();
-    if (exigirTransporteAutorizado && (typeof protegerTransporte !== "function" || !mensagemId)) return;
-    const sockAtendimento = typeof protegerTransporte === "function"
-      ? protegerTransporte({ perfilId: perfilId || "__legacy__", virtual: !perfilId, card: "attendance", mensagem, sock })
-      : sock;
-    if (!sockAtendimento) return;
-    const chaveEvento = mensagemId
-      ? JSON.stringify([clienteId, sessaoId, jid, mensagemId])
-      : "";
-    if (eventoPrivadoJaRespondido(chaveEvento)) return;
-
-    const processouV1 = await tratarMensagemAtendimentoV1({
-      clienteId,
-      sessaoId,
-      sock: sockAtendimento,
-      mensagem,
-      texto,
-      jid,
-      perfilId,
-      chaveEvento,
-      configAtendimento: roteamento.modo === "perfil" ? roteamento.atendimento : null,
-      configOverride
-    });
-
-    if (processouV1) return;
-
-    const config = configOverride || getMensageiroCliente(clienteId);
-    const atendimento = perfilId ? roteamento.atendimento : config?.atendimento || {};
-
-    if (!perfilId && config?.ativo !== true) return;
-    if (perfilId ? atendimento.respostasRapidasAtivo !== true : atendimento.ativo !== true) return;
-    if (String(atendimento.escopo || "privado") !== "privado") return;
-    const sessaoAtendimentoLegado = String(atendimento.sessaoAtendimentoId || atendimento.sessaoId || "");
-    if (sessaoAtendimentoLegado && sessaoAtendimentoLegado !== sessaoId) return;
-    if (!sessaoAtendimentoLegado && config.sessaoId && config.sessaoId !== sessaoId) return;
-
-    const respostaRapida = encontrarRespostaRapida(
-      texto,
-      atendimento.respostasRapidas
-    );
-
-    if (!respostaRapida) {
-      if (texto) {
-        logGatilhoNaoCorresponde({
-          clienteId,
-          sessaoId,
-          jid,
-          mensagem: texto,
-          gatilhosVerificados: contarRespostasRapidas(atendimento.respostasRapidas)
-        });
+    if(tokenAtendimento?.cancelada)return;
+    const jid=mensagem?.key?.remoteJid||"",messageId=String(mensagem?.key?.id||"");
+    if(planoLiberado!==true || mensagem?.key?.fromMe || motivoJidAtendimentoIgnorado(jid))return;
+    registrarMapeamentoLidMensageiro(sock,jid,mensagem?.key?.senderPn||mensagem?.senderPn);
+    const texto=extrairTextoMensagemAtendimento(mensagem);
+    if(!texto.trim())return;
+    const roteamento=await resolverAtendimentoPrivadoPerfil({clienteId,sessaoId,sock,mensagem,jid,configOverride});
+    if(roteamento.modo==="bloqueado")return;
+    const perfilId=roteamento.modo==="perfil"?roteamento.perfil.id:"";
+    const config=configOverride||getMensageiroCliente(clienteId);
+    if(!perfilId && config.ativo!==true)return;
+    const atendimento=perfilId?roteamento.atendimento:getAtendimentoConfigCliente(clienteId);
+    const rapido=perfilId?atendimento:config.atendimento||{};
+    if(![atendimento.ativo,atendimento.atendimentoAtivo,atendimento.faqAtivo,atendimento.fluxosAtivo,rapido.respostasRapidasAtivo,
+      !perfilId&&rapido.ativo].some(x=>x===true))return;
+    if(exigirTransporteAutorizado && (typeof protegerTransporte!=="function"||!messageId))return;
+    const chaveEvento=messageId?JSON.stringify([clienteId,sessaoId,jid,messageId]):"";
+    if(eventoPrivadoJaRespondido(chaveEvento))return;
+    const contato=contatoPrivadoContexto(sock,mensagem);
+    const args={workspaceId:clienteId,profileId:perfilId||"__legacy__",sessionId:sessaoId,groupId:jid,contactId:contato,
+      originalContext:{card:"attendance",sourceJid:jid,virtual:!perfilId}};
+    const controle=typeof controleConversa==="function"?x=>controleConversa({...args,...x}):async()=>({});
+    const contexto=await controle({action:"begin",messageId});
+    if(contexto.duplicate || contexto.humanPaused===true&&(!contexto.humanUntil||contexto.humanUntil>Date.now()))return;
+    chaveFila=chavePrivada(clienteId,sessaoId,contato);
+    token=tokenAtendimento||{cancelada:false};
+    const validar=async()=>{
+      if(token.cancelada)throw Object.assign(new Error("human_paused"),{code:"human_paused"});
+      if(controleConversa && !(await controle({action:"check",turn:contexto.turn})).allowed)
+        throw Object.assign(new Error("conversation_changed"),{code:"conversation_changed"});
+    };
+    return await (async()=>{
+      await validar();await aplicarDelayAtendimento(atendimento.delaySegundos??2,token.controller?.signal);await validar();
+      const sockAtendimento=typeof protegerTransporte==="function"?protegerTransporte({perfilId:perfilId||"__legacy__",virtual:!perfilId,
+        card:"attendance",mensagem,sock,validarAtendimento:validar}):sock;
+      if(!sockAtendimento)return;
+      // The same final guard is used even by callers that supply their own adapter.
+      const protegido=new Proxy(sockAtendimento,{get(target,key){
+        if(key==="sendMessage")return async(...args)=>{await validar();return target.sendMessage(...args);};
+        const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
+      }});
+      const gatilhos=Array.isArray(atendimento.gatilhos)?atendimento.gatilhos:[];
+      const leitura=interpretar(texto,contexto);
+      let gatilho=null,flow=undefined,patch={},handoff=false;
+      const sintetico=(id,categoria,respostas)=>({id,nome:id,ativo:true,categoria,modo:"todas",tipoCorrespondencia:"exato",
+        palavrasObrigatorias:[texto],palavrasOpcionais:[],respostas});
+      if(leitura.intencao==="humano"&&controleConversa){
+        const categoria=atendimento.ativo||atendimento.atendimentoAtivo?"atendimento":atendimento.fluxosAtivo?"fluxos":"faq";
+        gatilho=sintetico("local_humano",categoria,[{tipo:"texto",conteudo:"Claro. Vou deixar esta conversa para um atendente.",delaySegundos:0}]);handoff=true;
       }
-      return;
-    }
-
-    const chaveResposta = perfilId
-      ? `${clienteId}:${perfilId}:${sessaoId}:${jid}:rapida:${respostaRapida.id}`
-      : "";
-    if (chaveResposta) {
-      const agora = Date.now();
-      const ultimo = eventosMensageiroRecentes.get(chaveResposta) || 0;
-      if (agora - ultimo < atendimento.cooldownMinutos * 60 * 1000) return;
-    }
-
-    const jidOriginalRespostaRapida = normalizarJidMensageiro(jid);
-    const jidFinalRespostaRapida = await resolverJidPrivadoMensageiro(sock, jidOriginalRespostaRapida, { clienteId, sessaoId });
-    if (!jidFinalRespostaRapida) return;
-
-    const enviado = await executarRespostaRapida({
-      sock: sockAtendimento,
-      jid: jidFinalRespostaRapida,
-      resposta: respostaRapida.resposta,
-      delaySegundos: atendimento.delaySegundos,
-      clienteId,
-      sessaoId,
-      jidOriginalLog: jidOriginalRespostaRapida
-    });
-
-    if (enviado) {
-      registrarEventoPrivadoRespondido(chaveEvento);
-      if (chaveResposta) eventosMensageiroRecentes.set(chaveResposta, Date.now());
-      if (perfilId) registrarHistoricoSeguro(clienteId, {
-        perfilId,
-        origem: "privado",
-        contato: jid,
-        mensagemRecebida: texto,
-        gatilhoId: respostaRapida.id,
-        respostaEnviada: ["resposta_rapida"],
-        status: "enviado"
-      });
-      logMensageiroJson("[MENSAGEIRO-ATENDIMENTO-RESPOSTA-RAPIDA-ENVIADA]", {
-        clienteId,
-        sessaoId,
-        jidOriginal: jidOriginalRespostaRapida,
-        jidFinal: jidFinalRespostaRapida,
-        respostaId: respostaRapida.id || ""
-      });
-    }
-  } catch (e) {
-    console.log("[MENSAGEIRO-ERRO] atendimento privado:", e.message);
+      if(!gatilho && (atendimento.ativo===true||atendimento.atendimentoAtivo===true))
+        gatilho=encontrarGatilhoAtendimento(texto,gatilhos.filter(g=>(g.categoria||"atendimento")==="atendimento"));
+      if(!gatilho && (rapido.respostasRapidasAtivo===true||!perfilId&&rapido.ativo===true)){
+        const r=encontrarRespostaRapida(texto,rapido.respostasRapidas);
+        if(r)gatilho=sintetico(`rapida_${r.id}`,"atendimento",[{tipo:"texto",conteudo:r.resposta?.conteudo||"",delaySegundos:rapido.delaySegundos||0}]);
+      }
+      if(gatilho)flow=null;
+      if(!gatilho && atendimento.fluxosAtivo===true){
+        const atual=contexto.flow && gatilhos.find(g=>g.id===contexto.flow.id&&g.categoria==="fluxos"&&g.ativo!==false);
+        const aceita=atual && (!contexto.flow.esperadas?.length||contexto.flow.esperadas.some(x=>contem(texto,x)));
+        const inicio=encontrarGatilhoAtendimento(texto,gatilhos.filter(g=>g.categoria==="fluxos"));
+        const escolhido=aceita?atual:inicio;
+        if(escolhido){
+          const indice=aceita?contexto.flow.nextIndex:0,respostas=[];let proximo=indice;
+          for(const resposta of escolhido.respostas.slice(indice,indice+8)){
+            respostas.push({...resposta,conteudo:String(resposta.conteudo||"").replace(/\{resposta\}/g,texto.slice(0,300))});proximo++;
+            if(resposta.aguardarResposta===true)break;
+          }
+          const ultima=respostas.at(-1);
+          flow=ultima?.aguardarResposta&&proximo<escolhido.respostas.length?{id:escolhido.id,nextIndex:proximo,esperadas:ultima.palavrasEsperadas||[]}:null;
+          gatilho=sintetico(`fluxo_${escolhido.id}_${indice}`,"fluxos",respostas);
+        }
+      }
+      if(!gatilho && atendimento.faqAtivo===true){
+        gatilho=encontrarGatilhoAtendimento(texto,gatilhos.filter(g=>g.categoria==="faq"));
+        if(!gatilho){const faq=encontrarFaqLocal(texto,gatilhos,contexto);
+          if(faq)gatilho={...faq,palavrasObrigatorias:[texto],palavrasOpcionais:[],tipoCorrespondencia:"exato"};}
+        if(!gatilho && controleConversa){
+          const resposta=responderLocal(texto,atendimento.inteligencia,contexto);
+          patch={assunto:resposta.assunto,produtoId:resposta.produtoId};handoff=resposta.humano===true;
+          const hash=require("node:crypto").createHash("sha256").update(JSON.stringify(resposta.respostas)).digest("hex");
+          if(contexto.lastResponseHash===hash&&Date.now()-(contexto.lastResponseAt||0)<Math.max(1,atendimento.cooldownMinutos||10)*60000)return;
+          patch.lastResponseHash=hash;patch.lastResponseAt=Date.now();
+          gatilho=sintetico(`local_${resposta.intencao}_${resposta.produtoId||"geral"}`,"faq",resposta.respostas);
+        }
+      }
+      if(!gatilho)return;
+      if(flow!==undefined)patch.flow=flow;
+      try {
+        await tratarMensagemAtendimentoV1({clienteId,sessaoId,sock:protegido,mensagem,texto,jid,perfilId,chaveEvento,configOverride,sinalCancelamento:token.controller?.signal,
+          configAtendimento:{...atendimento,ativo:gatilho.categoria==="atendimento"?true:atendimento.ativo,gatilhos:[gatilho]}});
+      } finally {
+        if(handoff)patch.humanPaused=true;
+        if(!token.cancelada && (handoff||eventoPrivadoJaRespondido(chaveEvento)))
+          await controle({action:"finish",turn:contexto.turn,patch,minutes:atendimento.humano?.inatividadeMinutos??60});
+      }
+    })();
+  } catch(e) {
+    if(!["human_paused","conversation_changed"].includes(e?.message))console.warn("[MENSAGEIRO-ATENDIMENTO-DECISAO]","decision_failed");
   }
 }
-
-async function tratarMensagemPrivadaAtendimento(dados = {}) {
-  const jid = dados.mensagem?.key?.remoteJid || "";
-  const senderPn = String(dados.mensagem?.key?.senderPn || dados.mensagem?.senderPn || "").trim();
-  const contato = /^\d{5,20}(@s\.whatsapp\.net)?$/.test(senderPn)
-    ? (senderPn.includes("@") ? senderPn : `${senderPn}@s.whatsapp.net`)
-    : normalizarJidMensageiro(jid) || jid;
-  const chave = JSON.stringify([dados.clienteId, dados.sessaoId, contato]);
-  return executarAtendimentoPrivadoExclusivo(chave, () => processarMensagemPrivadaAtendimento(dados));
+async function tratarMensagemPrivadaAtendimento(dados={}) {
+  const contato=contatoPrivadoContexto(dados.sock,dados.mensagem);
+  const key=chavePrivada(dados.clienteId,dados.sessaoId,contato);
+  if(decisoesPrivadasPendentes.size>=1000&&!decisoesPrivadasPendentes.has(key))return;
+  let token=decisoesPrivadasPendentes.get(key);
+  if(!token||token.cancelada){token={cancelada:false,refs:0,controller:new AbortController()};decisoesPrivadasPendentes.set(key,token);}
+  if(token.refs>=16)return;
+  token.refs++;
+  try { return await executarAtendimentoPrivadoExclusivo(key,()=>processarMensagemPrivadaAtendimento({...dados,tokenAtendimento:token})); }
+  finally { if(--token.refs===0&&decisoesPrivadasPendentes.get(key)===token)decisoesPrivadasPendentes.delete(key); }
 }
 
 async function tratarMensagemGrupoComando({ clienteId, sessaoId, mensagem, planoLiberado = false,
@@ -1218,6 +1218,8 @@ module.exports = {
   tratarEventoGrupoMensageiro,
   tratarMensagemGrupoComando,
   tratarMensagemPrivadaAtendimento,
+  observarSaidaHumanaAtendimento,
+  controlarHumanoAtendimento,
 
   getMensageiroCliente,
   setMensageiroCliente

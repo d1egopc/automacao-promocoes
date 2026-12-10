@@ -119,6 +119,12 @@ class Credits {
         throw new Error("credit_scope_blocked");
       phase = "eligibility_before_transport";
       if (!(await this.allowed(workspaceId))) throw new Error("plan_blocked");
+      // Human takeover can arrive while eligibility is checked. Revalidate the
+      // existing PV context once more before any physical attempt or ambiguity.
+      if (this.origin === "mensageiro_original" && originalContext?.card === "attendance") {
+        phase = "revalidate_before_transport";
+        await revalidate();
+      }
       started = true;
       phase = "transport";
       // Baileys 6.7.22 supports options.messageId. Persist it before invocation

@@ -27299,6 +27299,8 @@ app.use("/mensageiro", criarRotasMensageiro({
   listarVinculosContatoPerfilCliente: mensageiro.listarVinculosContatoPerfilCliente,
   salvarVinculoContatoPerfilCliente: mensageiro.salvarVinculoContatoPerfilCliente,
   removerVinculoContatoPerfilCliente: mensageiro.removerVinculoContatoPerfilCliente,
+  controlarHumanoAtendimento: args => mensageiro.controlarHumanoAtendimento({...args,controleConversa:x=>mensageiroV4Repository.call("original_conversation",x)}),
+  listarConversasAtendimento: (clienteId,perfilId,sessaoId) => mensageiroV4Repository.call("original_conversation",{workspaceId:clienteId,profileId:perfilId,sessionId:sessaoId,action:"list"}),
   encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento,
   listarUltimosMotivosGerenteCliente: mensageiro.listarUltimosMotivosGerenteCliente,
   referenciaGrupoGerente: mensageiro.referenciaGrupoGerente,
@@ -27364,7 +27366,7 @@ function recuperarCreditosMensageiroOriginal() {
   return mensageiroOriginalRecovery;
 }
 function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, virtual = false,
-  card, mensagem, evento, commandId, ruleId, scheduleId, scheduleAt, sock }) {
+  card, mensagem, evento, commandId, ruleId, scheduleId, scheduleAt, sock, validarAtendimento }) {
   const sourceGroup = String(evento?.id || mensagem?.key?.remoteJid || "");
   const identidade = card === "scheduled" ? (scheduleId && scheduleAt ? `${scheduleId}:${scheduleAt}` : "") :
     require("./modules/mensageiro-v3/operational-gates").eventIdentity({ message: mensagem, event: evento && { ...evento, participants: Array.isArray(evento.participants) ? evento.participants.map(p => typeof p === "string" ? p : p?.id || p?.lid || "") : evento.participants }, card });
@@ -27404,7 +27406,8 @@ function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, v
       const args = { workspaceId: clienteId, sessionId: sessaoId, profileId: perfilId, groupId: destination, originalContext };
       await recuperarCreditosMensageiroOriginal();
       const result = await mensageiroOriginalCredits.send({ ...args, parentKey, slot, content, options,
-        revalidate: async () => { if (!contextValid() || !(await mensageiroV4Repository.call("authorize_original", args))) throw new Error("context_changed"); },
+        revalidate: async () => { if (!contextValid() || !(await mensageiroV4Repository.call("authorize_original", args))) throw new Error("context_changed");
+          if (card === "attendance" && typeof validarAtendimento === "function") await validarAtendimento(); },
         transport: async (payload, transportOptions) => {
           try { return await target.sendMessage(destination, payload, transportOptions); }
           catch (error) {
@@ -35385,9 +35388,15 @@ registrarListenerUnicoSocket({
 
       // Independent consumer: enqueue after the unchanged native guards and
       // before awaiting Radar. Private/group work never holds shared ingress.
-      if (!mensagem?.key?.fromMe && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
+      if (mensagem?.key?.fromMe && upsertTypeMensagem === "notify" && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
+        void mensageiro.observarSaidaHumanaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem, tipo:upsertTypeMensagem,
+          isAutomated: messageId => mensageiroV4Repository.call("is_automated",{workspaceId:clienteIdMensageiro,sessionId:id,messageId}),
+          controleConversa: args => mensageiroV4Repository.call("original_conversation",args)
+        }).catch(()=>console.warn("[MENSAGEIRO-HUMANO]","observation_failed"));
+      } else if (!mensagem?.key?.fromMe && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
         void mensageiro.tratarMensagemPrivadaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem,
           planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro), exigirTransporteAutorizado:true,
+          controleConversa: args => mensageiroV4Repository.call("original_conversation",args),
           protegerTransporte: args => protegerTransporteMensageiroOriginal({ ...args, clienteId:clienteIdMensageiro, sessaoId:id })
         }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
       } else if (!mensagem?.key?.fromMe && upsertTypeMensagem === "notify" && String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
