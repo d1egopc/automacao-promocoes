@@ -15,6 +15,7 @@ const {
   validateImages,
 } = require("./model");
 const store = new V3Store({ filePath: workerData.filePath });
+let timerCursor=0;
 const { normalizeModule, MODULES } = require("./module-contract");
 const { template } = require("./templates");
 const fs = require("node:fs"), path = require("node:path");
@@ -77,19 +78,24 @@ function originalAuthorized(w, a) {
       (/^[0-9]{5,20}@s\.whatsapp\.net$/.test(a.groupId) && a.groupId === context.participant);
   } catch { return false; }
 }
+const {profileSession}=require("../mensageiro-v3/profile-session");
+const {sanitizeSendDiagnostic}=require("./credits");
 const profile = (w, id) => {
   const p = store.state.workspaces[w] ? store.getProfile(w, id) : null;
   if (!p || p.id !== id || p.workspaceId !== w) fail("perfil_nao_encontrado");
   return p;
 };
-function conflict(w, p) {
+function conflict(w, p, identities = {}) {
+  const account=(p,card)=>identities[profileSession(p,card)] || (card==="attendance"?p.attendanceAccountRef:p.sessionAccountRef) || profileSession(p,card);
   if (!p.active) return;
-  for (const other of store.listProfiles(w)) {
-    if (other.id === p.id || !other.active || other.sessionId !== p.sessionId)
+  for (const other of Object.values(store.state.workspaces).flatMap(ws=>Object.values(ws.profiles||{}))) {
+    if (other.id === p.id && other.workspaceId===w || !other.active)
       continue;
     const privateCards = ["attendance", "faq", "flows", "quickReplies"];
-    if (cardActive(p,"attendance") && cardActive(other,"attendance"))
+    if (cardActive(p,"attendance") && cardActive(other,"attendance") &&
+        account(p,"attendance") === account(other,"attendance"))
       fail("perfis_conflitantes");
+    if(other.workspaceId!==w && account(p,"groupManager")!==account(other,"groupManager"))continue;
     for (const card of CARDS.filter((c) => c !== "scheduled" && !privateCards.includes(c))) {
       if (!p.cards[card]?.active || !other.cards[card]?.active) continue;
       const groups = (value) =>
@@ -137,6 +143,18 @@ function saveSettings(w, p, input) {
   });
 }
 function execute(operation, a) {
+  if (operation === "timer_list") {
+    store.reload();const first=[];let nextAt=null;
+    for(const [workspaceId,ws] of Object.entries(store.state.workspaces)) {
+      const pending=Object.values(ws.messengerTasks||{}).filter(t=>t.status==="pending").sort((a,b)=>a.dueAt-b.dueAt);
+      if(pending.length)nextAt=nextAt===null?pending[0].dueAt:Math.min(nextAt,pending[0].dueAt);
+      if(pending[0]?.dueAt<=Date.now())first.push({...pending[0],workspaceId});
+    }
+    const start=first.length?timerCursor%first.length:0;
+    const ordered=first.slice(start).concat(first.slice(0,start));
+    if(a.take&&first.length)timerCursor=(start+16)%first.length;
+    return {tasks:ordered.slice(0,16),nextAt};
+  }
   if (operation === "universal_sessions") {
     store.reload();
     const sessions = new Map();
@@ -144,6 +162,7 @@ function execute(operation, a) {
       for (const p of Object.values(ws.profiles || {}))
         if (p.workspaceId === workspaceId && p.execution?.version === 4) {
           sessions.set(JSON.stringify([workspaceId, p.sessionId]), { workspaceId, sessionId: p.sessionId });
+          sessions.set(JSON.stringify([workspaceId, profileSession(p,"attendance")]), {workspaceId,sessionId:profileSession(p,"attendance")});
           if (sessions.size > 10000) fail("v4_scope_invalid");
         }
     return [...sessions.values()];
@@ -169,6 +188,55 @@ function execute(operation, a) {
   const w = a.workspaceId;
   store.reload();
   if (operation === "authorize_original") return originalAuthorized(w, a);
+  if(operation === "delete_profile") return store.transaction(()=>{
+    if(a.confirmDelete!==true)fail("profile_delete_confirmation_required");
+    const ws=store.state.workspaces[w],deleted=store.state.deletedIds?.profiles?.[a.profileId];
+    if(!ws?.profiles?.[a.profileId]&&deleted?.workspaceId===w)return {deleted:false,alreadyDeleted:true,profileId:a.profileId};
+    const p=profile(w,a.profileId);
+    if(!Number.isInteger(a.expectedRevision)||a.expectedRevision!==p.revision)fail("conflito_revisao");
+    // Never erase or strand an in-flight send or its financial correlation.
+    if(Object.values(ws.messengerTasks||{}).some(t=>t.profileId===p.id&&t.status==="started")||Object.values(ws.claims||{}).some(c=>c.profileId===p.id&&
+      (c.status==="claimed"||c.card==="v4_outbound"&&!["settled","not_sent"].includes(c.stage))))
+      fail("profile_execution_busy");
+    let cancelledTasks=0;
+    for(const task of Object.values(ws.messengerTasks||{}))if(task.profileId===p.id&&task.status==="pending"){
+      task.status="cancelled";task.finishedAt=Date.now();cancelledTasks++;
+    }
+    const result=store.deleteProfile(w,p.id,{expectedRevision:p.revision});
+    store._touch(ws,"messenger_profile_tasks_cancelled",{profileId:p.id,count:cancelledTasks});
+    return {...result,cancelledTasks};
+  });
+  if(operation === "is_automated") return Object.values(store.state.workspaces[w]?.claims||{}).some(c=>
+    c.card==="v4_outbound" && c.sessionId===a.sessionId && c.profileId===a.profileId && c.messageId===a.messageId);
+  if(["timer_add","timer_claim","timer_finish"].includes(operation))return store.transaction(()=>{
+    const p=profile(w,a.profileId),ws=store.state.workspaces[w],now=Date.now();ws.messengerTasks||={};
+    if(operation==="timer_finish"){
+      const task=ws.messengerTasks[a.id];if(!task||task.profileId!==p.id||task.status!=="started")fail("scope_invalid");
+      task.status=["done","blocked"].includes(a.status)?a.status:"ambiguous";task.finishedAt=now;
+      store._touch(ws,"messenger_timer_finished",{profileId:p.id,status:task.status});return true;
+    }
+    const task=operation==="timer_claim"?ws.messengerTasks[a.id]:null;
+    if(operation==="timer_claim"&&(!task||task.profileId!==p.id||task.status!=="pending"||task.dueAt>now))return null;
+    const sessionId=task?.sessionId||a.sessionId,revision=task?.revision||a.expectedRevision,ref=task?.contactRef||a.contactRef;
+    const row=ws.messengerRuntime?.[ref];
+    const valid=p.active&&p.execution?.version===4&&p.execution.activatedAt&&cardActive(p,"attendance")&&
+      p.revision===revision&&profileSession(p,"attendance")===sessionId&&row?.profileId===p.id&&row.sessionId===sessionId&&!(row.humanUntil>now)&&(!task||task.turn===row.turn);
+    if(operation==="timer_claim"){
+      if(!valid||now-task.dueAt>90000){task.status=valid?"expired":"cancelled";store._touch(ws,"messenger_timer_cancelled",{profileId:p.id,status:task.status});return null;}
+      task.status="started";task.startedAt=now;return {...task,workspaceId:w};
+    }
+    if(!valid)fail("context_changed");
+    if(!Array.isArray(a.tasks)||a.tasks.length>8||!/^[a-f0-9]{64}$/.test(ref||""))fail("fluxo_invalido");
+    const tasks=ws.messengerTasks;
+    for(const [id,t] of Object.entries(tasks))if(!["pending","started"].includes(t.status)&&now-(t.finishedAt||t.dueAt)>86400000)delete tasks[id];
+    if(Object.values(tasks).filter(t=>["pending","started"].includes(t.status)).length+a.tasks.length>512)fail("runtime_limit");
+    for(const task of a.tasks){
+      if(!/^[a-f0-9]{64}$/.test(task.id||"")||!Number.isFinite(task.dueAt)||task.dueAt<now-90000||task.dueAt>now+86400000||
+         !/^[A-Za-z0-9_:-]+@(?:s\.whatsapp\.net|lid)$/.test(task.contactId||""))fail("fluxo_invalido");
+      if(!tasks[task.id])tasks[task.id]={...task,profileId:p.id,revision:p.revision,sessionId,contactRef:ref,turn:row.turn,status:"pending"};
+    }
+    store._touch(ws,"messenger_timers_queued",{profileId:p.id,count:a.tasks.length});return true;
+  });
   if (operation === "module" || operation === "apply_template") return store.transaction(() => {
     const p = profile(w,a.profileId);
     if(a.expectedRevision !== p.revision) fail("conflito_revisao");
@@ -188,27 +256,32 @@ function execute(operation, a) {
     const active=a.active===undefined?current.active:a.active===true;
     store.saveCard(w,p.id,a.card,{active,configuration:{...current.configuration,universal:config,
       ...(config.groups===undefined?{grupos:[],gruposConfigurados:false}:{grupos:config.groups,gruposConfigurados:true})}});
-    if(a.card==="attendance") for(const name of ["faq","flows","quickReplies"]) store.saveCard(w,p.id,name,{active:false,configuration:p.cards[name].configuration||{}});
-    conflict(w,profile(w,p.id));
+    // Existing manual FAQ/flows/quick replies remain configured and active.
+    conflict(w,profile(w,p.id),a.sessionIdentities);
     return lightProfile(profile(w,p.id));
   });
   if (["conversation","interaction","human","strike"].includes(operation)) {
     const p=profile(w,a.profileId);
     if(!/^[a-f0-9]{64}$/.test(a.contactRef||"")) fail("contato_invalido");
-    if(operation === "conversation") return store.state.workspaces[w].messengerRuntime?.[a.contactRef] || {};
+    if(operation === "conversation") {
+      const row=store.state.workspaces[w].messengerRuntime?.[a.contactRef];
+      if(row&&row.profileId!==p.id)fail("scope_invalid");return row||{};
+    }
     return store.transaction(()=> {
       const current=profile(w,a.profileId);
-      if(current.revision!==a.expectedRevision || current.sessionId!==a.sessionId) fail("conflito_revisao");
+      const expectedSession=profileSession(current,operation==="strike"?"groupManager":a.card||"attendance");
+      if(current.revision!==a.expectedRevision || expectedSession!==a.sessionId) fail("conflito_revisao");
       if(operation!=="human" && (!current.active || current.execution?.version!==4)) fail("activation_confirmation_required");
       const ws=store.state.workspaces[w], now=Date.now();
       ws.messengerRuntime ||= {};
       for(const [key,row] of Object.entries(ws.messengerRuntime)) if(now-(row.at||0)>86400000 && !(row.humanUntil>now)) delete ws.messengerRuntime[key];
       if(Object.keys(ws.messengerRuntime).length>=1000 && !ws.messengerRuntime[a.contactRef]) fail("runtime_limit");
-      const row=ws.messengerRuntime[a.contactRef] ||= {profileId:p.id,sessionId:p.sessionId,at:now,cooldowns:{}};
-      if(row.profileId!==p.id || row.sessionId!==p.sessionId) fail("scope_invalid");
+      const row=ws.messengerRuntime[a.contactRef] ||= {profileId:p.id,sessionId:a.sessionId,at:now,cooldowns:{}};
+      if(row.profileId!==p.id || row.sessionId!==a.sessionId) fail("scope_invalid");
       if(operation === "human") {
         row.humanUntil=a.paused===true?now+Math.max(1,Math.min(1440,Number(a.minutes)||60))*60000:0;
         row.node=null;
+        for(const task of Object.values(ws.messengerTasks||{}))if(task.contactRef===a.contactRef&&task.status==="pending")task.status="cancelled";
       } else if(operation === "strike") {
         row.strikes ||= {};
         const strikeKey="rule:"+a.ruleId;
@@ -223,11 +296,16 @@ function execute(operation, a) {
         if((row.cooldowns[a.slot]||0)>now) return {allowed:false,reason:"cooldown"};
         if(Object.keys(row.cooldowns).length>=60 && !Object.hasOwn(row.cooldowns,a.slot)) fail("runtime_limit");
         row.cooldowns[a.slot]=now+(Number(a.cooldownSeconds)||0)*1000;
-        if(a.humanPauseMinutes) {row.humanUntil=now+a.humanPauseMinutes*60000;row.node=null;}
-        else if(Object.hasOwn(a,"node")) row.node=a.node;
+        if(a.slot==="attendance")row.turn=(row.turn||0)+1;
+        if(a.humanPauseMinutes) {row.humanUntil=now+a.humanPauseMinutes*60000;row.node=null;
+          for(const task of Object.values(ws.messengerTasks||{}))if(task.contactRef===a.contactRef&&task.status==="pending")task.status="cancelled";}
+        if(a.variables){const allowed=current.cards.attendance.configuration?.universal?.variableNames||[];
+          if(Object.keys(a.variables).some(k=>!allowed.includes(k)||typeof a.variables[k]!=="string"||a.variables[k].length>500))fail("fluxo_invalido");row.variables={...a.variables};}
+        if(a.lastIntent)row.lastIntent=String(a.lastIntent).slice(0,100);
+        if(Object.hasOwn(a,"node")) row.node=a.node;
       }
       row.at=now; store._touch(ws,"messenger_conversation",{profileId:p.id,operation});
-      return {allowed:true,humanUntil:row.humanUntil||0,node:row.node||null};
+      return {allowed:true,humanUntil:row.humanUntil||0,node:row.node||null,turn:row.turn||0};
     });
   }
   if(operation === "history") {
@@ -267,7 +345,7 @@ function execute(operation, a) {
   if (operation === "profile") return profile(w, a.profileId);
   if (operation === "authorize" || operation === "scheduled_authorize") {
     const p = store.state.workspaces[w]?.profiles[a.profileId];
-    if (!p || p.workspaceId !== w || !p.active || p.sessionId !== a.sessionId ||
+    if (!p || p.workspaceId !== w || !p.active || profileSession(p,a.card) !== a.sessionId ||
         p.revision !== a.expectedRevision || p.execution?.version !== 4 || !p.execution.activatedAt ||
         !cardActive(p, a.card)) return false;
     if (operation === "scheduled_authorize") {
@@ -345,6 +423,7 @@ function execute(operation, a) {
         p = store.updateProfile(w, p.id, {
           name: text(body.name, 100),
           sessionId: text(body.sessionId, 150),
+          ...(body.attendanceSessionId!==undefined?{attendanceSessionId:text(body.attendanceSessionId,150)}:{}),
           active: body.active === true,
           destinations: list(body.destinations || [], 100),
         });
@@ -360,6 +439,9 @@ function execute(operation, a) {
         });
       }
       if (!p.name) fail("nome_obrigatorio");
+      if(!a.profileId && body.attendanceSessionId!==undefined) store.updateProfile(w,p.id,{attendanceSessionId:text(body.attendanceSessionId,150)});
+      if(a.sessionAccountRef) store.state.workspaces[w].profiles[p.id].sessionAccountRef=a.sessionAccountRef;
+      if(a.attendanceAccountRef) store.state.workspaces[w].profiles[p.id].attendanceAccountRef=a.attendanceAccountRef;
       if(body.niche!==undefined) store.state.workspaces[w].profiles[p.id].niche=text(body.niche,100);
       for(const [name,current] of Object.entries(p.cards)) if(current.configuration?.universal) normalizeModule(name,current.configuration.universal,p.destinations);
       for(const schedule of store.listSchedules(w,{includeInactive:true}).filter(s=>s.profileId===p.id)) require("./schedule-options").assertSchedule(p,schedule);
@@ -374,7 +456,7 @@ function execute(operation, a) {
         store.state.workspaces[w].profiles[p.id].execution = { version: 4,
           activatedAt: body.active === true ? previous?.activatedAt || new Date().toISOString() : null };
       }
-      conflict(w, profile(w, p.id));
+      conflict(w, profile(w, p.id),a.sessionIdentities);
       return lightProfile(profile(w, p.id));
     });
   if (operation === "migrate")
@@ -396,13 +478,14 @@ function execute(operation, a) {
       const p = store.createProfile({
         workspaceId: w,
         sessionId: original.sessionId,
-        name: original.name + " — cópia",
+        name: original.name + " â€” cÃ³pia",
       });
       store.updateProfile(w, p.id, {
         destinations: original.destinations,
         active: false,
       });
       store.state.workspaces[w].profiles[p.id].niche=original.niche||"";
+      if(original.attendanceSessionId) store.state.workspaces[w].profiles[p.id].attendanceSessionId=original.attendanceSessionId;
       if (a.universal === true) store.state.workspaces[w].profiles[p.id].execution = { version: 4, activatedAt: null };
       for (const card of CARDS) {
         const copy = JSON.parse(JSON.stringify(original.cards[card]));
@@ -431,7 +514,7 @@ function execute(operation, a) {
         active: a.active === true,
         configuration,
       });
-      conflict(w, profile(w, p.id));
+      conflict(w, profile(w, p.id),a.sessionIdentities);
       return lightProfile(profile(w, p.id));
     });
   if (operation === "select") {
@@ -443,7 +526,7 @@ function execute(operation, a) {
     });
     const selectedProfile=selected.profileId ? profile(w, selected.profileId) : null;
     if(selectedProfile?.cards[a.card]?.configuration?.universal) {
-      for(const [name,card] of Object.entries(selectedProfile.cards)) if(name!==a.card) card.configuration=name==="groupManager"
+      for(const [name,card] of Object.entries(selectedProfile.cards)) if(name!==a.card && !(a.card==="attendance"&&["faq","flows","quickReplies"].includes(name))) card.configuration=name==="groupManager"
         ? {v4:{migrationVersion:card.configuration?.v4?.migrationVersion}} : {};
       const prepare=value=> {
         if(!value||typeof value!=="object") return;
@@ -484,7 +567,7 @@ function execute(operation, a) {
       const p = profile(w, a.profileId);
       const parent = store.state.workspaces[w]?.claims[a.parentKey];
       if (!parent || parent.profileId !== p.id || parent.status !== "claimed" ||
-          p.sessionId !== a.sessionId || !p.active ||
+          profileSession(p,parent.card) !== a.sessionId || !p.active ||
           a.identity?.workspaceId !== w || a.identity?.operationId !== a.key ||
           a.identity?.destinationId !== a.groupId || a.identity?.origin !== "mensageiro_v4")
         fail("outbound_scope_invalid");
@@ -508,10 +591,12 @@ function execute(operation, a) {
       if (a.stage === "settled" && !["delivery_ack", "read", "played"].includes(row.ack))
         fail("outbound_ack_required");
       row.stage = a.stage;
+      const diagnostic = sanitizeSendDiagnostic(a);
+      Object.assign(row, diagnostic);
       // Preserve uncertain holds/claims from terminal-claim compaction.
       if (a.stage === "settled") { row.status = "confirmed"; row.completedAt = new Date().toISOString(); }
       if (a.stage === "not_sent") { row.status = "blocked"; row.completedAt = new Date().toISOString(); }
-      store._touch(ws, "v4_outbound_state", { key: a.key, stage: a.stage });
+      store._touch(ws, "v4_outbound_state", { key: a.key, stage: a.stage, ...diagnostic });
       return true;
     });
   if (operation === "outbound_recover") {
@@ -547,7 +632,7 @@ function execute(operation, a) {
     return store.completeExecution(w, a.key, { status: a.status,
       ...(a.result?{result:Object.fromEntries(Object.entries(a.result).filter(([key,value])=>
         ["ruleId","reason","deleteAttempted","deleteResult","banAttempted","banResult","noticeResult","transportAccepted","deliveryConfirmed"].includes(key)&&
-        (typeof value==="boolean"||typeof value==="string"&&value.length<=100)))}:{}) });
+        (typeof value==="boolean"||typeof value==="string"&&value.length<=100)).concat(Object.entries(sanitizeSendDiagnostic(a.result))))}:{}) });
   fail("operacao_invalida");
 }
 parentPort.on("message", ({ id, operation, args }) => {
