@@ -27300,8 +27300,8 @@ app.use("/mensageiro", criarRotasMensageiro({
   listarVinculosContatoPerfilCliente: mensageiro.listarVinculosContatoPerfilCliente,
   salvarVinculoContatoPerfilCliente: mensageiro.salvarVinculoContatoPerfilCliente,
   removerVinculoContatoPerfilCliente: mensageiro.removerVinculoContatoPerfilCliente,
-  controlarHumanoAtendimento: args => mensageiro.controlarHumanoAtendimento({...args,controleConversa:x=>mensageiroV4Repository.call("original_conversation",x)}),
-  listarConversasAtendimento: (clienteId,perfilId,sessaoId) => mensageiroV4Repository.call("original_conversation",{workspaceId:clienteId,profileId:perfilId,sessionId:sessaoId,action:"list"}),
+  controlarHumanoAtendimento: args => mensageiro.controlarHumanoAtendimento({...args,controleConversa:x=>mensageiro.controlarConversaAtendimento({...x,estadoLegado:mensageiroV3Routes.store.state})}),
+  listarConversasAtendimento: (clienteId,perfilId,sessaoId) => mensageiro.controlarConversaAtendimento({workspaceId:clienteId,profileId:perfilId,sessionId:sessaoId,action:"list",estadoLegado:mensageiroV3Routes.store.state}),
   encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento,
   listarUltimosMotivosGerenteCliente: mensageiro.listarUltimosMotivosGerenteCliente,
   referenciaGrupoGerente: mensageiro.referenciaGrupoGerente,
@@ -27410,6 +27410,7 @@ function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, v
         revalidate: async () => { if (!contextValid() || !(await mensageiroV4Repository.call("authorize_original", args))) throw new Error("context_changed");
           if (card === "attendance" && typeof validarAtendimento === "function") await validarAtendimento(); },
         transport: async (payload, transportOptions) => {
+          mensageiro.registrarMensagemAutomaticaAtendimento({workspaceId:clienteId,sessionId:sessaoId,messageId:transportOptions?.messageId});
           try { return await target.sendMessage(destination, payload, transportOptions); }
           catch (error) {
             const stack = String(error?.stack || "");
@@ -35391,13 +35392,13 @@ registrarListenerUnicoSocket({
       // before awaiting Radar. Private/group work never holds shared ingress.
       if (mensagem?.key?.fromMe && upsertTypeMensagem === "notify" && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
         void mensageiro.observarSaidaHumanaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem, tipo:upsertTypeMensagem,
-          isAutomated: messageId => mensageiroV4Repository.call("is_automated",{workspaceId:clienteIdMensageiro,sessionId:id,messageId}),
-          controleConversa: args => mensageiroV4Repository.call("original_conversation",args)
+          isAutomated: messageId => mensageiro.mensagemAutomaticaAtendimento({workspaceId:clienteIdMensageiro,sessionId:id,messageId,estadoLegado:mensageiroV3Routes.store.state}),
+          controleConversa: args => mensageiro.controlarConversaAtendimento({...args,estadoLegado:mensageiroV3Routes.store.state})
         }).catch(()=>console.warn("[MENSAGEIRO-HUMANO]","observation_failed"));
       } else if (!mensagem?.key?.fromMe && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
         void mensageiro.tratarMensagemPrivadaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem,
           planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro), exigirTransporteAutorizado:true,
-          controleConversa: args => mensageiroV4Repository.call("original_conversation",args),
+          controleConversa: args => mensageiro.controlarConversaAtendimento({...args,estadoLegado:mensageiroV3Routes.store.state}),
           protegerTransporte: args => protegerTransporteMensageiroOriginal({ ...args, clienteId:clienteIdMensageiro, sessaoId:id })
         }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
       } else if (!mensagem?.key?.fromMe && upsertTypeMensagem === "notify" && String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
