@@ -526,6 +526,104 @@ function registrarHistoricoAtendimento(clienteId, evento = {}) {
   });
 }
 
+// Conversation state belongs to the original Mensageiro, in its existing
+// workspace config. This function never starts a worker or handles credits.
+function arquivoCompatibilidadeAtendimento(arquivo) {
+  const value=arquivo || process.env.MENSAGEIRO_V3_STATE_PATH || path.join(process.env.MENSAGEIRO_V3_DATA_DIR || path.join(DATA_DIR,"mensageiro-v3"),"state.json");
+  if(!path.isAbsolute(value))throw erroContratoMensageiro("conversas_indisponiveis","Consulta de conversas indisponivel.");
+  return value;
+}
+function lerEstadoCompatibilidadeAtendimento(arquivo,estado) {
+  if(estado && typeof estado==="object")return estado;
+  try { return JSON.parse(fs.readFileSync(arquivoCompatibilidadeAtendimento(arquivo),"utf8")); }
+  catch(e){if(e.code==="ENOENT")return {};throw erroContratoMensageiro("conversas_indisponiveis","Consulta de conversas indisponivel.");}
+}
+function lerConversasOriginais(clienteId,arquivo,arquivoLegado,estadoLegado) {
+  if(Object.hasOwn(arquivo,"conversasAtendimento")){
+    if(!arquivo.conversasAtendimento || typeof arquivo.conversasAtendimento!=="object" || Array.isArray(arquivo.conversasAtendimento))
+      throw erroContratoMensageiro("conversas_indisponiveis","Consulta de conversas indisponivel.");
+    return arquivo.conversasAtendimento;
+  }
+  // Preserve existing pauses, context and replay IDs, without touching the
+  // shared financial journal. Read-only until the first original mutation.
+  const rows=lerEstadoCompatibilidadeAtendimento(arquivoLegado,estadoLegado).workspaces?.[clienteId]?.messengerRuntime || {};
+  return Object.fromEntries(Object.entries(rows).filter(([,row])=>row?.original===true).map(([key,row])=>[key,JSON.parse(JSON.stringify(row))]));
+}
+const idsAutomaticosAtendimento = new Map();
+function registrarMensagemAutomaticaAtendimento({workspaceId,sessionId,messageId}={}) {
+  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(workspaceId||"") || !sessionId || !/^[A-Za-z0-9_-]{8,100}$/.test(messageId||""))return;
+  const now=Date.now();
+  if(idsAutomaticosAtendimento.size>=20000){for(const [key,at] of idsAutomaticosAtendimento)if(now-at>86400000)idsAutomaticosAtendimento.delete(key);}
+  if(idsAutomaticosAtendimento.size>=20000)idsAutomaticosAtendimento.delete(idsAutomaticosAtendimento.keys().next().value);
+  idsAutomaticosAtendimento.set(JSON.stringify([workspaceId,sessionId,messageId]),now);
+}
+async function mensagemAutomaticaAtendimento({workspaceId,sessaoId,sessionId,messageId,arquivoLegado,estadoLegado}={}) {
+  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(workspaceId||"") || !messageId)throw erroContratoMensageiro("scope_invalid","Escopo invalido.");
+  const at=idsAutomaticosAtendimento.get(JSON.stringify([workspaceId,sessionId||sessaoId,messageId]));
+  if(at && Date.now()-at<=86400000)return true;
+  // Existing financial IDs loaded at boot + factual IDs marked immediately
+  // before transport. Never reload the large shared journal on ingress.
+  const journal=lerEstadoCompatibilidadeAtendimento(arquivoLegado,estadoLegado).workspaces?.[workspaceId]?.claims || {};
+  return Object.values(journal).some(c=>c.card==="v4_outbound"&&c.sessionId===(sessionId||sessaoId)&&c.messageId===messageId);
+}
+async function controlarConversaAtendimento(a={}) {
+  const w=a.workspaceId;
+  const fail=code=>{throw erroContratoMensageiro(code,"Controle de conversa indisponivel.");};
+  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(w||""))fail("scope_invalid");
+  const config=mensageiroPorCliente[w],profiles=Array.isArray(config?.perfis)?config.perfis:[];
+  const p=profiles.find(p=>p?.id===a.profileId&&!p.removidoEm),virtual=a.profileId==="__legacy__"&&!profiles.length;
+  if(!config||!a.sessionId||(!p&&!virtual))fail("scope_invalid");
+  const arquivo=lerArquivoAtendimentoClienteEstrito(w);
+  const pv=virtual?arquivo.atendimento||arquivo:arquivo.atendimentosPorPerfil?.[p.id];
+  const session=virtual?pv?.sessaoAtendimentoId||pv?.sessaoId||config.sessaoId:
+    pv?.sessaoIndependente===true?pv.sessaoAtendimentoId||pv.sessaoId:p.sessaoId;
+  if(!pv&&p&&a.action==="list"&&p.sessaoId===a.sessionId)return [];
+  if(!pv||session!==a.sessionId||!["list","get","check","begin","human","finish"].includes(a.action))fail("scope_invalid");
+  const rows=lerConversasOriginais(w,arquivo,a.arquivoLegado,a.estadoLegado),now=Date.now();
+  const scope=row=>row?.original===true&&row.profileId===a.profileId&&row.sessionId===a.sessionId;
+  const paused=row=>row?.humanPaused===true&&(!row.humanUntil||row.humanUntil>now);
+  if(a.action==="list")return Object.values(rows).filter(scope).sort((x,y)=>y.at-x.at).slice(0,100)
+    .map(row=>({contactId:row.contactId,sourceJid:row.sourceJid,humanPaused:paused(row),humanUntil:row.humanUntil||0,at:row.at}));
+  if(!/^[0-9]{5,20}@(s\.whatsapp\.net|lid)$/.test(a.contactId||""))fail("contato_invalido");
+  const key=Object.keys(rows).find(key=>scope(rows[key])&&(rows[key].contactId===a.contactId||rows[key].sourceJid===a.groupId)) ||
+    crypto.createHash("sha256").update(JSON.stringify(["original",w,a.profileId,a.sessionId,a.contactId])).digest("hex");
+  const row=rows[key];
+  if(a.action==="get")return row||{};
+  if(a.action==="check")return {allowed:!paused(row)&&(!a.turn||row?.turn===a.turn),turn:row?.turn||0};
+  if(a.action!=="human"){
+    const c=a.originalContext;
+    if(!c||c.card!=="attendance" || (virtual?c.virtual!==true||config.ativo!==true:p.ativo!==true||pv.configurado!==true) ||
+        ![pv.ativo,pv.atendimentoAtivo,pv.faqAtivo,pv.fluxosAtivo,pv.respostasRapidasAtivo].some(x=>x===true) ||
+        !/^[0-9]{5,20}@(s\.whatsapp\.net|lid)$/.test(a.groupId||"") ||
+        a.groupId.endsWith("@lid")&&c.sourceJid!==a.groupId)fail("scope_invalid");
+  }
+  // No await between read and atomic write: all original mutations stay on the
+  // one existing backend owner; financial workers never write this config.
+  for(const [id,item] of Object.entries(rows))if(item.original===true&&now-(item.at||0)>86400000&&!paused(item))delete rows[id];
+  if(Object.keys(rows).length>=1000&&!rows[key])fail("runtime_limit");
+  const item=rows[key] ||= {original:true,profileId:a.profileId,sessionId:a.sessionId,contactId:a.contactId,sourceJid:a.groupId,turn:0,at:now,seen:[]};
+  if(!scope(item))fail("scope_invalid");let resumed=false;
+  if(a.action==="begin"){
+    if(!/^[A-Za-z0-9_-]{1,120}$/.test(a.messageId||""))fail("scope_invalid");
+    const id=crypto.createHash("sha256").update(a.messageId).digest("hex");
+    if(item.seen.includes(id))return {...item,duplicate:true};
+    if(now-(item.at||0)>30*60000&&!paused(item)){item.assunto="";item.produtoId="";item.flow=null;}
+    if(item.humanPaused&&item.humanUntil&&item.humanUntil<=now){item.humanPaused=false;item.humanUntil=0;resumed=true;}
+    item.seen=[...item.seen,id].slice(-64);item.turn++;
+    if(paused(item)&&item.humanUntil&&item.resumeMinutes>0)item.humanUntil=now+item.resumeMinutes*60000;
+  }else if(a.action==="human"){
+    item.turn++;item.flow=null;item.humanPaused=a.paused===true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));
+    item.humanUntil=item.humanPaused&&item.resumeMinutes?now+item.resumeMinutes*60000:0;
+  }else{
+    if(paused(item)||item.turn!==a.turn)return {allowed:false};
+    const patch=a.patch||{};
+    for(const k of ["assunto","produtoId","lastResponseHash","lastResponseAt","flow"])if(Object.hasOwn(patch,k))item[k]=patch[k];
+    if(patch.humanPaused===true){item.humanPaused=true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));item.humanUntil=item.resumeMinutes?now+item.resumeMinutes*60000:0;item.flow=null;}
+  }
+  item.at=now;writeClienteJson(w,"mensageiro-config.json",{...arquivo,conversasAtendimento:rows});
+  return {...item,allowed:!paused(item),resumed};
+}
+
 function referenciaGerenteId(valor = "", prefixo = "id") {
   const texto = String(valor || "").trim();
   if (!texto) return "";
@@ -824,6 +922,9 @@ function listarClientesMensageiro() {
 }
 
 module.exports = {
+  controlarConversaAtendimento,
+  mensagemAutomaticaAtendimento,
+  registrarMensagemAutomaticaAtendimento,
   carregarMensageiro,
   salvarMensageiro,
   getMensageiroCliente,

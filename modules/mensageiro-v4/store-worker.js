@@ -192,68 +192,8 @@ function execute(operation, a) {
   const w = a.workspaceId;
   store.reload();
   if (operation === "authorize_original") return originalAuthorized(w, a);
-  // The original controller reuses the bounded, durable conversation store.
-  // No V4 engine/profile activation and no financial or transport operation here.
-  if (operation === "original_conversation") {
-    const all = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR || "/data", "mensageiro.json"), "utf8"));
-    const config = all[w], profiles = Array.isArray(config?.perfis) ? config.perfis : [];
-    const p = profiles.find(p => p?.id === a.profileId && !p.removidoEm);
-    const virtual = a.profileId === "__legacy__" && !profiles.length;
-    if (!config || !a.sessionId || (!p && !virtual)) fail("scope_invalid");
-    let saved = {};
-    try { saved = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR || "/data", "clientes", w, "mensageiro-config.json"), "utf8")); }
-    catch(e) { if(e.code !== "ENOENT") throw e; }
-    const pv = virtual ? saved.atendimento || saved : saved.atendimentosPorPerfil?.[p.id];
-    const session = virtual ? pv?.sessaoAtendimentoId || pv?.sessaoId || config?.sessaoId :
-      pv?.sessaoIndependente === true ? pv.sessaoAtendimentoId || pv.sessaoId : p.sessaoId;
-    if (!pv && p && a.action === "list" && p.sessaoId === a.sessionId) return [];
-    if (!pv || session !== a.sessionId || !["get","begin","check","finish","human","list"].includes(a.action)) fail("scope_invalid");
-    const rows = store.state.workspaces[w]?.messengerRuntime || {};
-    const scope = row => row?.original === true && row.profileId === a.profileId && row.sessionId === a.sessionId;
-    if(a.action === "list") return Object.values(rows).filter(scope).sort((x,y)=>y.at-x.at).slice(0,100)
-      .map(row=>({contactId:row.contactId,sourceJid:row.sourceJid,humanPaused:row.humanPaused===true&&(!row.humanUntil||row.humanUntil>Date.now()),humanUntil:row.humanUntil||0,at:row.at}));
-    if (!/^[0-9]{5,20}@(s\.whatsapp\.net|lid)$/.test(a.contactId || "")) fail("contato_invalido");
-    const key = Object.keys(rows).find(key=>scope(rows[key]) &&
-      (rows[key].contactId === a.contactId || rows[key].sourceJid === a.groupId)) ||
-      require("node:crypto").createHash("sha256").update(JSON.stringify(["original",w,a.profileId,a.sessionId,a.contactId])).digest("hex");
-    const row = rows[key];
-    const paused = x => x?.humanPaused === true && (!x.humanUntil || x.humanUntil > Date.now());
-    if(a.action === "get") return row || {};
-    if(a.action === "check") return {allowed:!paused(row) && (!a.turn || row?.turn === a.turn),turn:row?.turn||0};
-    if(a.action !== "human" && !originalAuthorized(w,a)) fail("scope_invalid");
-    return store.transaction(()=>{
-      const ws = store._workspace(w,true), now=Date.now();ws.messengerRuntime ||= {};
-      for(const [id,item] of Object.entries(ws.messengerRuntime))
-        if(item.original === true && now-(item.at||0)>86400000 && !paused(item)) delete ws.messengerRuntime[id];
-      if(Object.keys(ws.messengerRuntime).length>=1000 && !ws.messengerRuntime[key]) fail("runtime_limit");
-      const item=ws.messengerRuntime[key] ||= {original:true,profileId:a.profileId,sessionId:a.sessionId,
-        contactId:a.contactId,sourceJid:a.groupId,turn:0,at:now,seen:[]};
-      if(!scope(item))fail("scope_invalid");
-      let resumed=false;
-      if(a.action === "begin") {
-        if(!/^[A-Za-z0-9_-]{1,120}$/.test(a.messageId || ""))fail("scope_invalid");
-        const id=require("node:crypto").createHash("sha256").update(a.messageId).digest("hex");
-        if(item.seen.includes(id))return {...item,duplicate:true};
-        if(now-(item.at||0)>30*60000&&!paused(item)){item.assunto="";item.produtoId="";item.flow=null;}
-        if(item.humanPaused && item.humanUntil && item.humanUntil<=now){item.humanPaused=false;item.humanUntil=0;resumed=true;}
-        item.seen=[...item.seen,id].slice(-64);item.turn++;
-        if(paused(item) && item.humanUntil && item.resumeMinutes>0) item.humanUntil=now+item.resumeMinutes*60000;
-      } else if(a.action === "human") {
-        item.turn++;item.flow=null;item.humanPaused=a.paused===true;
-        item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));
-        item.humanUntil=item.humanPaused&&item.resumeMinutes?now+item.resumeMinutes*60000:0;
-      } else {
-        if(paused(item) || item.turn!==a.turn)return {allowed:false};
-        const patch=a.patch || {};
-        for(const k of ["assunto","produtoId","lastResponseHash","lastResponseAt","flow"])
-          if(Object.hasOwn(patch,k)) item[k]=patch[k];
-        if(patch.humanPaused===true){item.humanPaused=true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));item.humanUntil=item.resumeMinutes?now+item.resumeMinutes*60000:0;item.flow=null;}
-      }
-      item.at=now;
-      store._touch(ws,"original_conversation",{profileId:a.profileId,operation:a.action});
-      return {...item,allowed:!paused(item),resumed};
-    });
-  }
+  // Original conversation control is owned by modules/mensageiro/storage.js.
+  if (operation === "original_conversation") fail("original_conversation_desativado");
 
   if(operation === "delete_profile") return store.transaction(()=>{
     if(a.confirmDelete!==true)fail("profile_delete_confirmation_required");

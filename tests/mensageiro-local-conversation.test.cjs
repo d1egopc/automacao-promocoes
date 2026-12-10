@@ -13,7 +13,7 @@ function config(patch={},w="ws",p=P,s=S){
    gatilhos:[{id:"manual",categoria:"atendimento",ativo:true,palavrasObrigatorias:["oi"],respostas:[{tipo:"texto",conteudo:"Manual confirmado"}]}],...patch});
 }
 function sock(){return {sent:[],async sendMessage(jid,payload){this.sent.push({jid,payload});return {key:{id:"SENT"+(++serial),remoteJid:jid,fromMe:true}};}};}
-function control(args){return repo.call("original_conversation",args);}
+function control(args){return storage.controlarConversaAtendimento({...args,arquivoLegado:path.join(dir,"state.json")});}
 async function send(text,socket,patch={}){
  const key={id:"EVENT"+(++serial),remoteJid:C,fromMe:false,...patch.key};
  return service.tratarMensagemPrivadaAtendimento({clienteId:"ws",sessaoId:S,sock:socket,planoLiberado:true,controleConversa:control,
