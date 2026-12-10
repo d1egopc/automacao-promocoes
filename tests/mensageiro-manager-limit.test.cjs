@@ -54,3 +54,7 @@ test("contadores PN/LID conflitantes não são somados para antecipar punição"
  const r=setup(),sock=socket();for(const participante of [PN,LID])storage.registrarInfracaoGerente(W,{perfilId:P,sessaoId:S,grupoId:G,participante,regraId:r.id,ultimaMensagemId:participante});
  const result=await run(sock,message());a.equal(result.codigo,"infracao_registro_falhou");a.equal(sock.calls.length,0);a.ok(count(r).every(x=>x.contador===1));
 });
+
+test("promoção a admin durante autorização ocorre antes da decisão de contar",async()=>{
+ const r=setup(ACTION,1),sock=socket();await run(sock,message(),{autorizarAcao:async()=>{sock.groupMetadata=async()=>({participants:[{id:B,admin:"admin"},{id:LID,phoneNumber:PN,admin:"admin"}]});return true;}});a.equal(count(r).length,0);a.equal(sock.calls.length,0);
+});

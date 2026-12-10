@@ -408,14 +408,14 @@ async function executarAvisarApagarRemoverLimite({clienteId,sessaoId,sock,mensag
     if(exigirTransporteAutorizado && (typeof autorizarAcao!=="function" || !(await autorizarAcao({perfilId:perfil.id,regraId:regra.id,grupoId}))))throw erro("scope_unauthorized");
   };
   const revalidar=async()=>{
+    await autorizado();
     const pm=await obterPermissoesGrupo({sock,grupoId,participante,mensagem});
     if(!pm.ok||!pm.botAdmin)throw erro(pm.codigo||"bot_sem_admin");
     if(pm.alvoDono||pm.alvoAdmin)throw erro(pm.alvoDono?"isento_dono":"isento_admin");
-    await autorizado();return pm;
+    return pm;
   };
   let infracao;
   try {
-    await autorizado();
     if(!/^[0-9]{1,20}@(s\.whatsapp\.net|lid)$/.test(permissao.participanteId||""))throw erro("participante_nao_confirmado");
     infracao=registrarInfracaoGerente(clienteId,{perfilId:perfil.id,perfilNome:perfil.nome,sessaoId,grupoId,grupoNome:grupoId,
       participante:permissao.participanteId,participanteNome:nomeParticipante(participante,mensagem),regraId:regra.id,regraNome:regra.nome,
@@ -601,6 +601,12 @@ async function processarMensagemGrupoGerente({
       tipoRegra: regra.tipo,
       acao: regra.acao
     }, "[GERENTE-REGRA-MATCH]");
+    // For the fifth action, authorization is resolved before the final role
+    // snapshot used to exempt/count. No await can promote a member between
+    // that snapshot and the synchronous counter update.
+    if(regra.acao==="avisar_apagar_remover_limite" && exigirTransporteAutorizado &&
+      (typeof autorizarAcao!=="function" || !(await autorizarAcao({perfilId:perfil.id,regraId:regra.id,grupoId}))))
+      return retornarOperacional("scope_unauthorized",{processada:true},{perfilId:perfil.id});
     const metadataStartedAt = typeof diagnosticV2 === "function" ? Date.now() : 0;
     const permissao = await obterPermissoesGrupo({ sock, grupoId, participante, mensagem });
     if (!permissao.ok) {
