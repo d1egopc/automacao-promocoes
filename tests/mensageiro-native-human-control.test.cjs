@@ -39,5 +39,5 @@ test("identidade automática usa snapshot existente e IDs factuais, sem ler o jo
  storage.registrarMensagemAutomaticaAtendimento({workspaceId:w,sessionId:session,messageId:"CURRENT_TRANSPORT"});
  a.equal(await storage.mensagemAutomaticaAtendimento({workspaceId:w,sessionId:session,messageId:"CURRENT_TRANSPORT",arquivoLegado:absent,estadoLegado:{}}),true);
  a.equal(await storage.mensagemAutomaticaAtendimento({workspaceId:"other",sessionId:session,messageId:"CURRENT_TRANSPORT",estadoLegado:{}}),false);
- const source=fs.readFileSync(path.join(__dirname,"..","index.js"),"utf8");a.ok(source.indexOf('mensageiro.registrarMensagemAutomaticaAtendimento({workspaceId:clienteId')<source.indexOf('try { return await target.sendMessage(destination, payload, transportOptions); }'));
+ const source=fs.readFileSync(path.join(__dirname,"..","index.js"),"utf8");a.match(source,/mensageiroOriginalCredits\.registrarAutomacao = mensageiro\.registrarMensagemAutomaticaAtendimento/);const marker=source.indexOf('mensageiroOriginalCredits.registrarAutomacao?.({workspaceId:clienteId');a.ok(marker>=0&&marker<source.indexOf('try { return await target.sendMessage(destination, payload, transportOptions); }'));
 });
