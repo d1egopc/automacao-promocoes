@@ -206,6 +206,7 @@ function execute(operation, a) {
     const pv = virtual ? saved.atendimento || saved : saved.atendimentosPorPerfil?.[p.id];
     const session = virtual ? pv?.sessaoAtendimentoId || pv?.sessaoId || config?.sessaoId :
       pv?.sessaoIndependente === true ? pv.sessaoAtendimentoId || pv.sessaoId : p.sessaoId;
+    if (!pv && p && a.action === "list" && p.sessaoId === a.sessionId) return [];
     if (!pv || session !== a.sessionId || !["get","begin","check","finish","human","list"].includes(a.action)) fail("scope_invalid");
     const rows = store.state.workspaces[w]?.messengerRuntime || {};
     const scope = row => row?.original === true && row.profileId === a.profileId && row.sessionId === a.sessionId;
@@ -228,11 +229,13 @@ function execute(operation, a) {
       const item=ws.messengerRuntime[key] ||= {original:true,profileId:a.profileId,sessionId:a.sessionId,
         contactId:a.contactId,sourceJid:a.groupId,turn:0,at:now,seen:[]};
       if(!scope(item))fail("scope_invalid");
+      let resumed=false;
       if(a.action === "begin") {
         if(!/^[A-Za-z0-9_-]{1,120}$/.test(a.messageId || ""))fail("scope_invalid");
         const id=require("node:crypto").createHash("sha256").update(a.messageId).digest("hex");
         if(item.seen.includes(id))return {...item,duplicate:true};
         if(now-(item.at||0)>30*60000&&!paused(item)){item.assunto="";item.produtoId="";item.flow=null;}
+        if(item.humanPaused && item.humanUntil && item.humanUntil<=now){item.humanPaused=false;item.humanUntil=0;resumed=true;}
         item.seen=[...item.seen,id].slice(-64);item.turn++;
         if(paused(item) && item.humanUntil && item.resumeMinutes>0) item.humanUntil=now+item.resumeMinutes*60000;
       } else if(a.action === "human") {
@@ -248,7 +251,7 @@ function execute(operation, a) {
       }
       item.at=now;
       store._touch(ws,"original_conversation",{profileId:a.profileId,operation:a.action});
-      return {...item,allowed:!paused(item)};
+      return {...item,allowed:!paused(item),resumed};
     });
   }
 
