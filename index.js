@@ -27349,7 +27349,8 @@ const mensageiroV4Credits = new V4Credits({ repository: mensageiroV4Repository,
 const mensageiroOriginalCredits = new V4Credits({ repository: mensageiroV4Repository,
   scope: { targets: [] }, getPool: getEnginePool, origin: "mensageiro_original",
   allowed: workspaceId => modoMotorReal === "UNIVERSAL" && usuarioAtivoOperacional(workspaceId) && clienteTemRecursoMensageiro(workspaceId),
-  prepare: workspaceId => renovarCreditosUniversalSeNecessario(obterUsuario(workspaceId)),
+  // Pix/courtesy own renewal. The transactional Universal reservation validates
+  // the current funding source; sending must never reset a sourced balance.
   authorizeOriginal: args => mensageiroV4Repository.call("authorize_original", args) });
 let mensageiroOriginalRecovery;
 function recuperarCreditosMensageiroOriginal() {
