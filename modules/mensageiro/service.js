@@ -872,7 +872,7 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
       let gatilho=null,flow=undefined,patch={},handoff=false;
       const sintetico=(id,categoria,respostas)=>({id,nome:id,ativo:true,categoria,modo:"todas",tipoCorrespondencia:"exato",
         palavrasObrigatorias:[texto],palavrasOpcionais:[],respostas});
-      if(leitura.intencao==="humano"&&controleConversa){
+      if(atendimento.faqAtivo===true&&leitura.intencao==="humano"&&controleConversa){
         const categoria=atendimento.ativo||atendimento.atendimentoAtivo?"atendimento":atendimento.fluxosAtivo?"fluxos":"faq";
         gatilho=sintetico("local_humano",categoria,[{tipo:"texto",conteudo:"Claro. Vou deixar esta conversa para um atendente.",delaySegundos:0}]);handoff=true;
       }

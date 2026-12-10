@@ -116,3 +116,13 @@ test("controles existentes de contatos mantêm isolamento e assumem/liberam some
   r=await fetch(root);data=await r.json();a.equal(data.conversas.find(x=>x.contactId===contact).humanPaused,false);
  } finally {await new Promise(r=>server.close(r));}
 });
+
+
+test("Manual isolado não cria gatilhos novos nem respostas inteligentes",async()=>{
+ config({ativo:true,faqAtivo:false,fluxosAtivo:false,delaySegundos:0});
+ const s=sock(),contact="5511999999989@s.whatsapp.net";
+ await send("humano",s,{key:{remoteJid:contact}});
+ a.equal(s.sent.length,0,"somente palavras cadastradas respondem no modo Manual isolado");
+ a.notEqual((await control(args("get",{groupId:contact,contactId:contact}))).humanPaused,true);
+ await send("oi",s,{key:{remoteJid:contact}});a.equal(s.sent[0].payload.text,"Manual confirmado");
+});
