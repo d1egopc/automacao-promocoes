@@ -825,9 +825,11 @@ async function observarSaidaHumanaAtendimento({clienteId,sessaoId,sock,mensagem,
   // Check all original claims for this session before identifying a human send.
   if(await isAutomated(mensagem.key.id))return;
   cancelarDecisaoPrivada(clienteId,sessaoId,contato);
+  const alvoHistorico=await resolverAtendimentoPrivadoPerfil({clienteId,sessaoId,sock,mensagem:{},jid:contato});
   for(const {perfil,atendimento} of candidatos){
     await controleConversa({workspaceId:clienteId,profileId:perfil.id,sessionId:sessaoId,
       contactId:contato,groupId:mensagem.key.remoteJid,action:"human",paused:true,minutes:atendimento.humano?.inatividadeMinutos??60});
+    if(alvoHistorico.modo==="perfil"&&alvoHistorico.perfil.id===perfil.id || alvoHistorico.modo==="legado"&&perfil.id==="__legacy__")
     registrarEventoPrivado(clienteId,perfil.id==="__legacy__"?"":perfil.id,sessaoId,contato,"resposta_humana",{chave:mensagem.key.id,direcao:"saida",mensagemRecebida:extrairTextoMensagemAtendimento(mensagem)||"[Mídia]",resumo:"Resposta humana",status:"observado"});
     registrarEventoPrivado(clienteId,perfil.id==="__legacy__"?"":perfil.id,sessaoId,contato,"humano_pausa",{chave:mensagem.key.id,resumo:"Automação pausada por resposta humana",status:"pausado"});
   }
