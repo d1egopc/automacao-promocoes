@@ -36,7 +36,8 @@ function originalAuthorized(w, a) {
     if (matches.length !== 1) return false;
     const p = matches[0], card = context.card;
     if (card === "attendance") {
-      if (!/^[0-9]{5,20}@s\.whatsapp\.net$/.test(a.groupId)) return false;
+      const nativeLid = /^[0-9]{5,20}@lid$/.test(a.groupId) && context.sourceJid === a.groupId;
+      if (!/^[0-9]{5,20}@s\.whatsapp\.net$/.test(a.groupId) && !nativeLid) return false;
       const file = path.join(root, "clientes", w, "mensageiro-config.json");
       let saved;
       try { saved = JSON.parse(fs.readFileSync(file, "utf8")); }

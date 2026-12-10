@@ -27382,12 +27382,16 @@ function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, v
       if (card === "attendance") {
         const from = String(mensagem?.key?.remoteJid || "");
         if (destination !== from && target.__mensageiroLidMap?.[from]?.jid !== destination) throw new Error("scope_unauthorized");
+        // Reply through the factual native address; a mapped PN must not replace
+        // the LID used by the received conversation and its encryption sessions.
+        if (/^[0-9]{5,20}@lid$/.test(from)) destination = from;
       } else if (destination !== sourceGroup) {
         const participants = Array.isArray(evento?.participants) ? evento.participants : [];
         if (!participants.some(p => { const jid = String(typeof p === "string" ? p : p?.id || p?.lid || "");
           return jid === destination || target.__mensageiroLidMap?.[jid]?.jid === destination; })) throw new Error("scope_unauthorized");
       }
       const originalContext = { card, sourceGroup: card === "attendance" ? "" : sourceGroup, virtual,
+        ...(card === "attendance" ? { sourceJid: String(mensagem?.key?.remoteJid || "") } : {}),
         ...(card === "commands" ? { commandId } : {}),
         ...(card === "scheduled" ? { scheduleId } : {}),
         ...(["welcome", "farewell"].includes(card) && destination !== sourceGroup ? { participant: destination } : {}) };
