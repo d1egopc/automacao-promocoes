@@ -27395,7 +27395,21 @@ function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, v
       await recuperarCreditosMensageiroOriginal();
       const result = await mensageiroOriginalCredits.send({ ...args, parentKey, slot, content, options,
         revalidate: async () => { if (!contextValid() || !(await mensageiroV4Repository.call("authorize_original", args))) throw new Error("context_changed"); },
-        transport: (payload, transportOptions) => target.sendMessage(destination, payload, transportOptions) });
+        transport: async (payload, transportOptions) => {
+          try { return await target.sendMessage(destination, payload, transportOptions); }
+          catch (error) {
+            const stack = String(error?.stack || "");
+            const step = ["getUSyncDevices", "assertSessions", "parseAndInjectE2ESessions", "relayMessage", "generateWAMessage", "waUploadToServer", "query"]
+              .find(name => new RegExp("\\b" + name + "\\b").test(stack)) || "unknown";
+            const status = error?.output?.statusCode;
+            console.warn("[MENSAGEIRO-TRANSPORTE-ERRO]", JSON.stringify({
+              card, step, code: error?.message === "bad-request" ? "bad_request" : "transport_error",
+              status: Number.isInteger(status) && status >= 100 && status <= 599 ? status : null,
+              destinationType: destination.endsWith("@lid") ? "lid" : destination.endsWith("@s.whatsapp.net") ? "pn" : "group"
+            }));
+            throw error;
+          }
+        } });
       if (result?.key?.id) sentIds.add(result.key.id);
       return result;
     };
