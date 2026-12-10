@@ -169,6 +169,7 @@ function lightProfile(profile) {
     niche: profile.niche || "",
     name: profile.name,
     sessionId: profile.sessionId,
+    attendanceSessionId: profile.attendanceSessionId || profile.sessionId,
     active: profile.active === true,
     revision: profile.revision,
     destinations: profile.destinations || [],

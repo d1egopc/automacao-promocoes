@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const {profileSession}=require("./profile-session");
 
 const GROUP_CARDS = new Set(["commands", "groupManager", "welcome", "farewell"]);
 const PRIVATE_CARDS = new Set(["attendance", "faq", "flows", "quickReplies"]);
@@ -24,7 +25,7 @@ function selectProfile(store, { workspaceId, sessionId, card, groupId = "", diag
   const profiles = Object.values(store.snapshot().workspaces?.[String(workspaceId)]?.profiles || {});
   const anyActive = profiles.some(profile => profile.workspaceId === String(workspaceId) && profile.active === true);
   const session = profiles.filter(profile => profile.workspaceId === String(workspaceId) &&
-    profile.sessionId === String(sessionId) && profile.active === true);
+    profileSession(profile,card) === String(sessionId) && profile.active === true);
   const active = session.filter(profile => cardActive(profile, card));
   const eligible = GROUP_CARDS.has(card)
     ? active.filter(profile => groupId && allowedGroups(profile, card).includes(String(groupId)))
