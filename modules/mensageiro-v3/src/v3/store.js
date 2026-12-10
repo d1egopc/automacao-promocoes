@@ -389,7 +389,7 @@ class V3Store {
       const w = this._workspace(workspaceId); const p = w.profiles[String(profileId || "")];
       if (!p) throw new Error("perfil_nao_encontrado");
       if (expectedRevision !== undefined && Number(expectedRevision) !== p.revision) throw new Error("conflito_revisao");
-      const allowed = ["name", "sessionId", "active", "destinations"];
+      const allowed = ["name", "sessionId", "attendanceSessionId", "active", "destinations"];
       for (const key of allowed) if (patch && patch[key] !== undefined) p[key] = clone(patch[key]);
       p.revision += 1; p.updatedAt = nowIso(this.clock);
       this._touch(w, "profile_updated", { profileId, profileRevision: p.revision });

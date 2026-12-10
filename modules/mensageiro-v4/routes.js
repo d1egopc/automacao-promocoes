@@ -4,7 +4,8 @@ const crypto = require("node:crypto");
 const { CARDS, CATALOG, DEFAULT_RESPONSES, fail } = require("./model");
 const { MODULES, stateOf, media } = require("./module-contract");
 const { catalog } = require("./templates");
-const { contactRef } = require("./module-runtime");
+const { contactRef, contactReferences } = require("./module-runtime");
+const {profileSession}=require("../mensageiro-v3/profile-session");
 function createV4Routes({
   repository,
   engine,
@@ -67,13 +68,14 @@ function createV4Routes({
         "comando_duplicado", "gatilho_invalido", "fluxo_invalido", "modelo_nao_encontrado",
         "desative_perfil_para_modelo", "contato_invalido", "runtime_limit", "programacao_nao_encontrada",
         "configuracao_grande",
+        "profile_delete_confirmation_required", "profile_execution_busy",
       ]);
       const code = known.has(error.message) ? error.message : "v4_unavailable";
       res
         .status(
           code === "plan_blocked"
             ? 403
-            : code === "conflito_revisao"
+            : ["conflito_revisao","profile_execution_busy"].includes(code)
             ? 409
             : code === "v4_unavailable"
               ? 503
@@ -200,12 +202,19 @@ function createV4Routes({
   router.get("/templates",safe(async(_req,res)=>res.json({ok:true,templates:catalog()})));
   router.get("/sessions",safe(async(req,res)=>res.json({ok:true,sessions:listSessions(req.v4Workspace)})));
   router.get("/profiles",safe(async(req,res)=>res.json({ok:true,...await repository.call("state",{workspaceId:req.v4Workspace})})));
+  router.delete("/profiles/:id",safe(async(req,res)=>{
+    const result=await repository.call("delete_profile",{workspaceId:req.v4Workspace,profileId:req.params.id,
+      expectedRevision:req.body.expectedRevision,confirmDelete:req.body.confirmDelete});
+    if(universal)await onConfigurationChange();
+    engine.wakeTimers?.();
+    res.json({ok:true,...result});
+  }));
   router.get("/profiles/:id/modules/:module",safe(async(req,res)=> {
     if(!MODULES.includes(req.params.module)) fail("card_invalido");
     const p=await repository.call("profile",{workspaceId:req.v4Workspace,profileId:req.params.id});
     const name=req.params.module, card=p.cards[name], session=listSessions(req.v4Workspace).find(s=>s.id===p.sessionId);
     res.json({ok:true,profileId:p.id,revision:p.revision,module:name,active:card.active,
-      state:stateOf(p,name,session),configuration:card.configuration?.universal||null,
+      state:stateOf(p,name,name==="attendance"?attendanceSession:session),configuration:card.configuration?.universal||null,
       legacyConfiguration:card.configuration?.universal?undefined:card.configuration||{}});
   }));
   router.post("/profiles/:id/template",safe(async(req,res)=> {
@@ -216,15 +225,18 @@ function createV4Routes({
   router.get("/profiles/:id/modules",safe(async(req,res)=> {
     const p=await repository.call("profile",{workspaceId:req.v4Workspace,profileId:req.params.id});
     const session=listSessions(req.v4Workspace).find(s=>s.id===p.sessionId);
-    res.json({ok:true,profileId:p.id,revision:p.revision,niche:p.niche||"",modules:Object.fromEntries(MODULES.map(name=>[name,{
-      active:p.cards[name].active,revision:p.cards[name].revision,state:stateOf(p,name,session),
+    const attendanceSession=listSessions(req.v4Workspace).find(s=>s.id===profileSession(p,"attendance"));
+    res.json({ok:true,profileId:p.id,revision:p.revision,niche:p.niche||"",segmentSuggestion:require("./local-knowledge").suggestSegment(p.name),segments:Object.entries(require("./local-knowledge").SEGMENTS).map(([id,v])=>({id,name:v.label})),modules:Object.fromEntries(MODULES.map(name=>[name,{
+      active:p.cards[name].active,revision:p.cards[name].revision,state:stateOf(p,name,name==="attendance"?attendanceSession:session),
       configuration:p.cards[name].configuration?.universal || null,legacyConfiguration:p.cards[name].configuration?.universal ? undefined:p.cards[name].configuration||{}}]))});
   }));
   router.put("/profiles/:id/modules/:module",safe(async(req,res)=> {
     const w=req.v4Workspace, p=await repository.call("profile",{workspaceId:w,profileId:req.params.id});
     scope(w,p.sessionId,p.destinations);
+    scope(w,profileSession(p,"attendance"),[]);
     const saved=await repository.call("module",{workspaceId:w,profileId:p.id,card:req.params.module,
-      configuration:req.body.configuration,active:req.body.active,expectedRevision:req.body.expectedRevision});
+      configuration:req.body.configuration,active:req.body.active,expectedRevision:req.body.expectedRevision,
+      sessionIdentities:Object.fromEntries(listSessions(w).map(s=>[s.id,s.accountRef||s.id]))});
     res.json({ok:true,profile:saved});
   }));
   router.post("/profiles/:id/media",safe(async(req,res)=> {
@@ -236,17 +248,20 @@ function createV4Routes({
   router.get("/profiles/:id/diagnostic",safe(async(req,res)=> {
     const p=await repository.call("profile",{workspaceId:req.v4Workspace,profileId:req.params.id});
     const session=listSessions(req.v4Workspace).find(s=>s.id===p.sessionId);
-    res.json({ok:true,readOnly:true,profileId:p.id,revision:p.revision,session:session||null,
-      modules:Object.fromEntries(MODULES.map(name=>[name,stateOf(p,name,session)])),adminPermission:"desconhecido_ate_verificacao_runtime",
+    const attendanceSession=listSessions(req.v4Workspace).find(s=>s.id===profileSession(p,"attendance"));
+    res.json({ok:true,readOnly:true,profileId:p.id,revision:p.revision,session:session||null,attendanceSession:attendanceSession||null,
+      modules:Object.fromEntries(MODULES.map(name=>[name,stateOf(p,name,name==="attendance"?attendanceSession:session)])),adminPermission:"desconhecido_ate_verificacao_runtime",
       workspaceTotals:engine.stats(req.v4Workspace),source:"mensageiro_v4_state_and_v3_audit",
       records:await repository.call("history",{workspaceId:req.v4Workspace,profileId:p.id,limit:10})});
   }));
   router.post("/profiles/:id/human",safe(async(req,res)=> {
     const p=await repository.call("profile",{workspaceId:req.v4Workspace,profileId:req.params.id});
     if(!/^[A-Za-z0-9_:-]+@(?:s\.whatsapp\.net|lid)$/.test(req.body.contactId||"")) fail("contato_invalido");
-    res.json({ok:true,...await repository.call("human",{workspaceId:p.workspaceId,profileId:p.id,sessionId:p.sessionId,
-      expectedRevision:req.body.expectedRevision,contactRef:contactRef(p,p.sessionId,req.body.contactId),
-      paused:req.body.paused===true,minutes:req.body.minutes})});
+    const sessionId=profileSession(p,"attendance");let result;
+    for(const ref of contactReferences(p,sessionId,req.body.contactId,engine.getCurrentSocket?.(sessionId)))
+      result=await repository.call("human",{workspaceId:p.workspaceId,profileId:p.id,sessionId,
+        expectedRevision:req.body.expectedRevision,contactRef:ref,paused:req.body.paused===true,minutes:req.body.minutes});
+    res.json({ok:true,...result});
   }));
   router.get(
     "/groups",
@@ -277,8 +292,9 @@ function createV4Routes({
     router[method](
       url,
       safe(async (req, res) => {
-        const input = req.body || {};
+        const input = {...(req.body || {})};
         scope(req.v4Workspace, input.sessionId, input.destinations || []);
+        scope(req.v4Workspace,input.attendanceSessionId || input.sessionId,[]);
         if (req.params.id && !Number.isInteger(input.expectedRevision))
           fail("revision_required");
         if (req.params.id) {
@@ -286,6 +302,8 @@ function createV4Routes({
             workspaceId: req.v4Workspace,
             profileId: req.params.id,
           });
+          if(input.attendanceSessionId===undefined) input.attendanceSessionId=profileSession(previous,"attendance");
+          scope(req.v4Workspace,input.attendanceSessionId,[]);
           for (const card of Object.values(previous.cards))
             if (card.configuration?.grupos?.length)
               scope(
@@ -313,6 +331,9 @@ function createV4Routes({
             profileId: req.params.id,
             input,
             universal,
+            sessionIdentities:Object.fromEntries(listSessions(req.v4Workspace).map(s=>[s.id,s.accountRef||s.id])),
+            sessionAccountRef:listSessions(req.v4Workspace).find(s=>s.id===input.sessionId)?.accountRef,
+            attendanceAccountRef:listSessions(req.v4Workspace).find(s=>s.id===(input.attendanceSessionId||input.sessionId))?.accountRef,
           });
         if (universal) await onConfigurationChange();
         res.json({ ok: true, profile: saved });
