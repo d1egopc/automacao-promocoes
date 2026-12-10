@@ -87,7 +87,7 @@ function obterMensagemBoasVindas(clienteId) {
   return (
     getMensageiroCliente(clienteId)
       ?.mensagemBoasVindas ||
-    "👋 Seja bem-vindo!"
+    "ðŸ‘‹ Seja bem-vindo!"
   );
 }
 
@@ -95,7 +95,7 @@ function obterMensagemDespedida(clienteId) {
   return (
     getMensageiroCliente(clienteId)
       ?.mensagemDespedida ||
-    "😢 Obrigado por participar."
+    "ðŸ˜¢ Obrigado por participar."
   );
 }
 function normalizarTextoMensagem(texto = "") {
@@ -182,7 +182,7 @@ function encontrarGatilhoAtendimento(texto = "", gatilhos = []) {
       const palavraNormalizada = normalizarTextoMensagem(palavra);
       if (!palavraNormalizada) return false;
 
-      if (tipoCorrespondencia === "contem" || tipoCorrespondencia === "contém") {
+      if (tipoCorrespondencia === "contem" || tipoCorrespondencia === "contÃ©m") {
         return textoNormalizado.includes(palavraNormalizada);
       }
 
@@ -584,6 +584,12 @@ function registrarHistoricoSeguro(clienteId, evento) {
   }
 }
 
+function registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,tipo,evento={}) {
+  const chave=evento.chave;const {chave:_,...dados}=evento;
+  const id=chave ? "pv_"+require("node:crypto").createHash("sha256").update(JSON.stringify([clienteId,perfilId,sessaoId,contato,tipo,chave])).digest("hex"):undefined;
+  registrarHistoricoSeguro(clienteId,{...dados,...(id?{id}:{}),perfilId,sessaoId,contato,tipo,origem:"privado"});
+}
+
 async function tratarMensagemAtendimentoV1({
   clienteId,
   sessaoId,
@@ -638,7 +644,9 @@ async function tratarMensagemAtendimentoV1({
 
   if (agora - ultimo < cooldownMs) {
     registrarHistoricoSeguro(clienteId, {
-      perfilId,
+      perfilId, sessaoId,
+      tipo: gatilho.categoria==="faq"?"inteligente":gatilho.categoria==="fluxos"?"fluxo":"atendimento",
+      direcao:"saida",
       origem: jid.endsWith("@g.us") ? "grupo" : "privado",
       contato: jid,
       grupo: jid.endsWith("@g.us") ? jid : "",
@@ -657,7 +665,9 @@ async function tratarMensagemAtendimentoV1({
 
   if (!jidFinalAtendimento) {
     registrarHistoricoSeguro(clienteId, {
-      perfilId,
+      perfilId, sessaoId,
+      tipo: gatilho.categoria==="faq"?"inteligente":gatilho.categoria==="fluxos"?"fluxo":"atendimento",
+      direcao:"saida",
       origem: jid.endsWith("@g.us") ? "grupo" : "privado",
       contato: jid,
       grupo: jid.endsWith("@g.us") ? jid : "",
@@ -690,7 +700,9 @@ async function tratarMensagemAtendimentoV1({
     }
 
     registrarHistoricoSeguro(clienteId, {
-      perfilId,
+      perfilId, sessaoId,
+      tipo: gatilho.categoria==="faq"?"inteligente":gatilho.categoria==="fluxos"?"fluxo":"atendimento",
+      direcao:"saida",
       origem: jid.endsWith("@g.us") ? "grupo" : "privado",
       contato: jid,
       grupo: jid.endsWith("@g.us") ? jid : "",
@@ -725,7 +737,9 @@ async function tratarMensagemAtendimentoV1({
     });
 
     registrarHistoricoSeguro(clienteId, {
-      perfilId,
+      perfilId, sessaoId,
+      tipo: gatilho.categoria==="faq"?"inteligente":gatilho.categoria==="fluxos"?"fluxo":"atendimento",
+      direcao:"saida",
       origem: jid.endsWith("@g.us") ? "grupo" : "privado",
       contato: jid,
       grupo: jid.endsWith("@g.us") ? jid : "",
@@ -734,7 +748,7 @@ async function tratarMensagemAtendimentoV1({
       gatilhoNome: gatilho.nome,
       respostaEnviada: respostasEnviadas,
       status: "erro",
-      erro: e.message
+      erro: /^[a-zA-Z0-9_:-]{1,100}$/.test(e.code||e.message||"") ? e.code||e.message : "erro_envio"
     });
     throw e;
   }
@@ -811,27 +825,32 @@ async function observarSaidaHumanaAtendimento({clienteId,sessaoId,sock,mensagem,
   // Check all original claims for this session before identifying a human send.
   if(await isAutomated(mensagem.key.id))return;
   cancelarDecisaoPrivada(clienteId,sessaoId,contato);
-  for(const {perfil,atendimento} of candidatos)await controleConversa({workspaceId:clienteId,profileId:perfil.id,sessionId:sessaoId,
-    contactId:contato,groupId:mensagem.key.remoteJid,action:"human",paused:true,minutes:atendimento.humano?.inatividadeMinutos??60});
+  for(const {perfil,atendimento} of candidatos){
+    await controleConversa({workspaceId:clienteId,profileId:perfil.id,sessionId:sessaoId,
+      contactId:contato,groupId:mensagem.key.remoteJid,action:"human",paused:true,minutes:atendimento.humano?.inatividadeMinutos??60});
+    registrarEventoPrivado(clienteId,perfil.id==="__legacy__"?"":perfil.id,sessaoId,contato,"resposta_humana",{chave:mensagem.key.id,direcao:"saida",mensagemRecebida:extrairTextoMensagemAtendimento(mensagem)||"[Mídia]",resumo:"Resposta humana",status:"observado"});
+    registrarEventoPrivado(clienteId,perfil.id==="__legacy__"?"":perfil.id,sessaoId,contato,"humano_pausa",{chave:mensagem.key.id,resumo:"Automação pausada por resposta humana",status:"pausado"});
+  }
 }
 async function controlarHumanoAtendimento({clienteId,perfilId,contatoId,pausado,controleConversa}={}) {
   const perfil=(getMensageiroCliente(clienteId).perfis||[]).find(x=>x.id===perfilId&&!x.removidoEm);
   if(!perfil || typeof controleConversa!=="function")throw new Error("scope_unauthorized");
   const config=require("./storage").getAtendimentoConfigPerfilCliente(clienteId,perfilId);
   cancelarDecisaoPrivada(clienteId,config.sessaoId,contatoId);
-  return controleConversa({workspaceId:clienteId,profileId:perfilId,sessionId:config.sessaoId,contactId:contatoId,groupId:contatoId,
+  const resultado=await controleConversa({workspaceId:clienteId,profileId:perfilId,sessionId:config.sessaoId,contactId:contatoId,groupId:contatoId,
     action:"human",paused:pausado===true,minutes:config.humano?.inatividadeMinutos??60});
+  registrarEventoPrivado(clienteId,perfilId,config.sessaoId,contatoId,pausado?"humano_pausa":"humano_retomada",{resumo:pausado?"Conversa assumida pelo humano":"Automação liberada pelo humano",status:pausado?"pausado":"retomado"});
+  return resultado;
 }
 async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mensagem,planoLiberado=false,
   configOverride=null,protegerTransporte=null,exigirTransporteAutorizado=false,controleConversa=null,tokenAtendimento=null}={}) {
-  let token,chaveFila;
+  let token,chaveFila,historicoContexto;
   try {
     if(tokenAtendimento?.cancelada)return;
     const jid=mensagem?.key?.remoteJid||"",messageId=String(mensagem?.key?.id||"");
     if(planoLiberado!==true || mensagem?.key?.fromMe || motivoJidAtendimentoIgnorado(jid))return;
     registrarMapeamentoLidMensageiro(sock,jid,mensagem?.key?.senderPn||mensagem?.senderPn);
     const texto=extrairTextoMensagemAtendimento(mensagem);
-    if(!texto.trim())return;
     const roteamento=await resolverAtendimentoPrivadoPerfil({clienteId,sessaoId,sock,mensagem,jid,configOverride});
     if(roteamento.modo==="bloqueado")return;
     const perfilId=roteamento.modo==="perfil"?roteamento.perfil.id:"";
@@ -849,7 +868,11 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
       originalContext:{card:"attendance",sourceJid:jid,virtual:!perfilId}};
     const controle=typeof controleConversa==="function"?x=>controleConversa({...args,...x}):async()=>({});
     const contexto=await controle({action:"begin",messageId});
-    if(contexto.duplicate || contexto.humanPaused===true&&(!contexto.humanUntil||contexto.humanUntil>Date.now()))return;
+    if(contexto.duplicate)return;
+    historicoContexto={perfilId,sessaoId,contato};
+    registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"recebida",{chave:messageId,mensagemRecebida:texto||"[Mídia]",resumo:texto||"Mensagem privada com mídia",direcao:"entrada",status:"recebido"});
+    if(contexto.resumed)registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"humano_retomada",{chave:messageId,resumo:"Automação retomada por inatividade",status:"retomado"});
+    if(contexto.humanPaused===true&&(!contexto.humanUntil||contexto.humanUntil>Date.now())||!texto.trim())return;
     chaveFila=chavePrivada(clienteId,sessaoId,contato);
     token=tokenAtendimento||{cancelada:false};
     const validar=async()=>{
@@ -913,17 +936,19 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
         }
       }
       if(!gatilho)return;
+      registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"gatilho",{chave:messageId,gatilhoId:gatilho.id,gatilhoNome:gatilho.nome,resumo:gatilho.categoria==="faq"?"Atendimento inteligente acionado":gatilho.categoria==="fluxos"?"Fluxo acionado":"Gatilho manual acionado",status:"acionado"});
       if(flow!==undefined)patch.flow=flow;
       try {
         await tratarMensagemAtendimentoV1({clienteId,sessaoId,sock:protegido,mensagem,texto,jid,perfilId,chaveEvento,configOverride,sinalCancelamento:token.controller?.signal,
           configAtendimento:{...atendimento,ativo:gatilho.categoria==="atendimento"?true:atendimento.ativo,gatilhos:[gatilho]}});
       } finally {
-        if(handoff)patch.humanPaused=true;
+        if(handoff){patch.humanPaused=true;registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"humano_pausa",{chave:messageId,resumo:"Atendimento encaminhado ao humano",status:"pausado"});}
         if(!token.cancelada && (handoff||eventoPrivadoJaRespondido(chaveEvento)))
           await controle({action:"finish",turn:contexto.turn,patch,minutes:atendimento.humano?.inatividadeMinutos??60});
       }
     })();
   } catch(e) {
+    if(historicoContexto){const h=historicoContexto;registrarEventoPrivado(clienteId,h.perfilId,h.sessaoId,h.contato,"erro",{status:["human_paused","conversation_changed"].includes(e?.message)?"cancelado":"erro",resumo:"Resposta não enviada",erro:/^[a-zA-Z0-9_:-]{1,100}$/.test(e.code||e.message||"")?e.code||e.message:"decision_failed"});}
     if(!["human_paused","conversation_changed"].includes(e?.message))console.warn("[MENSAGEIRO-ATENDIMENTO-DECISAO]","decision_failed");
   }
 }
@@ -1081,7 +1106,7 @@ for (const entrada of participantes) {
   if (!participante) continue;
 
   console.log(
-    "📱 PARTICIPANTE:",
+    "ðŸ“± PARTICIPANTE:",
     participante
   );
 
@@ -1100,7 +1125,7 @@ for (const entrada of participantes) {
     .replaceAll("{grupo}", grupoId)
     .replaceAll("{acao}", acao);
 
-    // ANTI DUPLICAÇÃO
+    // ANTI DUPLICAÃ‡ÃƒO
 const chaveEvento =
   `${clienteId}:${perfilId}:${sessaoId}:${grupoId}:${participante}:${acao}`;
 

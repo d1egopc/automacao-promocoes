@@ -230,11 +230,15 @@ function normalizarHistoricoAtendimento(historico = []) {
     .map((evento, index) => ({
       id: String(evento?.id || `hist_${Date.now()}_${index}`),
       data: evento?.data || new Date().toISOString(),
-      tipo: String(evento?.tipo || ""),
+      tipo: String(evento?.tipo || "atendimento"),
+      perfilId: String(evento?.perfilId || ""),
+      sessaoId: String(evento?.sessaoId || ""),
+      direcao: String(evento?.direcao || ""),
       origem: String(evento?.origem || ""),
       contato: String(evento?.contato || evento?.jid || ""),
       grupo: String(evento?.grupo || ""),
       mensagemRecebida: String(evento?.mensagemRecebida || evento?.mensagem || "").slice(0, 500),
+      resumo: String(evento?.resumo || "").slice(0,500),
       gatilhoId: String(evento?.gatilhoId || ""),
       gatilhoNome: String(evento?.gatilhoNome || evento?.gatilhoAcionado || ""),
       respostaEnviada: Array.isArray(evento?.respostaEnviada)
@@ -509,6 +513,7 @@ function setAtendimentoConfigCliente(clienteId, dados = {}) {
 
 function registrarHistoricoAtendimento(clienteId, evento = {}) {
   const atual = getAtendimentoConfigCliente(clienteId);
+  if (evento.id && atual.historico.some(item => item.id === evento.id)) return atual;
   return setAtendimentoConfigCliente(clienteId, {
     historico: [
       ...atual.historico,

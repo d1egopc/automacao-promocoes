@@ -14,7 +14,7 @@ const {
   usuarioTemRecurso,
   getMensageiroCliente,
   setMensageiroCliente,
-  getAtendimentoConfigCliente,
+  getAtendimentoConfigCliente, getHistoricoAtendimentoCliente,
   setAtendimentoConfigCliente,
   getAtendimentoConfigPerfilCliente,
   setAtendimentoConfigPerfilCliente,
@@ -390,13 +390,19 @@ router.get("/perfis/:perfilId/contatos", async (req, res) => {
   if (!perfil) {
     return res.status(404).json({ ok: false, codigo: "perfil_nao_encontrado" });
   }
-  const vinculos = listarVinculosContatoPerfilCliente(clienteId, getAtendimentoConfigPerfilCliente(clienteId, perfil.id).sessaoId)
-    .filter(item => item.perfilId === perfil.id);
+  let stage="configuracao";
   try {
+    const config=getAtendimentoConfigPerfilCliente(clienteId,perfil.id);
+    const vinculos = listarVinculosContatoPerfilCliente(clienteId,config.sessaoId).filter(item=>item.perfilId===perfil.id);
+    stage="conversas";
     const conversas=typeof listarConversasAtendimento === "function"
-      ? await listarConversasAtendimento(clienteId,perfil.id,getAtendimentoConfigPerfilCliente(clienteId,perfil.id).sessaoId):[];
+      ? await listarConversasAtendimento(clienteId,perfil.id,config.sessaoId):[];
     return res.json({ ok: true, perfilId: perfil.id, vinculos, conversas });
-  } catch { return res.status(503).json({ok:false,codigo:"atendimento_indisponivel"}); }
+  } catch (erro) {
+    const motivo=["scope_invalid","v4_worker_indisponivel","v4_backpressure","v4_operacao_incerta_sem_retry"].includes(erro?.code||erro?.message) ? erro.code||erro.message : "consulta_conversas_falhou";
+    console.warn("[MENSAGEIRO-ERRO] consulta_conversas",stage,motivo);
+    return res.status(503).json({ok:false,codigo:"atendimento_indisponivel",motivo,stage});
+  }
 });
 
 router.post("/perfis/:perfilId/contatos", async (req, res) => {
@@ -498,14 +504,17 @@ router.get("/historico", (req, res) => {
     });
   }
 
-  const config = getAtendimentoConfigCliente(clienteId);
-  const limite = Math.max(1, Math.min(200, Number(req.query?.limit || 50) || 50));
+  const perfilId = String(req.query?.perfilId || "");
+  if (perfilId && !perfilAtendimentoDaWorkspace(clienteId,perfilId))
+    return res.status(404).json({ok:false,codigo:"perfil_nao_encontrado"});
+  const config = (getHistoricoAtendimentoCliente || getAtendimentoConfigCliente)(clienteId);
+  const limite = Math.max(1, Math.min(200, Number(req.query?.limit || 200) || 200));
 
   return res.json({
     ok: true,
     clienteId,
     historico: Array.isArray(config.historico)
-      ? config.historico.slice(-limite).reverse()
+      ? config.historico.filter(item => perfilId ? item.perfilId === perfilId : !item.perfilId).slice(-limite).reverse()
       : []
   });
 });
