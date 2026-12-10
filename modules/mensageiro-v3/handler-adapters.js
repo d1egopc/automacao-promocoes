@@ -42,8 +42,8 @@ function buildV3HandlerConfig(profile) {
       ...(Array.isArray(faq.gatilhos) ? faq.gatilhos : []).map(item => ({ ...item, categoria: item.categoria || "faq" })),
       ...(Array.isArray(flows.gatilhos) ? flows.gatilhos : []).map(item => ({ ...item, categoria: item.categoria || "fluxos" }))
     ],
-    sessaoId: String(attendance.sessaoId || profile.sessionId || ""),
-    sessaoAtendimentoId: String(attendance.sessaoId || profile.sessionId || ""),
+    sessaoId: String(profile.attendanceSessionId || attendance.sessaoId || profile.sessionId || ""),
+    sessaoAtendimentoId: String(profile.attendanceSessionId || attendance.sessaoId || profile.sessionId || ""),
     configurado: true
   };
   const perfil = {
@@ -87,15 +87,20 @@ function createV3HandlerAdapters({ store } = {}) {
     return buildV3HandlerConfig(store.getProfile(workspaceId, profileId));
   };
   const withConfig = args => ({ ...args, clienteId: args.workspaceId || args.clienteId, configOverride: configFor(args) });
+  const privateConfig=args=>{
+    const result=withConfig(args),c=result.configOverride;
+    if(c?.atendimento?.sessaoId===args.sessaoId)for(const p of c.perfis||[])p.sessaoId=args.sessaoId;
+    return result;
+  };
   return {
     commands: args => require("../mensageiro/service").tratarMensagemGrupoComando(withConfig(args)),
-    attendance: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args)),
+    attendance: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(privateConfig(args)),
     groupManager: args => require("../mensageiro/gerente.service").tratarMensagemGrupoGerente(withConfig(args)),
     welcome: args => require("../mensageiro/service").tratarEventoGrupoMensageiro(withConfig(args)),
     farewell: args => require("../mensageiro/service").tratarEventoGrupoMensageiro(withConfig(args)),
-    faq: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args)),
-    flows: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args)),
-    quickReplies: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(withConfig(args))
+    faq: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(privateConfig(args)),
+    flows: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(privateConfig(args)),
+    quickReplies: args => require("../mensageiro/service").tratarMensagemPrivadaAtendimento(privateConfig(args))
   };
 }
 

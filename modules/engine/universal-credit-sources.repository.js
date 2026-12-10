@@ -1007,13 +1007,23 @@ async function applyLedgerTx(client, { epoch, movement }) {
     workspaceId, sourceId: existing.id };
   const value = Number(movement.amount);
   if (!Number.isSafeInteger(value)) throw new Error("universal_financial_policy_invalid");
+  const courtesyAddition = movement.ledger_type === "cycle_credit" &&
+    movement.balance_policy === "add" &&
+    movement.metadata?.origin === "admin_courtesy";
+  if (movement.ledger_type === "cycle_credit" && movement.balance_policy === "add" &&
+      !courtesyAddition) throw new Error("universal_credit_source_courtesy_origin_required");
   let sourceId = null;
-  if (["replace_cycle", "set"].includes(movement.balance_policy)) {
+  if (courtesyAddition || ["replace_cycle", "set"].includes(movement.balance_policy)) {
     if (movement.ledger_type !== "cycle_credit" || value < 0 ||
         !movement.cycle_start || !movement.cycle_end) {
       throw new Error("universal_credit_source_cycle_invalid");
     }
-    await client.query(`UPDATE engine_universal_credit_sources
+    if (courtesyAddition && (value <= 0 ||
+        !Number.isFinite(Date.parse(movement.cycle_start)) ||
+        !(Date.parse(movement.cycle_end) > Date.parse(movement.cycle_start)))) {
+      throw new Error("universal_credit_source_cycle_invalid");
+    }
+    if (!courtesyAddition) await client.query(`UPDATE engine_universal_credit_sources
       SET expired=expired+available,available=0,
           state=CASE WHEN reserved>0 THEN 'escrow' ELSE 'expired' END,
           revision=revision+1,updated_at=clock_timestamp()
