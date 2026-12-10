@@ -20,3 +20,10 @@ test("wiring HTTP produtivo retorna conversas e histórico do perfil com isolame
  r=await fetch(url+"/historico?limit=999&perfilId="+p);a.equal(r.status,200);data=await r.json();a.ok(data.historico.length>0&&data.historico.length<=200);a.ok(data.historico.every(x=>x.perfilId===p));r=await fetch(url+"/historico?perfilId="+p,{headers:{'x-fixture-workspace':'other'}});a.equal(r.status,404);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test("resposta humana fica somente no histórico do perfil vinculado ao contato",async()=>{
+ config();storage.setAtendimentoConfigPerfilCliente(w,"second",{ativo:true});storage.salvarVinculoContatoPerfilCliente(w,p,contact);
+ const before=history().length;
+ await service.observarSaidaHumanaAtendimento({clienteId:w,sessaoId:session,sock:socket,mensagem:{key:{id:"HUMAN_SCOPED",remoteJid:contact,fromMe:true},message:{conversation:"Resposta exclusiva do perfil"}},tipo:"notify",isAutomated:async()=>false,controleConversa:control});
+ const rows=history().filter(x=>x.tipo==="resposta_humana"&&x.mensagemRecebida==="Resposta exclusiva do perfil");a.equal(rows.length,1);a.equal(rows[0].perfilId,p);a.ok(history().every(x=>x.tipo!=="resposta_humana"||x.perfilId!=="second"));
+});
