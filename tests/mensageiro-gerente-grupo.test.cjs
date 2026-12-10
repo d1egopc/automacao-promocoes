@@ -502,7 +502,8 @@ async function consultarStatusGerente({ perfilId = "perfil_gerente", sock = cria
   const msgBot = mensagem({ texto: "proibido", id: "bot_bloqueado" });
   const resultadoGerente = await mensageiro.tratarMensagemGrupoGerente({ clienteId, sessaoId, sock: sockBot, mensagem: msgBot, planoLiberado: true });
   if (resultadoGerente.bloqueada !== true) {
-    await mensageiro.tratarMensagemGrupoComando({ clienteId, sessaoId, sock: sockBot, mensagem: msgBot, planoLiberado: true });
+    await mensageiro.tratarMensagemGrupoComando({ clienteId, sessaoId, mensagem: msgBot, planoLiberado: true,
+      enviarAutorizado: ({ grupoId, payload }) => sockBot.sendMessage(grupoId, payload) });
   }
   assert.strictEqual(sockBot.envios.some(e => e.payload.text === "pix ok"), false, "mensagem bloqueada nao dispara Bot");
 
@@ -510,7 +511,8 @@ async function consultarStatusGerente({ perfilId = "perfil_gerente", sock = cria
   const msgBotOk = mensagem({ texto: "!pix", id: "bot_ok" });
   const resultadoGerenteOk = await mensageiro.tratarMensagemGrupoGerente({ clienteId, sessaoId, sock: sockBotOk, mensagem: msgBotOk, planoLiberado: true });
   if (resultadoGerenteOk.bloqueada !== true) {
-    await mensageiro.tratarMensagemGrupoComando({ clienteId, sessaoId, sock: sockBotOk, mensagem: msgBotOk, planoLiberado: true });
+    await mensageiro.tratarMensagemGrupoComando({ clienteId, sessaoId, mensagem: msgBotOk, planoLiberado: true,
+      enviarAutorizado: ({ grupoId, payload }) => sockBotOk.sendMessage(grupoId, payload) });
   }
   assert.ok(sockBotOk.envios.some(e => e.payload.text === "pix ok"), "mensagem permitida ainda dispara Bot");
 

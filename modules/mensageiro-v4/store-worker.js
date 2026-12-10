@@ -21,7 +21,7 @@ const { template } = require("./templates");
 const fs = require("node:fs"), path = require("node:path");
 function originalAuthorized(w, a) {
   const context = a.originalContext;
-  if (!context || !["commands", "welcome", "farewell", "attendance", "scheduled"].includes(context.card) ||
+  if (!context || !["commands", "welcome", "farewell", "attendance", "scheduled", "groupManager"].includes(context.card) ||
       !/^[a-zA-Z0-9_-]{1,100}$/.test(w) || !a.profileId || !a.sessionId || !a.groupId) return false;
   try {
     const root = process.env.DATA_DIR || "/data";
@@ -49,7 +49,7 @@ function originalAuthorized(w, a) {
         [pv.ativo, pv.atendimentoAtivo, pv.faqAtivo, pv.fluxosAtivo, pv.respostasRapidasAtivo].some(x => x === true));
     }
     if (config.ativo !== true || !/^[A-Za-z0-9_:-]+@g\.us$/.test(context.sourceGroup || "")) return false;
-    const moduleName = {commands:"comandos",welcome:"boasVindas",farewell:"despedida",scheduled:"programacoes"}[card];
+    const moduleName = {commands:"comandos",welcome:"boasVindas",farewell:"despedida",scheduled:"programacoes",groupManager:"gerente"}[card];
     const module = p.modulos?.[moduleName];
     if (!module || module.ativo !== true) return false;
     const globalSession = config.sessaoGruposId || config.sessaoWhatsappId || config.sessaoId;
@@ -75,6 +75,9 @@ function originalAuthorized(w, a) {
     }
     const groups = module.gruposConfigurados === true ? module.grupos : p.grupos;
     if (!Array.isArray(groups) || (!virtual || groups.length) && !groups.includes(context.sourceGroup)) return false;
+    if (card === "groupManager") return !virtual && a.groupId === context.sourceGroup &&
+      Boolean(context.ruleId) && Array.isArray(module.configuracao?.regras) &&
+      module.configuracao.regras.some(rule => rule?.id === context.ruleId && rule.ativo === true);
     return a.groupId === context.sourceGroup ||
       (/^[0-9]{5,20}@s\.whatsapp\.net$/.test(a.groupId) && a.groupId === context.participant);
   } catch { return false; }

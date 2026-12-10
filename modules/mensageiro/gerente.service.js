@@ -363,9 +363,13 @@ function resultadoGerente(patch = {}) {
   };
 }
 
-async function enviarAvisoGerente({ sock, grupoId, participante, texto, clienteId, sessaoId, regra, configuracao }) {
+async function enviarAvisoGerente({ sock, grupoId, participante, texto, clienteId, sessaoId, regra, configuracao, perfilId, enviarAutorizado, exigirTransporteAutorizado }) {
   if (!texto || !sock || typeof sock.sendMessage !== "function") return false;
-  const enviada = await sock.sendMessage(grupoId, payloadAvisoGrupo({ texto, participante }));
+  const payload = payloadAvisoGrupo({ texto, participante });
+  if (exigirTransporteAutorizado && typeof enviarAutorizado !== "function") throw new Error("scope_unauthorized");
+  const enviada = typeof enviarAutorizado === "function"
+    ? await enviarAutorizado({ perfilId, regraId:regra.id, grupoId, payload })
+    : await sock.sendMessage(grupoId, payload);
   const temporario = regra.temporizarAviso === undefined
     ? configuracao.avisoTemporario === true
     : regra.temporizarAviso === true;
@@ -391,7 +395,10 @@ async function tratarMensagemGrupoGerente({
   mensagem,
   planoLiberado = false,
   configOverride = null,
-  diagnosticV2 = null
+  diagnosticV2 = null,
+  enviarAutorizado,
+  autorizarAcao,
+  exigirTransporteAutorizado = false
 } = {}) {
   try {
     limparMapRecente(resultadosMensagemGerente);
@@ -589,6 +596,8 @@ async function tratarMensagemGrupoGerente({
 
     try {
       traceV2?.("delete_attempt", "delete_started", { profileId: perfil.id, ruleId: regra.id, result: "unknown" });
+      if (exigirTransporteAutorizado && (typeof autorizarAcao !== "function" ||
+          !(await autorizarAcao({ perfilId:perfil.id, regraId:regra.id, grupoId })))) throw new Error("scope_unauthorized");
       await sock.sendMessage(grupoId, { delete: mensagem.key });
       trace("delete_ok", { perfilId: perfil.id, regraId: regra.id });
       traceV2?.("delete_result", "delete_succeeded", { profileId: perfil.id, ruleId: regra.id, result: "ok" });
@@ -669,7 +678,8 @@ async function tratarMensagemGrupoGerente({
         limite
       });
       try {
-        await enviarAvisoGerente({ sock, grupoId, participante, texto: textoAviso, clienteId, sessaoId, regra, configuracao });
+        await enviarAvisoGerente({ sock, grupoId, participante, texto: textoAviso, clienteId, sessaoId, regra, configuracao,
+          perfilId:perfil.id, enviarAutorizado, exigirTransporteAutorizado });
         trace("aviso_ok", { perfilId: perfil.id, regraId: regra.id });
         registrarOperacional("aviso_ok", {
           perfilId: perfil.id,
@@ -706,6 +716,8 @@ async function tratarMensagemGrupoGerente({
     let removeu = false;
     if (deveRemover) {
       try {
+        if (exigirTransporteAutorizado && (typeof autorizarAcao !== "function" ||
+            !(await autorizarAcao({ perfilId:perfil.id, regraId:regra.id, grupoId })))) throw new Error("scope_unauthorized");
         await sock.groupParticipantsUpdate(grupoId, [participante], "remove");
         removeu = true;
         registrarOperacional("remocao_ok", {

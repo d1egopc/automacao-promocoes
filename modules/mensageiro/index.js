@@ -5,5 +5,6 @@ const programacoesScheduler = require("./programacoes.scheduler");
 module.exports = {
   ...service,
   ...storage,
-  ...programacoesScheduler
+  ...programacoesScheduler,
+  ...require("./gerente.service")
 };

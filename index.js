@@ -27299,7 +27299,12 @@ app.use("/mensageiro", criarRotasMensageiro({
   listarVinculosContatoPerfilCliente: mensageiro.listarVinculosContatoPerfilCliente,
   salvarVinculoContatoPerfilCliente: mensageiro.salvarVinculoContatoPerfilCliente,
   removerVinculoContatoPerfilCliente: mensageiro.removerVinculoContatoPerfilCliente,
-  encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento
+  encontrarGatilhoAtendimento: mensageiro.encontrarGatilhoAtendimento,
+  listarUltimosMotivosGerenteCliente: mensageiro.listarUltimosMotivosGerenteCliente,
+  referenciaGrupoGerente: mensageiro.referenciaGrupoGerente,
+  listarSessoesMensageiro: clienteId => listarSessoesWhatsappCliente(clienteId),
+  listarGruposSessaoMensageiro: (clienteId, sessaoId) => mensageiroV4OwnsSession(clienteId, sessaoId) ? gruposPorSessao[sessaoId] || [] : [],
+  getSockMensageiro: (clienteId, sessaoId) => mensageiroV4OwnsSession(clienteId, sessaoId) ? sessoes[sessaoId] : null
 }));
 
 // Mensageiro V3 is the universal authority. The route is authenticated by
@@ -27359,7 +27364,7 @@ function recuperarCreditosMensageiroOriginal() {
   return mensageiroOriginalRecovery;
 }
 function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, virtual = false,
-  card, mensagem, evento, commandId, scheduleId, scheduleAt, sock }) {
+  card, mensagem, evento, commandId, ruleId, scheduleId, scheduleAt, sock }) {
   const sourceGroup = String(evento?.id || mensagem?.key?.remoteJid || "");
   const identidade = card === "scheduled" ? (scheduleId && scheduleAt ? `${scheduleId}:${scheduleAt}` : "") :
     require("./modules/mensageiro-v3/operational-gates").eventIdentity({ message: mensagem, event: evento && { ...evento, participants: Array.isArray(evento.participants) ? evento.participants.map(p => typeof p === "string" ? p : p?.id || p?.lid || "") : evento.participants }, card });
@@ -27393,6 +27398,7 @@ function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, v
       const originalContext = { card, sourceGroup: card === "attendance" ? "" : sourceGroup, virtual,
         ...(card === "attendance" ? { sourceJid: String(mensagem?.key?.remoteJid || "") } : {}),
         ...(card === "commands" ? { commandId } : {}),
+        ...(card === "groupManager" ? { ruleId } : {}),
         ...(card === "scheduled" ? { scheduleId } : {}),
         ...(["welcome", "farewell"].includes(card) && destination !== sourceGroup ? { participant: destination } : {}) };
       const args = { workspaceId: clienteId, sessionId: sessaoId, profileId: perfilId, groupId: destination, originalContext };
@@ -35385,7 +35391,26 @@ registrarListenerUnicoSocket({
           protegerTransporte: args => protegerTransporteMensageiroOriginal({ ...args, clienteId:clienteIdMensageiro, sessaoId:id })
         }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
       } else if (!mensagem?.key?.fromMe && upsertTypeMensagem === "notify" && String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
-        void mensageiro.tratarMensagemGrupoComando({ clienteId:clienteIdMensageiro, sessaoId:id, mensagem,
+        void (async () => {
+        let resultadoGerente;
+        if (mensageiro.resolverPerfilMensageiro({ clienteId:clienteIdMensageiro, sessaoId:id,
+          grupoId:mensagem.key.remoteJid, modulo:"gerente" }).ok) resultadoGerente = await mensageiro.tratarMensagemGrupoGerente({ clienteId:clienteIdMensageiro, sessaoId:id, mensagem, sock,
+          planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro), exigirTransporteAutorizado:true,
+          autorizarAcao: async ({ perfilId, regraId, grupoId }) =>
+            socketEhAtual(sessoes, id, sock) && mensageiroV4OwnsSession(clienteIdMensageiro, id) &&
+            usuarioAtivoOperacional(clienteIdMensageiro) && clienteTemRecursoMensageiro(clienteIdMensageiro) &&
+            (gruposPorSessao[id] || []).some(g => String(g?.id || g?.jid || g?.grupoId || g || "") === grupoId) &&
+            mensageiroV4Repository.call("authorize_original", { workspaceId:clienteIdMensageiro, sessionId:id,
+              profileId:perfilId, groupId:grupoId, originalContext:{card:"groupManager",sourceGroup:grupoId,ruleId:regraId} }),
+          enviarAutorizado: async ({ perfilId, regraId, grupoId, payload }) => {
+            const seguro = protegerTransporteMensageiroOriginal({ clienteId:clienteIdMensageiro, sessaoId:id, perfilId,
+              card:"groupManager", ruleId:regraId, mensagem, sock });
+            if (!seguro) throw new Error("context_changed");
+            return seguro.sendMessage(grupoId, payload);
+          }
+        });
+        if (resultadoGerente?.bloqueada !== true) {
+        await mensageiro.tratarMensagemGrupoComando({ clienteId:clienteIdMensageiro, sessaoId:id, mensagem,
           planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro),
           enviarAutorizado: async ({ perfilId, virtual, comandoId, grupoId, payload }) => {
             const seguro = protegerTransporteMensageiroOriginal({ clienteId:clienteIdMensageiro, sessaoId:id, perfilId,
@@ -35393,7 +35418,9 @@ registrarListenerUnicoSocket({
             if (!seguro) throw new Error("context_changed");
             return seguro.sendMessage(grupoId, payload);
           }
-        }).catch(e=>console.warn("[MENSAGEIRO-COMANDO-ERRO]",e?.message||"handler_failed"));
+        });
+        }
+        })().catch(()=>console.warn("[MENSAGEIRO-GRUPO-ERRO]","handler_failed"));
       }
 
       const execucaoRadar = await executarConsumidorMensagemIsolado({
