@@ -44,3 +44,13 @@ test("quinta ação usa reserva e ACK oficiais, sem cobrança duplicada",async()
  a.equal(settled,2);a.equal(balance,0);a.equal(reserves,2);a.equal(count(r)[0].contador,2);
  }finally{Object.assign(oldFinancial,original);await repo.close();}
 });
+
+test("contador anterior em LID é reaproveitado pelo PN confirmado, sem reiniciar a contagem",async()=>{
+ const r=setup(ACTION,4),sock=socket();let old;
+ for(let i=1;i<=3;i++)old=storage.registrarInfracaoGerente(W,{perfilId:P,sessaoId:S,grupoId:G,participante:LID,regraId:r.id,ultimaMensagemId:"OLD"+i});
+ await run(sock,message());const rows=count(r);a.equal(rows.length,1);a.equal(rows[0].id,old.id);a.equal(rows[0].contador,4);a.equal(rows[0].status,"removido");a.match(sock.calls[0].text,/Aviso 4\/4/);
+});
+test("contadores PN/LID conflitantes não são somados para antecipar punição",async()=>{
+ const r=setup(),sock=socket();for(const participante of [PN,LID])storage.registrarInfracaoGerente(W,{perfilId:P,sessaoId:S,grupoId:G,participante,regraId:r.id,ultimaMensagemId:participante});
+ const result=await run(sock,message());a.equal(result.codigo,"infracao_registro_falhou");a.equal(sock.calls.length,0);a.ok(count(r).every(x=>x.contador===1));
+});

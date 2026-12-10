@@ -741,15 +741,22 @@ function listarInfracoesGerenteCliente(clienteId, filtro = {}) {
 function registrarInfracaoGerente(clienteId, evento = {}, opcoes = {}) {
   const agora = new Date().toISOString();
   const resetDias = Math.max(1, Number(opcoes.resetInfracoesDias || 30) || 30);
-  const chave = criarChaveInfracaoGerente({ clienteId, ...evento });
+  let chave = criarChaveInfracaoGerente({ clienteId, ...evento });
   const dados = lerArquivoInfracoesGerente(clienteId);
+  if(opcoes.deduplicarEvento===true && Array.isArray(opcoes.participantesEquivalentes)){
+    const aliases=opcoes.participantesEquivalentes;
+    const encontrados=dados.infracoes.filter(i=>i.clienteId===clienteId && i.perfilId===String(evento.perfilId||"") &&
+      i.sessaoId===String(evento.sessaoId||"") && i.grupoId===String(evento.grupoId||"") && i.regraId===String(evento.regraId||"") && aliases.includes(i.participante));
+    if(encontrados.length>1)throw erroContratoMensageiro("infracao_identidade_ambigua","Contagem com identidade ambigua.");
+    if(encontrados.length===1)chave=encontrados[0].id;
+  }
   const infracoes = dados.infracoes.filter(item => item.id !== chave);
   const existente = dados.infracoes.find(item => item.id === chave);
   const expirada = existente?.ultimaInfracaoEm
     ? Date.now() - new Date(existente.ultimaInfracaoEm).getTime() > resetDias * 24 * 60 * 60 * 1000
     : false;
   const base = expirada ? null : existente;
-  let eventosContados=base?.eventosContados||[];
+  let eventosContados=base?.eventosContados || (base?.ultimaMensagemId?[crypto.createHash("sha256").update(base.ultimaMensagemId).digest("hex")]:[]);
   if(opcoes.deduplicarEvento===true){
     if(!evento.ultimaMensagemId)throw erroContratoMensageiro("evento_invalido","Evento sem identidade.");
     const id=crypto.createHash("sha256").update(String(evento.ultimaMensagemId)).digest("hex");

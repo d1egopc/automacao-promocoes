@@ -420,7 +420,7 @@ async function executarAvisarApagarRemoverLimite({clienteId,sessaoId,sock,mensag
     infracao=registrarInfracaoGerente(clienteId,{perfilId:perfil.id,perfilNome:perfil.nome,sessaoId,grupoId,grupoNome:grupoId,
       participante:permissao.participanteId,participanteNome:nomeParticipante(participante,mensagem),regraId:regra.id,regraNome:regra.nome,
       tipoRegra:regra.tipo,ultimoMotivo:violacao.motivo,ultimaMensagemId:String(mensagem.key.id)},
-      {resetInfracoesDias:configuracao.resetInfracoesDias,deduplicarEvento:true});
+      {resetInfracoesDias:configuracao.resetInfracoesDias,deduplicarEvento:true,participantesEquivalentes:permissao.alvoAliases});
     contador=infracao.contador;
     if(infracao.duplicada)return resultadoGerente({processada:true,bloqueada:true,regraId:regra.id,acao,codigo:"evento_duplicado"});
   }catch(e){historico("infracao_registro_falhou","erro","Não foi possível registrar a infração",codigo(e));return resultadoGerente({processada:true,regraId:regra.id,acao,codigo:"infracao_registro_falhou"});}
