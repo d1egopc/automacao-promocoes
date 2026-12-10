@@ -1,4 +1,7 @@
 const fs = require("fs");
+const crypto = require("crypto");
+const INFRACOES_GERENTE_FILE = "mensageiro-gerente-infracoes.json";
+const OPERACIONAL_GERENTE_FILE = "mensageiro-gerente-operacional.json";
 const path = require("path");
 const {
   getClienteJsonPath,
@@ -66,6 +69,7 @@ function normalizarConfigMensageiro(clienteId, config = {}) {
   return {
     ...padrao,
     ...config,
+    perfis: Array.isArray(config.perfis) ? config.perfis : [],
     programacoes,
     clienteId,
     sessaoId: sessaoGruposId,
@@ -510,6 +514,263 @@ function registrarHistoricoAtendimento(clienteId, evento = {}) {
   });
 }
 
+function referenciaGerenteId(valor = "", prefixo = "id") {
+  const texto = String(valor || "").trim();
+  if (!texto) return "";
+  const hash = crypto.createHash("sha256").update(texto).digest("hex").slice(0, 16);
+  return `${prefixo}_${hash}`;
+}
+
+function referenciaGrupoGerente(grupoId = "") {
+  return referenciaGerenteId(grupoId, "grupo");
+}
+
+function resolverPerfilMensageiro({ clienteId, sessaoId, grupoId, modulo, config } = {}) {
+  const base = config || getMensageiroCliente(clienteId);
+  const perfis = Array.isArray(base.perfis) ? base.perfis : [];
+  const elegiveis = perfis.filter(perfil => {
+    if (!perfil?.id || perfil.ativo !== true || perfil.removidoEm || perfil.sessaoId !== sessaoId) return false;
+    const item = perfil.modulos?.[modulo];
+    if (item?.ativo !== true) return false;
+    const grupos = item.gruposConfigurados === true ? item.grupos : perfil.grupos;
+    return Array.isArray(grupos) && grupos.includes(grupoId);
+  });
+  if (elegiveis.length !== 1) return { ok:false, codigo:elegiveis.length ? "grupo_duplicado_em_perfis" : "perfil_nao_encontrado" };
+  const perfil = elegiveis[0];
+  return { ok:true, legado:false, perfil, perfilId:perfil.id, perfilNome:perfil.nome, codigo:"perfil_resolvido" };
+}
+
+function criarChaveInfracaoGerente({
+  clienteId = "",
+  perfilId = "",
+  sessaoId = "",
+  grupoId = "",
+  participante = "",
+  regraId = ""
+} = {}) {
+  return [
+    clienteIdSeguro(clienteId),
+    String(perfilId || ""),
+    String(sessaoId || ""),
+    String(grupoId || ""),
+    String(participante || ""),
+    String(regraId || "")
+  ].join(":");
+}
+
+function normalizarInfracaoGerente(infracao = {}, index = 0) {
+  const raw = infracao && typeof infracao === "object" ? infracao : {};
+  const clienteId = String(raw.clienteId || "");
+  const perfilId = String(raw.perfilId || "");
+  const sessaoId = String(raw.sessaoId || "");
+  const grupoId = String(raw.grupoId || "");
+  const participante = String(raw.participante || "");
+  const regraId = String(raw.regraId || "");
+
+  return {
+    id: String(raw.id || criarChaveInfracaoGerente({ clienteId, perfilId, sessaoId, grupoId, participante, regraId }) || `infracao_${index}`),
+    clienteId,
+    perfilId,
+    perfilNome: String(raw.perfilNome || ""),
+    sessaoId,
+    grupoId,
+    grupoNome: String(raw.grupoNome || ""),
+    participante,
+    participanteNome: String(raw.participanteNome || ""),
+    regraId,
+    regraNome: String(raw.regraNome || ""),
+    tipoRegra: String(raw.tipoRegra || ""),
+    contador: Math.max(0, Number(raw.contador || 0) || 0),
+    primeiraInfracaoEm: raw.primeiraInfracaoEm ? String(raw.primeiraInfracaoEm) : "",
+    ultimaInfracaoEm: raw.ultimaInfracaoEm ? String(raw.ultimaInfracaoEm) : "",
+    ultimoMotivo: String(raw.ultimoMotivo || ""),
+    ultimaMensagemId: String(raw.ultimaMensagemId || ""),
+    status: String(raw.status || "ativa"),
+    removidoEm: raw.removidoEm ? String(raw.removidoEm) : "",
+    resetEm: raw.resetEm ? String(raw.resetEm) : ""
+  };
+}
+
+function lerArquivoInfracoesGerente(clienteId) {
+  const dados = readClienteJson(clienteId, INFRACOES_GERENTE_FILE, { versao: 1, infracoes: [] });
+  const infracoes = Array.isArray(dados.infracoes) ? dados.infracoes : [];
+  return {
+    versao: 1,
+    infracoes: infracoes.map(normalizarInfracaoGerente)
+  };
+}
+
+function salvarArquivoInfracoesGerente(clienteId, dados = {}) {
+  const payload = {
+    versao: 1,
+    infracoes: Array.isArray(dados.infracoes)
+      ? dados.infracoes.map(normalizarInfracaoGerente)
+      : []
+  };
+  writeClienteJson(clienteId, INFRACOES_GERENTE_FILE, payload);
+  return payload;
+}
+
+function listarInfracoesGerenteCliente(clienteId, filtro = {}) {
+  const dados = lerArquivoInfracoesGerente(clienteId);
+  return dados.infracoes.filter(infracao => {
+    if (filtro.perfilId && infracao.perfilId !== filtro.perfilId) return false;
+    if (filtro.grupoId && infracao.grupoId !== filtro.grupoId) return false;
+    if (filtro.participante && infracao.participante !== filtro.participante) return false;
+    if (filtro.regraId && infracao.regraId !== filtro.regraId) return false;
+    return true;
+  });
+}
+
+function registrarInfracaoGerente(clienteId, evento = {}, opcoes = {}) {
+  const agora = new Date().toISOString();
+  const resetDias = Math.max(1, Number(opcoes.resetInfracoesDias || 30) || 30);
+  const chave = criarChaveInfracaoGerente({ clienteId, ...evento });
+  const dados = lerArquivoInfracoesGerente(clienteId);
+  const infracoes = dados.infracoes.filter(item => item.id !== chave);
+  const existente = dados.infracoes.find(item => item.id === chave);
+  const expirada = existente?.ultimaInfracaoEm
+    ? Date.now() - new Date(existente.ultimaInfracaoEm).getTime() > resetDias * 24 * 60 * 60 * 1000
+    : false;
+  const base = expirada ? null : existente;
+  const contador = Math.max(0, Number(base?.contador || 0) || 0) + 1;
+  const atualizada = normalizarInfracaoGerente({
+    ...(base || {}),
+    ...evento,
+    id: chave,
+    clienteId,
+    contador,
+    primeiraInfracaoEm: base?.primeiraInfracaoEm || agora,
+    ultimaInfracaoEm: agora,
+    status: evento.status || "ativa",
+    removidoEm: evento.removidoEm || base?.removidoEm || "",
+    resetEm: expirada ? agora : base?.resetEm || ""
+  });
+
+  salvarArquivoInfracoesGerente(clienteId, {
+    infracoes: [...infracoes, atualizada]
+  });
+
+  return atualizada;
+}
+
+function zerarInfracaoGerenteCliente(clienteId, filtro = {}) {
+  const dados = lerArquivoInfracoesGerente(clienteId);
+  const agora = new Date().toISOString();
+  let alterou = false;
+  const infracoes = dados.infracoes.map(infracao => {
+    const corresponde =
+      (!filtro.id || infracao.id === filtro.id) &&
+      (!filtro.perfilId || infracao.perfilId === filtro.perfilId) &&
+      (!filtro.grupoId || infracao.grupoId === filtro.grupoId) &&
+      (!filtro.participante || infracao.participante === filtro.participante) &&
+      (!filtro.regraId || infracao.regraId === filtro.regraId);
+    if (!corresponde) return infracao;
+    alterou = true;
+    return normalizarInfracaoGerente({
+      ...infracao,
+      contador: 0,
+      status: "zerada",
+      resetEm: agora
+    });
+  });
+
+  if (alterou) salvarArquivoInfracoesGerente(clienteId, { infracoes });
+  return listarInfracoesGerenteCliente(clienteId, filtro);
+}
+
+function atualizarInfracaoGerenteCliente(clienteId, filtro = {}, patch = {}) {
+  const dados = lerArquivoInfracoesGerente(clienteId);
+  let alterou = false;
+  const infracoes = dados.infracoes.map(infracao => {
+    const corresponde =
+      (!filtro.id || infracao.id === filtro.id) &&
+      (!filtro.perfilId || infracao.perfilId === filtro.perfilId) &&
+      (!filtro.grupoId || infracao.grupoId === filtro.grupoId) &&
+      (!filtro.participante || infracao.participante === filtro.participante) &&
+      (!filtro.regraId || infracao.regraId === filtro.regraId);
+    if (!corresponde) return infracao;
+    alterou = true;
+    return normalizarInfracaoGerente({
+      ...infracao,
+      ...patch
+    });
+  });
+
+  if (alterou) salvarArquivoInfracoesGerente(clienteId, { infracoes });
+  return listarInfracoesGerenteCliente(clienteId, filtro);
+}
+
+function normalizarMotivoOperacionalGerente(motivo = {}, index = 0) {
+  const raw = motivo && typeof motivo === "object" ? motivo : {};
+  const perfilId = String(raw.perfilId || "");
+  const sessaoId = String(raw.sessaoId || "");
+  const grupoId = String(raw.grupoId || "");
+  const codigo = String(raw.codigo || "indefinido").replace(/[^a-z0-9_:-]/gi, "_").slice(0, 80);
+  const timestamp = raw.timestamp ? String(raw.timestamp) : new Date().toISOString();
+  const id = String(raw.id || [
+    perfilId || "sem_perfil",
+    sessaoId || "sem_sessao",
+    grupoId || "sem_grupo"
+  ].join(":") || `motivo_${index}`);
+
+  return {
+    id,
+    clienteId: clienteIdSeguro(raw.clienteId || ""),
+    perfilId,
+    sessaoId,
+    grupoId,
+    codigo,
+    timestamp
+  };
+}
+
+function lerArquivoOperacionalGerente(clienteId) {
+  const dados = readClienteJson(clienteId, OPERACIONAL_GERENTE_FILE, { versao: 1, motivos: [] });
+  const motivos = Array.isArray(dados.motivos) ? dados.motivos : [];
+  return {
+    versao: 1,
+    motivos: motivos.map(normalizarMotivoOperacionalGerente)
+  };
+}
+
+function salvarArquivoOperacionalGerente(clienteId, dados = {}) {
+  const motivos = Array.isArray(dados.motivos)
+    ? dados.motivos.map(normalizarMotivoOperacionalGerente).slice(-300)
+    : [];
+  const payload = { versao: 1, motivos };
+  writeClienteJson(clienteId, OPERACIONAL_GERENTE_FILE, payload);
+  return payload;
+}
+
+function listarUltimosMotivosGerenteCliente(clienteId, filtro = {}) {
+  const dados = lerArquivoOperacionalGerente(clienteId);
+  return dados.motivos.filter(motivo => {
+    if (filtro.perfilId && motivo.perfilId !== filtro.perfilId) return false;
+    if (filtro.sessaoId && motivo.sessaoId !== filtro.sessaoId) return false;
+    if (filtro.grupoId && motivo.grupoId !== filtro.grupoId) return false;
+    return true;
+  });
+}
+
+function registrarUltimoMotivoGerente(clienteId, evento = {}) {
+  const perfilId = String(evento.perfilId || "");
+  const sessaoId = String(evento.sessaoId || "");
+  const grupoId = referenciaGrupoGerente(evento.grupoId || evento.grupoRef || "");
+  const motivo = normalizarMotivoOperacionalGerente({
+    clienteId,
+    perfilId,
+    sessaoId,
+    grupoId,
+    codigo: evento.codigo,
+    timestamp: new Date().toISOString()
+  });
+  const dados = lerArquivoOperacionalGerente(clienteId);
+  const motivos = dados.motivos.filter(item => item.id !== motivo.id);
+  salvarArquivoOperacionalGerente(clienteId, { motivos: [...motivos, motivo] });
+  return motivo;
+}
+
 function getMensageiroCliente(clienteId) {
   if (!mensageiroPorCliente[clienteId]) {
     mensageiroPorCliente[clienteId] =
@@ -565,5 +826,13 @@ module.exports = {
   salvarVinculoContatoPerfilCliente,
   removerVinculoContatoPerfilCliente,
   registrarHistoricoAtendimento,
-  normalizarConfigAtendimentoCliente
+  normalizarConfigAtendimentoCliente,
+  resolverPerfilMensageiro,
+  referenciaGrupoGerente,
+  listarInfracoesGerenteCliente,
+  registrarInfracaoGerente,
+  zerarInfracaoGerenteCliente,
+  atualizarInfracaoGerenteCliente,
+  listarUltimosMotivosGerenteCliente,
+  registrarUltimoMotivoGerente
 };
