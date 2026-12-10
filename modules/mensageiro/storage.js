@@ -239,11 +239,6 @@ function normalizarHistoricoAtendimento(historico = []) {
       grupo: String(evento?.grupo || ""),
       mensagemRecebida: String(evento?.mensagemRecebida || evento?.mensagem || "").slice(0, 500),
       resumo: String(evento?.resumo || "").slice(0,500),
-      ...(evento?.resultado?{resultado:String(evento.resultado).slice(0,100)}:{}),
-      ...(evento?.detalhe?{detalhe:String(evento.detalhe).slice(0,500)}:{}),
-      ...(evento?.acao?{acao:String(evento.acao).slice(0,80)}:{}),
-      ...(Number.isFinite(evento?.contador)?{contador:evento.contador}:{}),
-      ...(Number.isFinite(evento?.limite)?{limite:evento.limite}:{}),
       gatilhoId: String(evento?.gatilhoId || ""),
       gatilhoNome: String(evento?.gatilhoNome || evento?.gatilhoAcionado || ""),
       respostaEnviada: Array.isArray(evento?.respostaEnviada)
@@ -612,17 +607,17 @@ async function controlarConversaAtendimento(a={}) {
     if(!/^[A-Za-z0-9_-]{1,120}$/.test(a.messageId||""))fail("scope_invalid");
     const id=crypto.createHash("sha256").update(a.messageId).digest("hex");
     if(item.seen.includes(id))return {...item,duplicate:true};
-    if(now-(item.at||0)>30*60000&&!paused(item)){item.assunto="";item.produtoId="";item.flow=null;item.pendencia=null;}
+    if(now-(item.at||0)>30*60000&&!paused(item)){item.assunto="";item.produtoId="";item.flow=null;}
     if(item.humanPaused&&item.humanUntil&&item.humanUntil<=now){item.humanPaused=false;item.humanUntil=0;resumed=true;}
     item.seen=[...item.seen,id].slice(-64);item.turn++;
     if(paused(item)&&item.humanUntil&&item.resumeMinutes>0)item.humanUntil=now+item.resumeMinutes*60000;
   }else if(a.action==="human"){
-    item.turn++;item.flow=null;item.pendencia=null;item.humanPaused=a.paused===true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));
+    item.turn++;item.flow=null;item.humanPaused=a.paused===true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));
     item.humanUntil=item.humanPaused&&item.resumeMinutes?now+item.resumeMinutes*60000:0;
   }else{
     if(paused(item)||item.turn!==a.turn)return {allowed:false};
     const patch=a.patch||{};
-    for(const k of ["assunto","produtoId","lastResponseHash","lastResponseAt","flow","pendencia"])if(Object.hasOwn(patch,k))item[k]=patch[k];
+    for(const k of ["assunto","produtoId","lastResponseHash","lastResponseAt","flow"])if(Object.hasOwn(patch,k))item[k]=patch[k];
     if(patch.humanPaused===true){item.humanPaused=true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));item.humanUntil=item.resumeMinutes?now+item.resumeMinutes*60000:0;item.flow=null;}
   }
   item.at=now;writeClienteJson(w,"mensageiro-config.json",{...arquivo,conversasAtendimento:rows});
@@ -700,7 +695,6 @@ function normalizarInfracaoGerente(infracao = {}, index = 0) {
     ultimaInfracaoEm: raw.ultimaInfracaoEm ? String(raw.ultimaInfracaoEm) : "",
     ultimoMotivo: String(raw.ultimoMotivo || ""),
     ultimaMensagemId: String(raw.ultimaMensagemId || ""),
-    ...(Array.isArray(raw.eventosContados)?{eventosContados:raw.eventosContados.filter(id=>/^[a-f0-9]{64}$/.test(id)).slice(0,256)}:{}),
     status: String(raw.status || "ativa"),
     removidoEm: raw.removidoEm ? String(raw.removidoEm) : "",
     resetEm: raw.resetEm ? String(raw.resetEm) : ""
@@ -741,29 +735,14 @@ function listarInfracoesGerenteCliente(clienteId, filtro = {}) {
 function registrarInfracaoGerente(clienteId, evento = {}, opcoes = {}) {
   const agora = new Date().toISOString();
   const resetDias = Math.max(1, Number(opcoes.resetInfracoesDias || 30) || 30);
-  let chave = criarChaveInfracaoGerente({ clienteId, ...evento });
+  const chave = criarChaveInfracaoGerente({ clienteId, ...evento });
   const dados = lerArquivoInfracoesGerente(clienteId);
-  if(opcoes.deduplicarEvento===true && Array.isArray(opcoes.participantesEquivalentes)){
-    const aliases=opcoes.participantesEquivalentes;
-    const encontrados=dados.infracoes.filter(i=>i.clienteId===clienteId && i.perfilId===String(evento.perfilId||"") &&
-      i.sessaoId===String(evento.sessaoId||"") && i.grupoId===String(evento.grupoId||"") && i.regraId===String(evento.regraId||"") && aliases.includes(i.participante));
-    if(encontrados.length>1)throw erroContratoMensageiro("infracao_identidade_ambigua","Contagem com identidade ambigua.");
-    if(encontrados.length===1)chave=encontrados[0].id;
-  }
   const infracoes = dados.infracoes.filter(item => item.id !== chave);
   const existente = dados.infracoes.find(item => item.id === chave);
   const expirada = existente?.ultimaInfracaoEm
     ? Date.now() - new Date(existente.ultimaInfracaoEm).getTime() > resetDias * 24 * 60 * 60 * 1000
     : false;
   const base = expirada ? null : existente;
-  let eventosContados=base?.eventosContados || (base?.ultimaMensagemId?[crypto.createHash("sha256").update(base.ultimaMensagemId).digest("hex")]:[]);
-  if(opcoes.deduplicarEvento===true){
-    if(!evento.ultimaMensagemId)throw erroContratoMensageiro("evento_invalido","Evento sem identidade.");
-    const id=crypto.createHash("sha256").update(String(evento.ultimaMensagemId)).digest("hex");
-    if(eventosContados.includes(id))return {...base,duplicada:true};
-    if(eventosContados.length>=256)throw erroContratoMensageiro("eventos_limite","Registro de eventos atingiu o limite seguro.");
-    eventosContados=[...eventosContados,id];
-  }
   const contador = Math.max(0, Number(base?.contador || 0) || 0) + 1;
   const atualizada = normalizarInfracaoGerente({
     ...(base || {}),
@@ -771,7 +750,6 @@ function registrarInfracaoGerente(clienteId, evento = {}, opcoes = {}) {
     id: chave,
     clienteId,
     contador,
-    ...(opcoes.deduplicarEvento===true?{eventosContados}:{}),
     primeiraInfracaoEm: base?.primeiraInfracaoEm || agora,
     ultimaInfracaoEm: agora,
     status: evento.status || "ativa",

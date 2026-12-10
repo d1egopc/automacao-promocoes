@@ -907,7 +907,7 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
         const r=encontrarRespostaRapida(texto,rapido.respostasRapidas);
         if(r)gatilho=sintetico(`rapida_${r.id}`,"atendimento",[{tipo:"texto",conteudo:r.resposta?.conteudo||"",delaySegundos:rapido.delaySegundos||0}]);
       }
-      if(gatilho){flow=null;patch.pendencia=null;}
+      if(gatilho)flow=null;
       if(!gatilho && atendimento.fluxosAtivo===true){
         const atual=contexto.flow && gatilhos.find(g=>g.id===contexto.flow.id&&g.categoria==="fluxos"&&g.ativo!==false);
         const aceita=atual && (!contexto.flow.esperadas?.length||contexto.flow.esperadas.some(x=>contem(texto,x)));
@@ -926,31 +926,26 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
       }
       if(!gatilho && atendimento.faqAtivo===true){
         gatilho=encontrarGatilhoAtendimento(texto,gatilhos.filter(g=>g.categoria==="faq"));
-        if(!gatilho){const faq=encontrarFaqLocal(texto,gatilhos,contexto,atendimento.inteligencia);
-          if(faq){gatilho={...faq,palavrasObrigatorias:[texto],palavrasOpcionais:[],tipoCorrespondencia:"exato"};patch.pendencia=null;}}
-        if(gatilho){const ctxFaq=responderLocal(texto,atendimento.inteligencia,contexto);patch={...patch,assunto:ctxFaq.assunto,produtoId:ctxFaq.produtoId,pendencia:null};}
+        if(!gatilho){const faq=encontrarFaqLocal(texto,gatilhos,contexto);
+          if(faq)gatilho={...faq,palavrasObrigatorias:[texto],palavrasOpcionais:[],tipoCorrespondencia:"exato"};}
         if(!gatilho && controleConversa){
           const resposta=responderLocal(texto,atendimento.inteligencia,contexto);
-          patch={assunto:resposta.assunto,produtoId:resposta.produtoId,pendencia:resposta.pendencia||null};handoff=resposta.humano===true;
+          patch={assunto:resposta.assunto,produtoId:resposta.produtoId};handoff=resposta.humano===true;
           const hash=require("node:crypto").createHash("sha256").update(JSON.stringify(resposta.respostas)).digest("hex");
           if(contexto.lastResponseHash===hash&&Date.now()-(contexto.lastResponseAt||0)<Math.max(1,atendimento.cooldownMinutos||10)*60000)return;
           patch.lastResponseHash=hash;patch.lastResponseAt=Date.now();
-          const esclarecimento=resposta.pendencia?`_esclarecer_${resposta.pendencia.tipo}_${resposta.pendencia.tentativas}`:"";
-          gatilho=sintetico(`local_${resposta.intencao}_${resposta.produtoId||"geral"}${esclarecimento}`,"faq",resposta.respostas);
+          gatilho=sintetico(`local_${resposta.intencao}_${resposta.produtoId||"geral"}`,"faq",resposta.respostas);
         }
       }
       if(!gatilho)return;
       registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"gatilho",{chave:messageId,gatilhoId:gatilho.id,gatilhoNome:gatilho.nome,resumo:gatilho.categoria==="faq"?"Atendimento inteligente acionado":gatilho.categoria==="fluxos"?"Fluxo acionado":"Gatilho manual acionado",status:"acionado"});
-      if(flow!==undefined){patch.flow=flow;if(gatilho.categoria==="fluxos")patch.pendencia=null;}
-      let processada=false;
+      if(flow!==undefined)patch.flow=flow;
       try {
-        processada=await tratarMensagemAtendimentoV1({clienteId,sessaoId,sock:protegido,mensagem,texto,jid,perfilId,chaveEvento,configOverride,sinalCancelamento:token.controller?.signal,
+        await tratarMensagemAtendimentoV1({clienteId,sessaoId,sock:protegido,mensagem,texto,jid,perfilId,chaveEvento,configOverride,sinalCancelamento:token.controller?.signal,
           configAtendimento:{...atendimento,ativo:gatilho.categoria==="atendimento"?true:atendimento.ativo,gatilhos:[gatilho]}});
       } finally {
         if(handoff){patch.humanPaused=true;registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"humano_pausa",{chave:messageId,resumo:"Atendimento encaminhado ao humano",status:"pausado"});}
-        const respondeu=eventoPrivadoJaRespondido(chaveEvento);
-        if(!respondeu&&!handoff){delete patch.lastResponseHash;delete patch.lastResponseAt;}
-        if(!token.cancelada && (handoff||respondeu||processada&&patch.pendencia))
+        if(!token.cancelada && (handoff||eventoPrivadoJaRespondido(chaveEvento)))
           await controle({action:"finish",turn:contexto.turn,patch,minutes:atendimento.humano?.inatividadeMinutos??60});
       }
     })();
