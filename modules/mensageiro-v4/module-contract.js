@@ -72,7 +72,7 @@ function normalizeModule(name, input, inherited = []) {
   if (name !== "attendance") result.groups = groups(c.groups, inherited);
   if (["welcome","farewell"].includes(name)) return { ...result,
     responses:responses(c.responses || [{text:"Olá!"}]), delaySeconds:number(c.delaySeconds,0,0,30),
-    destination:c.destination === "private" ? "private" : "group" };
+    destination:["private","both"].includes(c.destination) ? c.destination : "group" };
   if (name === "commands") {
     const used = new Set();
     return {...result, commands:array(c.commands || [],50).map((v,i) => {
@@ -84,20 +84,37 @@ function normalizeModule(name, input, inherited = []) {
     })};
   }
   if (name === "attendance") {
+    const variableNames=list(c.variableNames || [],16);
+    if(variableNames.some(n=>!/^(?!__|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(n))) fail("fluxo_invalido");
+    const extras=x=>{
+      if((x.sequence||[]).reduce((n,v)=>n+Number(v.delaySeconds||0),Number(c.delaySeconds||0))>86400)fail("fluxo_invalido");
+      return ({
+      sequence:array(x.sequence||[],7).map(step=>({responses:responses(step.responses),delaySeconds:number(step.delaySeconds,0,0,86400)})),
+      conditions:array(x.conditions||[],8).map(v=>{if(!variableNames.includes(v.variable))fail("fluxo_invalido");return {variable:v.variable,equals:text(v.equals||"",500)};}),
+      ...(x.intent?{intent:text(x.intent,100)}:{})
+    });};
     const rules = array(c.rules || [],50).map((v,i) => { const x = object(v); return {
       id:text(x.id || `trigger_${i}`,100), terms:list(x.terms || [],20),
       match:["exact","contains","starts"].includes(x.match) ? x.match : "exact",
       priority:number(x.priority,0,0,100), responses:responses(x.responses),
-      human:x.human === true, next:x.next ? text(x.next,100) : null };
+      human:x.human === true, next:x.next ? text(x.next,100) : null, ...extras(x) };
     });
     if (rules.some(r => !r.terms.length) || new Set(rules.map(r=>r.id)).size !== rules.length) fail("gatilho_invalido");
     const nodes = array(c.nodes || [],30).map(v=> {const n=object(v); return {
-      id:text(n.id,100), responses:responses(n.responses), options:array(n.options || [],10).map(o=>({
+      id:text(n.id,100), responses:responses(n.responses), ...extras(n),
+      capture:n.capture && variableNames.includes(n.capture)?n.capture:null, options:array(n.options || [],10).map(o=>({
         terms:list(o.terms || [],10), next:o.next ? text(o.next,100) : null, human:o.human === true })) }; });
     const ids = new Set(nodes.map(n=>n.id));
     if(ids.size !== nodes.length || [...rules,...nodes.flatMap(n=>n.options)].some(r=>r.next&&!ids.has(r.next)) ||
        nodes.some(n=>!n.id || n.options.some(o=>!o.terms.length))) fail("fluxo_invalido");
-    return {...result, rules, nodes, greeting:c.greeting?.length ? responses(c.greeting) : [],
+    const mode=c.mode===undefined?"manual":c.mode;
+    if(!["manual","automatic","combined"].includes(mode)) fail("configuracao_invalida");
+    const segment=c.segment || "";
+    if(segment && !Object.hasOwn(require("./local-knowledge").SEGMENTS,segment))fail("configuracao_invalida");
+    const knowledge=array(c.knowledge||[],50).map((v,i)=>({id:text(v.id||"knowledge_"+i,100),terms:list(v.terms||[],20),
+      responses:responses(v.responses),intent:v.intent?text(v.intent,100):null,next:v.next?text(v.next,100):null}));
+    if(knowledge.some(k=>!k.terms.length||k.next&&!ids.has(k.next)) || new Set(knowledge.map(k=>k.id)).size!==knowledge.length)fail("fluxo_invalido");
+    return {...result, rules, nodes, mode, segment, knowledge, variableNames, greeting:c.greeting?.length ? responses(c.greeting) : [],
       fallback:c.fallback?.length ? responses(c.fallback) : [], hours:hours(c.hours),
       delaySeconds:number(c.delaySeconds,0,0,30), cooldownSeconds:number(c.cooldownSeconds,60,0,86400),
       humanTerms:list(c.humanTerms || ["humano","atendente"],10),
@@ -125,7 +142,7 @@ function choose(values, key) {
   return values[crypto.createHash("sha256").update(String(key)).digest().readUInt32BE(0) % values.length];
 }
 function payload(r, variables = {}) {
-  const output = String(r.text || "").replace(/\{(nome|grupo|saudacao|negocio)\}/g,(_,k)=>String(variables[k] || ""));
+  const output = String(r.text || "").replace(/\{([a-zA-Z][a-zA-Z0-9_]{0,31})\}/g,(match,k)=>Object.hasOwn(variables,k)?String(variables[k] ?? ""):match);
   if (!r.media) return {text:output};
   // prepared bytes are attached only by the repository worker after reading
   // validated configuration; HTTP normalization never accepts this property.

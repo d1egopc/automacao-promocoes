@@ -4,18 +4,29 @@ const { normalize } = require("./intelligence");
 const { normalizeModeration } = require("./model");
 const identity = require("../mensageiro/gerente-identidade");
 const { _internals } = require("../mensageiro/gerente.service");
+function content(message) {
+  let m = message?.message || {};
+  for (let i=0;i<4;i++) {
+    const inner=m.ephemeralMessage?.message || m.viewOnceMessage?.message || m.viewOnceMessageV2?.message;
+    if (!inner) break;
+    m=inner;
+  }
+  return m;
+}
 function body(message) {
-  const m = message?.message || {};
+  const m=content(message);
   return String(
     m.conversation ||
       m.extendedTextMessage?.text ||
       m.imageMessage?.caption ||
       m.videoMessage?.caption ||
+      m.buttonsResponseMessage?.selectedButtonId || m.buttonsResponseMessage?.selectedDisplayText ||
+      m.listResponseMessage?.singleSelectReply?.selectedRowId || m.listResponseMessage?.title ||
       "",
   ).slice(0, 16000);
 }
 function media(message) {
-  const m = message?.message || {};
+  const m = content(message);
   return m.imageMessage
     ? "imagem"
     : m.videoMessage

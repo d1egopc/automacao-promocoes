@@ -6,7 +6,9 @@ const {
 const { Moderator, body } = require("./moderation");
 const { Scope } = require("./scope");
 const { reply } = require("./intelligence");
-const { executeModule, contactRef } = require("./module-runtime");
+const { executeModule, contactRef, contactReferences, conversationState } = require("./module-runtime");
+const {profileSession}=require("../mensageiro-v3/profile-session");
+const { getSendFailure } = require("./credits");
 class V4Engine {
   constructor({
     repository,
@@ -23,6 +25,7 @@ class V4Engine {
     canary,
     groupAllowed = () => false,
     participantReady = () => false,
+    getCurrentSocket,
   } = {}) {
     this.repository = repository;
     this.enabled = enabled;
@@ -44,6 +47,68 @@ class V4Engine {
     this.groupAllowed = groupAllowed;
     this.participantReady = participantReady;
     this.admissions = 0;
+    this.getCurrentSocket=getCurrentSocket;
+    this.timerRunning=false;
+  }
+  wakeTimers() {
+    if(this.timersStopped||!this.getCurrentSocket)return;
+    if(this.timerWakeInFlight){this.timerWakeAgain=true;return;}
+    this.timerWakeInFlight=true;
+    this.repository.call("timer_list").then(({nextAt})=>{
+      clearTimeout(this.timerHandle);
+      if(this.timersStopped)return;
+      if(nextAt!==null){this.timerHandle=setTimeout(()=>{
+        this.drainTimers().catch(()=>{}).finally(()=>this.wakeTimers());
+      },Math.max(this.timerBackoff||1,Math.min(86400000,nextAt-Date.now())));this.timerHandle.unref?.();}
+    }).catch(()=>{}).finally(()=>{this.timerWakeInFlight=false;if(this.timerWakeAgain){this.timerWakeAgain=false;this.wakeTimers();}});
+  }
+  async stopTimers(){
+    this.timersStopped=true;clearTimeout(this.timerHandle);
+    while(this.timerRunning||this.timerWakeInFlight)await new Promise(resolve=>setTimeout(resolve,2));
+  }
+  async drainTimers() {
+    if(this.timersStopped||this.timerRunning||!this.getCurrentSocket||this.recoveryDisabled())return;
+    this.timerRunning=true;
+    try {
+      this.timerBackoff=0;
+      const {tasks}=await this.repository.call("timer_list",{take:true});
+      for(const candidate of tasks){
+        if(this.admissions>=this.maxConcurrent||this.active>=this.maxConcurrent){this.timerBackoff=100;break;}
+        const sock=this.getCurrentSocket(candidate.sessionId);
+        if(!sock||!this.participantReady(sock)||!this.contextValid(candidate.workspaceId,candidate.sessionId,sock)){
+          this.timerBackoff=5000;
+          if(Date.now()-candidate.dueAt>90000)await this.repository.call("timer_claim",{...candidate});
+          continue;
+        }
+        this.admissions++;
+        try {
+        const task=await this.repository.call("timer_claim",candidate);if(!task)continue;
+        let result;
+        try {
+          const selected=await this.repository.call("select",{workspaceId:task.workspaceId,sessionId:task.sessionId,groupId:task.contactId,card:"attendance"});
+          if(selected.profile?.id!==task.profileId)throw new Error("profile_changed");
+          result=await this.scope.withTarget({workspaceId:task.workspaceId,sessionId:task.sessionId,profileId:task.profileId,
+            groupId:task.contactId,cards:["attendance"],destinations:[task.contactId]},()=>this.dispatch({
+            workspaceId:task.workspaceId,sessionId:task.sessionId,card:"attendance",sock,
+            message:{key:{id:"timer_"+task.id,remoteJid:task.contactId}},selectedProfile:selected,
+            deferredTask:task,planAllowed:this.actionAllowed(task.workspaceId)}));
+        }catch{result={blocked:true};}
+        await this.repository.call("timer_finish",{workspaceId:task.workspaceId,profileId:task.profileId,id:task.id,
+          status:result?.transportAccepted?"done":result?.blocked?"blocked":"ambiguous"});
+        } finally { this.admissions--; }
+      }
+    }finally{this.timerRunning=false;}
+  }
+  async observeHumanOutgoing({workspaceId,sessionId,message,sock,type}) {
+    const contactId=message?.key?.remoteJid,stamp=Number(message?.messageTimestamp?.toNumber?.()??message?.messageTimestamp);
+    if(type!=="notify"||!message?.key?.fromMe||!message.key.id||!contactId||!/^[A-Za-z0-9_:-]+@(?:s\.whatsapp\.net|lid)$/.test(contactId)||
+      !this.contextValid(workspaceId,sessionId,sock)||!this.participantReady(sock)||
+      !Number.isFinite(stamp)||stamp<Number(sock.__optimusMessengerOnlineSince||0)/1000||stamp>Date.now()/1000+60)return;
+    const {profile:p}=await this.repository.call("select",{workspaceId,sessionId,groupId:contactId,card:"attendance"});
+    if(!p||p.execution?.version!==4||stamp<Date.parse(p.execution.activatedAt)/1000)return;
+    if(await this.repository.call("is_automated",{workspaceId,sessionId,profileId:p.id,messageId:message.key.id}))return;
+    for(const ref of contactReferences(p,sessionId,contactId,sock,message))await this.repository.call("human",{workspaceId,profileId:p.id,sessionId,expectedRevision:p.revision,
+      contactRef:ref,paused:true,minutes:p.cards.attendance.configuration?.universal?.humanPauseMinutes||60});
   }
   async dispatchConfigured(args) {
     const { workspaceId, sessionId, card, message, event, sock } = args;
@@ -64,7 +129,7 @@ class V4Engine {
       if (!p) return blocked(selected.reason || "profile_missing");
       const settings = p.execution;
       if (settings?.version !== 4) return { handled: false };
-      if (!Number.isFinite(Date.parse(settings.activatedAt)) || p.sessionId !== sessionId) return blocked("activation_required");
+      if (!Number.isFinite(Date.parse(settings.activatedAt)) || profileSession(p,card) !== sessionId) return blocked("activation_required");
       const group = groupId.endsWith("@g.us");
       if (group && !this.groupAllowed(workspaceId, sessionId, groupId)) return blocked("scope_unauthorized");
       const configured=p.cards[card]?.configuration?.universal;
@@ -79,7 +144,7 @@ class V4Engine {
       } else if (!event || !this.participantReady(sock)) return blocked("offline_sync_unproven");
       const destinations = [groupId];
       if (["welcome", "farewell"].includes(card) && (p.cards[card].configuration?.envio?.destino === "privado" ||
-          p.cards[card].configuration?.universal?.destination === "private")) {
+          ["private","both"].includes(p.cards[card].configuration?.universal?.destination))) {
         for (const participant of event?.participants || []) {
           const id = typeof participant === "string" ? participant : participant.id || participant.lid;
           if (/^[A-Za-z0-9_:-]+@(?:s\.whatsapp\.net|lid)$/.test(id || "")) destinations.push(id);
@@ -108,6 +173,7 @@ class V4Engine {
     planAllowed,
     canaryLease,
     selectedProfile,
+    deferredTask,
   }) {
     const trace = this.diagnostics?.trace(message || event) || (() => {});
     if (
@@ -152,6 +218,7 @@ class V4Engine {
     if (statistics) statistics.inFlight++;
     let key = "";
     let claimed = false;
+    let transportAttempted = false;
     try {
       const selected = selectedProfile || await this.repository.call("select", {
         workspaceId,
@@ -282,6 +349,11 @@ class V4Engine {
       }
       trace("action", "claimed", p.id);
       const revalidate = async () => {
+        if(card==="attendance"){
+          const conversation=await conversationState(this.repository,{workspaceId,profileId:p.id},contactReferences(p,sessionId,groupId,sock,message));
+          if(conversation.humanUntil>Date.now())throw new Error("human_paused");
+          if(deferredTask&&conversation.turn!==deferredTask.turn)throw new Error("conversation_changed");
+        }
         const current = this.scope.universal
           ? (await this.repository.call("authorize", { workspaceId, profileId: p.id,
               sessionId, card, expectedRevision: p.revision }) ? p : null)
@@ -293,7 +365,7 @@ class V4Engine {
           !current || current.revision !== p.revision || !current.active || !cardActive(current, card) ||
           (this.scope.universal && (current.execution?.version !== 4 ||
             !current.execution.activatedAt ||
-            current.sessionId !== sessionId || (groupId.endsWith("@g.us") && !this.groupAllowed(workspaceId, sessionId, groupId)))) ||
+            profileSession(current,card) !== sessionId || (groupId.endsWith("@g.us") && !this.groupAllowed(workspaceId, sessionId, groupId)))) ||
           (runtime && !this.canary.valid(canaryLease, canaryContext)) ||
           !this.scope.match({ workspaceId, sessionId, groupId, card, profileId: current.id }) ||
           !this.actionAllowed(workspaceId) ||
@@ -320,9 +392,12 @@ class V4Engine {
         if (!this.credits || ++slot > 8) throw new Error("credit_gate_unavailable");
         const result = await this.credits.send({ workspaceId, sessionId, profileId: p.id, groupId: destination,
           parentKey: key, slot, revalidate, content, options,
-          transport: (payload, opts) => this.transport(() => runtime
-            ? this.canary.physical(canaryLease, () => sock.sendMessage(groupId, payload, opts))
-            : sock.sendMessage(destination, payload, opts)) });
+          transport: (payload, opts) => {
+            transportAttempted = true;
+            return this.transport(() => runtime
+              ? this.canary.physical(canaryLease, () => sock.sendMessage(groupId, payload, opts))
+              : sock.sendMessage(destination, payload, opts));
+          } });
         if (result?.key?.id) sentIds.add(destination + ":" + result.key.id);
         return result;
       };
@@ -434,8 +509,21 @@ class V4Engine {
           deliveryConfirmed: false,
         };
       } else {
-        const configured = await executeModule({profile:p,card,message,event,sessionId,groupId,
-          send,repository:this.repository,revalidate});
+        let configured=null;
+        if(card==="attendance" && !deferredTask && p.cards.attendance.configuration?.universal){
+          const legacy=buildV3HandlerConfig(p).atendimento,service=require("../mensageiro/service");
+          const eligible=legacy.gatilhos.filter(item=>item.categoria==="faq"?legacy.faqAtivo:item.categoria==="fluxos"?legacy.fluxosAtivo:legacy.ativo);
+          const found=service.encontrarGatilhoAtendimento(body(message),eligible)||
+            (legacy.respostasRapidasAtivo&&service.encontrarRespostaRapida(body(message),legacy.respostasRapidas));
+          if(found){
+            const adapters=createV3HandlerAdapters({store:{reload(){},getProfile:(w,id)=>w===p.workspaceId&&id===p.id?p:null}});
+            configured=await adapters.attendance({workspaceId,profileId:p.id,clienteId:workspaceId,sessaoId:sessionId,sock:guardedSocket,mensagem:message,planoLiberado:true});
+            // A selected manual flow owns this input even on cooldown or no send.
+            configured ||= {processada:false,reason:"manual_flow_owned"};
+          }
+        }
+        configured ||= await executeModule({profile:p,card,message,event,sessionId,groupId,
+          send,repository:this.repository,revalidate,sock,deferredTask,wakeTimers:()=>this.wakeTimers()});
         if(configured) result=configured;
         else {
         const handlers =
@@ -474,20 +562,32 @@ class V4Engine {
       return card === "groupManager" ? { deleteAttempted: false, deleteResult: "not_attempted",
         remoteDeletionConfirmed: false, ...result } : result;
     } catch (error) {
+      const failure = getSendFailure(error);
+      // A later blocked response must not relabel an earlier physical attempt.
+      const beforeTransport = failure?.transportStarted === false &&
+        !transportAttempted && !deleteAttempted;
       // No retry after an uncertain claim. Only a correlated factual ACK settles money.
       if (claimed)
         try {
           await this.repository.call("complete", {
             workspaceId,
             key,
-            status: "ambiguous",
+            status: beforeTransport ? "blocked" : "ambiguous",
+            ...(failure ? { result: { ...failure,
+              reason: beforeTransport ? "pretransport_blocked" : "transport_uncertain",
+              transportStarted: transportAttempted || failure.transportStarted,
+              deliveryConfirmed: false } } : {}),
           });
         } catch {}
-      trace("result", "transport_ambiguous");
-      return block(
+      trace("result", beforeTransport ? "transport_failed" : "transport_ambiguous");
+      const result = block(
         ["sem_creditos", "plan_blocked", "scope_unauthorized", "credit_gate_unavailable"].includes(error.message)
           ? error.message : error.message === "v4_backpressure" ? "backpressure" : "operation_uncertain",
       );
+      return failure ? { ...result, ...failure,
+        transportStarted: transportAttempted || failure.transportStarted,
+        ...(beforeTransport && result.reason === "operation_uncertain"
+          ? { reason: "pretransport_blocked" } : {}) } : result;
     } finally {
       this.active--;
       if (statistics) statistics.inFlight--;
