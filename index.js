@@ -35510,6 +35510,31 @@ registrarListenerUnicoSocket({
   }
 });
 
+// Group delivery/read receipts are a distinct native event; use the same
+// financial correlation, never local send completion or server acceptance.
+registrarListenerUnicoSocket({
+  sock, evento: "message-receipt.update", chave: "message-receipt.update.original-ack",
+  sessaoId: id, socketGeracao, motivoRegistro: force ? "reconnect_ack" : "boot_ack", logger: console,
+  handler: async (receipts = []) => {
+    if (!socketEhAtual(sessoes, id, sock)) return;
+    try {
+      await recuperarCreditosMensageiroOriginal();
+      const lista = Array.isArray(receipts) ? receipts : [];
+      for (let i = 0; i < lista.length; i += 64) {
+        const updates = lista.slice(i, i + 64).flatMap(item => {
+          const key = item?.key, receipt = item?.receipt;
+          if (key?.fromMe !== true || !key.id || !String(key.remoteJid || "").endsWith("@g.us") ||
+              !/^[0-9:]+@(?:s\.whatsapp\.net|lid)$/.test(receipt?.userJid || "")) return [];
+          const status = Number.isFinite(receipt.readTimestamp) && receipt.readTimestamp > 0 ? 4 :
+            Number.isFinite(receipt.receiptTimestamp) && receipt.receiptTimestamp > 0 ? 3 : null;
+          return status === null ? [] : [{ key, update: { status } }];
+        });
+        if (updates.length) await mensageiroOriginalCredits.observe({ sessionId: id, updates });
+      }
+    } catch (_) { console.warn("[MENSAGEIRO-ACK] correlacao_indisponivel"); }
+  }
+});
+
 const emissorParticipantesMensageiro = sock.ev;
 sock.ev.on("group-participants.update", async (evento) => {
   if (sock.__optimusBufferRecovery?.suppressCurrentContext()) return;
