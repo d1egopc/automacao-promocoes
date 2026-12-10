@@ -22,6 +22,7 @@ const {
   salvarVinculoContatoPerfilCliente,
   removerVinculoContatoPerfilCliente,
   sessaoPertenceAoCliente,
+  controlarHumanoAtendimento, listarConversasAtendimento,
   encontrarGatilhoAtendimento,
   listarUltimosMotivosGerenteCliente, referenciaGrupoGerente,
   listarSessoesMensageiro, listarGruposSessaoMensageiro, getSockMensageiro
@@ -380,7 +381,7 @@ router.post("/perfis/:perfilId/atendimento", (req, res) => {
   }
 });
 
-router.get("/perfis/:perfilId/contatos", (req, res) => {
+router.get("/perfis/:perfilId/contatos", async (req, res) => {
   const clienteId = getClienteId(req);
   if (!mensageiroPermitido(req, clienteId)) {
     return res.status(403).json({ ok: false, codigo: "acesso_negado" });
@@ -391,10 +392,14 @@ router.get("/perfis/:perfilId/contatos", (req, res) => {
   }
   const vinculos = listarVinculosContatoPerfilCliente(clienteId, getAtendimentoConfigPerfilCliente(clienteId, perfil.id).sessaoId)
     .filter(item => item.perfilId === perfil.id);
-  return res.json({ ok: true, perfilId: perfil.id, vinculos });
+  try {
+    const conversas=typeof listarConversasAtendimento === "function"
+      ? await listarConversasAtendimento(clienteId,perfil.id,getAtendimentoConfigPerfilCliente(clienteId,perfil.id).sessaoId):[];
+    return res.json({ ok: true, perfilId: perfil.id, vinculos, conversas });
+  } catch { return res.status(503).json({ok:false,codigo:"atendimento_indisponivel"}); }
 });
 
-router.post("/perfis/:perfilId/contatos", (req, res) => {
+router.post("/perfis/:perfilId/contatos", async (req, res) => {
   const clienteId = getClienteId(req);
   if (!mensageiroPermitido(req, clienteId)) {
     return res.status(403).json({ ok: false, codigo: "acesso_negado" });
@@ -404,6 +409,13 @@ router.post("/perfis/:perfilId/contatos", (req, res) => {
     return res.status(404).json({ ok: false, codigo: "perfil_nao_encontrado" });
   }
   try {
+    if (["assumir","liberar"].includes(req.body?.acao)) {
+      if(typeof controlarHumanoAtendimento !== "function")return res.status(503).json({ok:false,codigo:"atendimento_indisponivel"});
+      const contatoId=String(req.body?.contatoId||"");
+      if(!/^[0-9]{5,20}@(s\.whatsapp\.net|lid)$/.test(contatoId))return res.status(400).json({ok:false,codigo:"contato_invalido"});
+      await controlarHumanoAtendimento({clienteId,perfilId:perfil.id,contatoId,pausado:req.body.acao==="assumir"});
+      return res.json({ok:true,perfilId:perfil.id,contatoId,humano:req.body.acao==="assumir"});
+    }
     const vinculo = salvarVinculoContatoPerfilCliente(clienteId, perfil.id, req.body?.contatoId);
     return res.json({ ok: true, vinculo });
   } catch (erro) {

@@ -1,5 +1,6 @@
 const fs = require("fs");
 const crypto = require("crypto");
+const { normalizarInteligencia } = require("./atendimento-local");
 const INFRACOES_GERENTE_FILE = "mensageiro-gerente-infracoes.json";
 const OPERACIONAL_GERENTE_FILE = "mensageiro-gerente-operacional.json";
 const path = require("path");
@@ -186,6 +187,8 @@ function normalizarRespostaAtendimento(resposta = {}, index = 0) {
     id: String(resposta?.id || `resposta_${Date.now()}_${index}`),
     tipo,
     conteudo: String(resposta?.conteudo || "").trim(),
+    aguardarResposta: resposta?.aguardarResposta === true,
+    palavrasEsperadas: normalizarListaPalavras(resposta?.palavrasEsperadas).slice(0,20),
     delaySegundos: Math.max(0, Math.min(60, Number(resposta?.delaySegundos || 0) || 0))
   };
 }
@@ -264,6 +267,8 @@ function normalizarConfigAtendimentoCliente(clienteId, config = {}) {
   return {
     ...padrao,
     ...fonte,
+    inteligencia: normalizarInteligencia(fonte.inteligencia),
+    humano: { inatividadeMinutos: Math.max(0,Math.min(1440,Number(fonte.humano?.inatividadeMinutos ?? 60)||0)) },
     clienteId,
     atendimentoAtivo: fonte.atendimentoAtivo === true || fonte.ativo === true || raw.atendimentoAtivo === true,
     sessaoId,
@@ -326,6 +331,8 @@ function normalizarAtendimentoPerfil(perfil, dados = {}) {
     faqAtivo: raw.faqAtivo === true,
     fluxosAtivo: raw.fluxosAtivo === true,
     respostasRapidasAtivo: raw.respostasRapidasAtivo === true,
+    inteligencia: normalizarInteligencia(raw.inteligencia),
+    humano: { inatividadeMinutos: Math.max(0,Math.min(1440,Number(raw.humano?.inatividadeMinutos ?? 60)||0)) },
     sessaoId: String(raw.sessaoIndependente === true ? raw.sessaoAtendimentoId || raw.sessaoId || "" : perfil.sessaoId || ""),
     sessaoAtendimentoId: String(raw.sessaoIndependente === true ? raw.sessaoAtendimentoId || raw.sessaoId || "" : perfil.sessaoId || ""),
     sessaoIndependente: raw.sessaoIndependente === true,
