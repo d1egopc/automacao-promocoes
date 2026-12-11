@@ -152,7 +152,10 @@ postgres_id="$(docker compose -f "$compose" ps -q postgres)"
 test -n "$postgres_id"
 test "$(docker inspect -f '{{.State.Health.Status}}' "$postgres_id")" = healthy
 test "$(docker inspect -f '{{.State.Status}}' optimus-backend)" = running
-test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200
+# Image-only closed builds never activate the backend. Activation health gates remain in Maintenance.
+if [[ "$build_only" != true || "$guardian_mode" != libsignal_log_aggregation ]]; then
+  test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200
+fi
 docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}{{end}}{{end}}' optimus-backend | grep -Fx bind
 env_fingerprint() {
   docker inspect -f '{{json .Config.Env}}' "$1" | python3 -c 'import json,sys; items=json.load(sys.stdin); d={};
