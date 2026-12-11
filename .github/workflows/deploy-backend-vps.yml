@@ -115,6 +115,7 @@ jobs:
           umask 077
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           release_id="auto-${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          closed_mode="$(node scripts/guardian-v1.cjs prepare --base "$BASE_SHA" --source "$GITHUB_SHA" --format mode)"
           work="$(mktemp -d "$GITHUB_WORKSPACE/.ci-release.XXXXXXXX")"
           trap 'rm -f -- "$work/source.bundle" "$work/build-envelope.json" "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"; rmdir -- "$work"' EXIT
           git bundle create "$work/source.bundle" HEAD
@@ -123,7 +124,6 @@ jobs:
           sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
           node scripts/maintenance-ci-sign.cjs --release "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"
           # BEGIN closed libsignal build-only publication guard
-          closed_mode="$(node scripts/guardian-v1.cjs prepare --base "$BASE_SHA" --source "$GITHUB_SHA" --format mode)"
           if [[ "$closed_mode" == libsignal_log_aggregation ]]; then
             evidence="$RUNNER_TEMP/optimus-closed-build/$release_id"
             mkdir -p -- "$evidence"
