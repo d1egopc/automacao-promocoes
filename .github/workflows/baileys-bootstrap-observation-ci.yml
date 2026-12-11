@@ -1,11 +1,12 @@
 name: Baileys bootstrap observation Linux Node24
 on:
   push:
-    branches: [validation/baileys-bootstrap-observation-20261030]
+    branches: [validation/baileys-bootstrap-observation-20261030, codex/g67-signal-incident]
 permissions:
   contents: read
 jobs:
   validate:
+    if: github.ref == 'refs/heads/validation/baileys-bootstrap-observation-20261030'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -46,3 +47,61 @@ jobs:
           path: |
             ${{ runner.temp }}/guardian-bootstrap.json
             ${{ runner.temp }}/Dockerfile.bootstrap
+
+  libsignal-recovery:
+    if: github.ref == 'refs/heads/codex/g67-signal-incident'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Closed profile and existing production verifier
+        run: |
+          set -euo pipefail
+          node tests/signal-aggregation-incident.test.cjs
+          node --test tests/guardian-libsignal-profile.test.cjs
+          node scripts/guardian-v1.cjs validate --base 3fae6900069f0cb0fe41f3e3e94475c342af2895 --source "$GITHUB_SHA" --report "$RUNNER_TEMP/signal-guardian.json"
+          node scripts/guardian-v1.cjs build-dockerfile --base 3fae6900069f0cb0fe41f3e3e94475c342af2895 --source "$GITHUB_SHA" --base-tag local/optimus-deploy-base:signal-fixture > "$RUNNER_TEMP/Dockerfile.signal-derived"
+      - name: Real OCI build, module loading and complete app manifest comparison
+        run: |
+          set -euo pipefail
+          # Disposable CI fixture: never a claim that this is the production G67 image.
+          ctx="$(mktemp -d "$RUNNER_TEMP/signal-base.XXXXXXXX")"
+          cp -a node_modules "$ctx/node_modules"
+          printf '%s\n' 'FROM node:24-bookworm-slim' 'WORKDIR /app' 'COPY node_modules /app/node_modules' 'USER node' > "$ctx/Dockerfile"
+          docker build --no-cache -t local/optimus-deploy-base:signal-fixture "$ctx"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node local/optimus-deploy-base:signal-fixture -e 'const c=require("node:crypto"),f=require("node:fs");const p="/app/node_modules/libsignal/src/session_cipher.js";if(c.createHash("sha256").update(f.readFileSync(p)).digest("hex")!=="031b3282489ffec6a0cab23520bdf956a5bf4d15c57cb868e89fa6643255cd2b")process.exit(1);require(p);console.log("original libsignal load PASS")'
+          docker run --rm --network none --read-only -v "$PWD/tests/libsignal-oci-manifest.cjs:/verification.cjs:ro" --entrypoint node local/optimus-deploy-base:signal-fixture /verification.cjs > "$RUNNER_TEMP/signal-before.json"
+          for n in 1 2; do
+            docker build --no-cache --pull=false --network none -f "$RUNNER_TEMP/Dockerfile.signal-derived" -t "local/optimus-signal-derived:$n" .
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$PWD/tests/libsignal-oci-artifact.test.cjs:/verification.cjs:ro" --entrypoint node "local/optimus-signal-derived:$n" /verification.cjs
+            docker run --rm --network none --read-only -v "$PWD/tests/libsignal-oci-manifest.cjs:/verification.cjs:ro" --entrypoint node "local/optimus-signal-derived:$n" /verification.cjs > "$RUNNER_TEMP/signal-after-$n.json"
+          done
+          node - "$RUNNER_TEMP" <<'NODE'
+          const a=require('node:assert/strict'),f=require('node:fs'),p=require('node:path'),d=process.argv[2];
+          const read=n=>JSON.parse(f.readFileSync(p.join(d,n),'utf8'));
+          const before=read('signal-before.json'),after=read('signal-after-1.json');
+          a.deepEqual(after,read('signal-after-2.json'));
+          const changed=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>before[k]!==after[k]).sort();
+          a.deepEqual(changed,['modules/whatsapp/signal-aggregation.cjs','node_modules/libsignal/src/session_cipher.js','scripts/apply-libsignal-log-aggregation.cjs'].sort());
+          a.equal(after['node_modules/libsignal/src/session_cipher.js'],'c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc');
+          console.log(JSON.stringify({realOCI:true,repeatableAppBytes:true,changed,productionBaseValidated:false}));
+          NODE
+          # Original fixture remains loadable; this is not a production recovery health proof.
+          docker run --rm --network none --read-only --entrypoint node local/optimus-deploy-base:signal-fixture -e 'require("/app/node_modules/libsignal/src/session_cipher.js");console.log("original fixture still loadable PASS")'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libsignal-closed-profile-oci
+          path: |
+            ${{ runner.temp }}/signal-guardian.json
+            ${{ runner.temp }}/Dockerfile.signal-derived
+            ${{ runner.temp }}/signal-before.json
+            ${{ runner.temp }}/signal-after-*.json
