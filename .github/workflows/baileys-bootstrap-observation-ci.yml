@@ -141,3 +141,4 @@ jobs:
         with:
           node-version: 24
       - run: node --test tests/libsignal-build-only-guard.test.cjs
+      - run: python3 tests/workflow-owner-update.test.py
