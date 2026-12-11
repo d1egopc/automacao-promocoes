@@ -1,0 +1,124 @@
+name: Deploy Backend VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-backend-vps
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 2
+    outputs:
+      source: ${{ steps.baseline.outputs.source }}
+      image: ${{ steps.baseline.outputs.image }}
+    steps:
+      - id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline="$(sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --baseline)"
+          printf '%s' "$baseline" | node -e '
+            let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{
+              const b=JSON.parse(s);
+              if(!/^[a-f0-9]{40}$/.test(b.baseSha)||!/^sha256:[a-f0-9]{64}$/.test(b.baseImage))process.exit(1);
+              require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT,"source="+b.baseSha+"\nimage="+b.baseImage+"\n");
+            });'
+
+  ci:
+    needs: baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: optimus_messenger_v4_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d optimus_messenger_v4_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Critical tests
+        run: |
+          node --test tests/telemetria-permanent-contract.test.cjs
+          node --test tests/telemetria-operacional.test.cjs
+          node --test tests/telemetria-prepared-input.test.cjs
+      - name: Financial compatibility on disposable PostgreSQL
+        env:
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+        run: |
+          set -euo pipefail
+          if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^(index\.js|modules/mensageiro|modules/manual-v2/manual-universal-credit\.js|modules/engine/universal-credit-sources\.repository\.js)'; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            test -z "${DATABASE_URL:-}"
+            export V4_FIXTURE_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+            test -n "$V4_FIXTURE_SERVER_HOST"
+            node --test tests/mensageiro-v4-credit-scope.postgres.test.cjs
+            node --test tests/mensageiro-original-credit.postgres.test.cjs
+          fi
+      - name: Existing Guardian and essential protections
+        env:
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
+      - id: report
+        run: |
+          node -e 'const f=require("node:fs");const b=f.readFileSync(process.env.RUNNER_TEMP+"/guardian-report.json");if(b.length>300000)process.exit(1);f.appendFileSync(process.env.GITHUB_OUTPUT,"report="+b.toString("base64")+"\n");'
+
+  deploy:
+    needs: [baseline, ci]
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build, bind evidence, sign and publish through Maintenance
+        shell: bash
+        env:
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+          BASE_IMAGE: ${{ needs.baseline.outputs.image }}
+          GUARDIAN_REPORT: ${{ needs.ci.outputs.report }}
+          OPTIMUS_MAINTENANCE_CI_SIGNING_KEY: ${{ secrets.OPTIMUS_MAINTENANCE_CI_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          release_id="auto-${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          work="$(mktemp -d "$GITHUB_WORKSPACE/.ci-release.XXXXXXXX")"
+          trap 'rm -f -- "$work/source.bundle" "$work/build-envelope.json" "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"; rmdir -- "$work"' EXIT
+          git bundle create "$work/source.bundle" HEAD
+          node -e 'require("node:fs").writeFileSync(process.argv[1],Buffer.from(process.env.GUARDIAN_REPORT,"base64"),{flag:"wx",mode:384});' "$work/guardian-report.json"
+          node scripts/maintenance-ci-sign.cjs --build "$work/source.bundle" "$work/build-envelope.json" "$BASE_SHA" "$BASE_IMAGE"
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
+          node scripts/maintenance-ci-sign.cjs --release "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit "$release_id" < "$work/envelope.json"

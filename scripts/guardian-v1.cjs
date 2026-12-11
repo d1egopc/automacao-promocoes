@@ -122,6 +122,32 @@ const BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE = {
   }
 };
 
+// Closed incident recovery: exact source, installer and one dependency transformation.
+const LIBSIGNAL_LOG_PROFILE = {
+  "baseSha": "3fae6900069f0cb0fe41f3e3e94475c342af2895",
+  "hotfixSha": "982cb87f6aee8c29de21369b29a4bd2fef98e8b0",
+  "baseImage": "sha256:2358b30d9b123dcc1c7ffd628a316bdc52f55f06eb89aafedf5b0ec17ed3df6a",
+  "runtimeHashes": {
+    "modules/whatsapp/signal-aggregation.cjs": "13c4567958dceb9ba44dbae5ca821aeaf414b2857b3386d17080bcbb10ab2ca3",
+    "scripts/apply-libsignal-log-aggregation.cjs": "73ec4fef5c5962c2a0351a417498115b8c535ab6e7409afd035903f0562a8d5b"
+  },
+  "unchangedBuildHashes": {
+    "Dockerfile": "4450940ae59c6163c57ca3c349b2b27fe8280c8d60eb10d20ad264f0e729893f",
+    "package.json": "652ac4577ceea12b785a0ab2cd78058dcc6978d9e7f7063aa84498acbcfcec9b",
+    "package-lock.json": "1b61cdd9a6538e2c0650c5c92382ff551febf84cf58d2d3450c0eb3ec661dbca",
+    ".dockerignore": "93375c6a4e819eacf9abc319c4194b88ffddb798606aafecddec9cffb4eca36a",
+    "scripts/apply-baileys-retry-hotfix.cjs": "1f985052f7479542d49ff58c43c59f30aba29964b47effcdf3c6466af03eb67b",
+    "modules/whatsapp/baileys-buffer-hotfix.service.js": "4ae8d1b9876afa81d319dfab583e92ddbf6a63aedbc1b76fb1c4537b9f0e6652",
+    "modules/whatsapp/baileys-balanced-buffer-patch.js": "b5eb01d4f5faae36d27199a0a4a42e4ab96678303414bfd1b2ff9b5512bc5ccc"
+  },
+  "dependencies": {
+    "node_modules/libsignal/src/session_cipher.js": {
+      "before": "031b3282489ffec6a0cab23520bdf956a5bf4d15c57cb868e89fa6643255cd2b",
+      "after": "c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc"
+    }
+  }
+};
+
 function contentHash(repo, sha, file) {
   // index.js exceeds spawnSync's default 1 MiB buffer. Hash bounded binary
   // bytes, not truncated/decoded output; an incomplete read fails closed.
@@ -152,19 +178,22 @@ function renderDockerfile(plan, baseTag) {
   if (plan.validation !== "PASS" || plan.blocked.length ||
       !/^local\/optimus-deploy-base:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(baseTag))
     throw new Error("unapproved_image_build");
-  if (!["overlay", "baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation"].includes(plan.deployMode)) throw new Error("unapproved_build_mode");
+  if (!["overlay", "baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation", "libsignal_log_aggregation"].includes(plan.deployMode)) throw new Error("unapproved_build_mode");
+  const signalAggregation = plan.deployMode === "libsignal_log_aggregation";
   const balanced = plan.deployMode === "baileys_balanced_buffer_patch";
   const bootstrapObservation = plan.deployMode === "baileys_bootstrap_observation";
-  const special = plan.deployMode === "baileys_buffer_patch" || balanced || bootstrapObservation;
-  const profile = bootstrapObservation ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : balanced ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
+  const special = signalAggregation || plan.deployMode === "baileys_buffer_patch" || balanced || bootstrapObservation;
+  const profile = signalAggregation ? LIBSIGNAL_LOG_PROFILE : bootstrapObservation ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : balanced ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
   if (special && (plan.baseSha !== profile.baseSha ||
       JSON.stringify(plan.runtimeFiles) !== JSON.stringify(Object.keys(profile.runtimeHashes).sort())))
     throw new Error("exact_hotfix_runtime_set_required");
-  if (!special && plan.runtimeFiles.includes("modules/whatsapp/baileys-buffer-hotfix.service.js"))
+  if (!special && plan.runtimeFiles.some(file => ["modules/whatsapp/baileys-buffer-hotfix.service.js", ...Object.keys(LIBSIGNAL_LOG_PROFILE.runtimeHashes)].includes(file)))
     throw new Error("dependency_patch_mode_required");
   return [`FROM ${baseTag}`, "USER root",
     ...plan.runtimeFiles.map(file => `COPY --chown=node:node ${normalizeRuntimePath(file)} /app/${normalizeRuntimePath(file)}`),
-    ...(special ? [bootstrapObservation
+    ...(special ? [signalAggregation
+      ? "RUN node /app/scripts/apply-libsignal-log-aggregation.cjs --apply /app"
+      : bootstrapObservation
       ? `RUN node -e "require('/app/modules/whatsapp/baileys-buffer-hotfix.service.js').applyPatch({rootDir:'/app'}); require('/app/modules/whatsapp/baileys-balanced-buffer-patch.js').applyPatch({rootDir:'/app'})"`
       : `RUN node -e "require('/app/modules/whatsapp/${balanced ? "baileys-balanced-buffer-patch" : "baileys-buffer-hotfix.service"}.js').applyPatch({rootDir:'/app'})"`] : []),
     "USER node", ""].join("\n");
@@ -323,6 +352,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
   const dirt = git(repo, ["status", "--porcelain=v1"]).stdout.trim();
   if (dirt) throw new Error("source_checkout_not_clean");
   const changes = parseDiff(repo, base, source);
+  const signalAggregationProfile = changes.some(change => Object.hasOwn(LIBSIGNAL_LOG_PROFILE.runtimeHashes, change.file));
   const bootstrapObservationProfile = changes.some(change => change.file === "modules/whatsapp/baileys-balanced-buffer-patch.js") &&
     changes.some(change => change.file === "modules/whatsapp/ingress-boundary-observation.js");
   const continuousIngressFullImage = changes.some(change => change.file === "modules/whatsapp/ingress-observation-journal.js");
@@ -351,7 +381,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
       blocked.push({ file, stage: "classify", cause: "full_image_build_not_supported_by_guardian_v1" });
       continue;
     }
-    if (!isOverlayRuntime(file) && ((!(balancedProfile || bootstrapObservationProfile)) || file !== "scripts/apply-baileys-retry-hotfix.cjs")) {
+    if (!(signalAggregationProfile && file === "scripts/apply-libsignal-log-aggregation.cjs") && !isOverlayRuntime(file) && ((!(balancedProfile || bootstrapObservationProfile)) || file !== "scripts/apply-baileys-retry-hotfix.cjs")) {
       blocked.push({ file, stage: "classify", cause: "unknown_or_disallowed_runtime_path" });
       continue;
     }
@@ -374,6 +404,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
   }
   runtimeFiles.sort();
   const bufferProfile = !bootstrapObservationProfile && changes.some(change => change.file === "modules/whatsapp/baileys-buffer-hotfix.service.js");
+  if (signalAggregationProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles, LIBSIGNAL_LOG_PROFILE));
   if (bootstrapObservationProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles, BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE));
   else if (bufferProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles));
   if (balancedProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles, BALANCED_BUFFER_PROFILE));
@@ -388,7 +419,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
     sourceSha: source,
     baseSha: base,
     validation: blocked.length ? "BLOCKED" : "PASS",
-    deployMode: ciUniversalAnchor ? "none" : releaseMode === "full_image" ? "full_image" : bootstrapObservationProfile ? "baileys_bootstrap_observation" : balancedProfile ? "baileys_balanced_buffer_patch" : bufferProfile ? "baileys_buffer_patch" : runtimeFiles.length ? "overlay" : "none",
+    deployMode: ciUniversalAnchor ? "none" : signalAggregationProfile ? "libsignal_log_aggregation" : releaseMode === "full_image" ? "full_image" : bootstrapObservationProfile ? "baileys_bootstrap_observation" : balancedProfile ? "baileys_balanced_buffer_patch" : bufferProfile ? "baileys_buffer_patch" : runtimeFiles.length ? "overlay" : "none",
     runtimeFiles,
     ignoredFiles,
     blocked
@@ -557,6 +588,10 @@ function testMatrix(plan) {
       "tests/deploy-backend-compose-image-validation.test.cjs",
       "tests/deploy-backend-manual-diagnostics.test.cjs"
     ]) add(`deploy:${path.basename(file)}`, file, process.execPath, [file], false, true);
+  }
+  if (plan.deployMode === "libsignal_log_aggregation") {
+    for (const file of ["tests/signal-aggregation-incident.test.cjs", "tests/guardian-libsignal-profile.test.cjs"])
+      add(`signal:${path.basename(file)}`, file, process.execPath, [file], false);
   }
   if (plan.deployMode === "baileys_buffer_patch") {
     add("baileys:buffer", "tests/baileys-initial-buffer-recovery.test.cjs", process.execPath, ["--test", "tests/baileys-initial-buffer-recovery.test.cjs"], false);
@@ -765,9 +800,9 @@ function main() {
       console.log(Object.entries(RADAR_INGRESS_FULL_IMAGE_PROFILE.runtimeChanges).map(([file, status]) => `${file}=${status}`).join(","));
     }
     else if (["dependencies-before", "dependencies-after"].includes(args.format)) {
-      if (plan.validation !== "PASS" || !["baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation"].includes(plan.deployMode)) throw new Error("dependency_profile_required");
+      if (plan.validation !== "PASS" || !["baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation", "libsignal_log_aggregation"].includes(plan.deployMode)) throw new Error("dependency_profile_required");
       const key = args.format.endsWith("before") ? "before" : "after";
-      const profile = plan.deployMode === "baileys_bootstrap_observation" ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : plan.deployMode === "baileys_balanced_buffer_patch" ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
+      const profile = plan.deployMode === "libsignal_log_aggregation" ? LIBSIGNAL_LOG_PROFILE : plan.deployMode === "baileys_bootstrap_observation" ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : plan.deployMode === "baileys_balanced_buffer_patch" ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
       for (const [file, hashes] of Object.entries(profile.dependencies)) console.log(`${file}\t${hashes[key]}`);
     }
     else console.log(JSON.stringify(plan, null, 2));
@@ -803,6 +838,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  LIBSIGNAL_LOG_PROFILE,
+  validateBufferProfile,
   BALANCED_BUFFER_PROFILE,
   RADAR_INGRESS_FULL_IMAGE_PROFILE,
   BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE,

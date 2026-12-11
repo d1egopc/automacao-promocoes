@@ -102,7 +102,8 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Build, bind evidence, sign and publish through Maintenance
+      - id: publish
+        name: Build, bind evidence, sign and publish through Maintenance
         shell: bash
         env:
           BASE_SHA: ${{ needs.baseline.outputs.source }}
@@ -121,4 +122,23 @@ jobs:
           node scripts/maintenance-ci-sign.cjs --build "$work/source.bundle" "$work/build-envelope.json" "$BASE_SHA" "$BASE_IMAGE"
           sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
           node scripts/maintenance-ci-sign.cjs --release "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"
+          # BEGIN closed libsignal build-only publication guard
+          closed_mode="$(node scripts/guardian-v1.cjs prepare --base "$BASE_SHA" --source "$GITHUB_SHA" --format mode)"
+          if [[ "$closed_mode" == libsignal_log_aggregation ]]; then
+            evidence="$RUNNER_TEMP/optimus-closed-build/$release_id"
+            mkdir -p -- "$evidence"
+            cp -- "$work/image-evidence.json" "$work/guardian-report.json" "$work/envelope.json" "$evidence/"
+            printf 'closed_build=true\nevidence=%s\n' "$evidence" >> "$GITHUB_OUTPUT"
+            printf '%s\n' 'closed_build=READY publication=NOT_EXECUTED recovery_authorization_required=true'
+            exit 0
+          fi
+          # END closed libsignal build-only publication guard
           sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit "$release_id" < "$work/envelope.json"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.publish.outputs.closed_build == 'true'
+        with:
+          name: libsignal-production-base-signed-build
+          path: ${{ steps.publish.outputs.evidence }}/*.json
+          retention-days: 7
+          if-no-files-found: error

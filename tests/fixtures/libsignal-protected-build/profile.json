@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "libsignal_log_aggregation",
+  "baseSha": "3fae6900069f0cb0fe41f3e3e94475c342af2895",
+  "baseImage": "sha256:2358b30d9b123dcc1c7ffd628a316bdc52f55f06eb89aafedf5b0ec17ed3df6a",
+  "runtimeHashes": {
+    "modules/whatsapp/signal-aggregation.cjs": "13c4567958dceb9ba44dbae5ca821aeaf414b2857b3386d17080bcbb10ab2ca3",
+    "scripts/apply-libsignal-log-aggregation.cjs": "73ec4fef5c5962c2a0351a417498115b8c535ab6e7409afd035903f0562a8d5b"
+  },
+  "dependencies": {
+    "node_modules/libsignal/src/session_cipher.js": {
+      "before": "031b3282489ffec6a0cab23520bdf956a5bf4d15c57cb868e89fa6643255cd2b",
+      "after": "c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc"
+    }
+  },
+  "preservedDependencies": {
+    "node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js": "0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed"
+  },
+  "addedTestHashes": {
+    "tests/signal-aggregation-incident.test.cjs": "fb99215b1462534aa7350f600a5a1cef148d563fb23ab81b6a58c31b70b6e4ae",
+    "tests/guardian-libsignal-profile.test.cjs": "ac2e9abc6cea809bb23b945b3ca72d43f0123e450b39db4f4c6664fa9fbf08c4"
+  }
+}

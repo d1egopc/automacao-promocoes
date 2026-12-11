@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "mode": "ci-incremental",
+  "evidenceContract": "native-guardian-v1",
+  "initialBaseline": {
+    "baseSha": "ad6b845ec947dcd27790c2a2f23e3acf9bc57526",
+    "baseImage": "sha256:e58a49701a4c29d2719cff345ebaf67103c0d4d5d281e17f633d27059f96367e"
+  },
+  "repo": "d1egopc/automacao-promocoes",
+  "branch": "main",
+  "workflow": "Deploy Backend VPS",
+  "publicKeySha256": "e5168ccaa215d74f54e6ceb8a0814588da651cdcacc916da07674ea8acd56dcf",
+  "runtimePrefixes": [
+    "index.js",
+    "modules/",
+    "utils/",
+    "marketplaces/",
+    "optimus-capture/"
+  ],
+  "deniedPrefixes": [
+    ".github/",
+    "scripts/",
+    "ops/maintenance/",
+    "docs/",
+    "AGENTS.md",
+    "Dockerfile",
+    "package.json",
+    "package-lock.json",
+    ".env"
+  ],
+  "firstRelease": {
+    "protectedTestHashes": {
+      "tests/mensageiro-backend-definitivo.test.cjs": "2e519a19dcb9f7b91537c3678e877f81fa48b83eb20656c9b10a478424cbdccb",
+      "tests/mensageiro-original-credit-identity.test.cjs": "231ec1053e6b868cf612ddef2bda369cf725b220830fd2417916dff2a98efbc6",
+      "tests/mensageiro-original-credits.test.cjs": "b4c2eea1736ddbd0a932085a7d89ba684e57e0bb9894a9d3fb4c515c27520807",
+      "tests/mensageiro-original-outbox.test.cjs": "ff6696209d6f81e13d840539b295cb0d35e6ee3a0c09c8b8bf7121742eb3db06",
+      "tests/mensageiro-original-pv-imagem.test.cjs": "17b0095600edc80dc2823bfe3f3af4f94d4da855bfb0e4f733de133ebd3f5910",
+      "tests/mensageiro-adapter-transport-isolation.test.cjs": "15c4a15302fb7e0908dadfbb047d3f1f1af53f3c7b1494b958e3e6399716365a",
+      "tests/mensageiro-v4-historico.test.cjs": "2161e32924768eeb850c92ba46e4cb4d34d157b3205d43afc8bb839f7c628429",
+      "tests/mensageiro-universal.test.cjs": "7b43d8502bad8b05532b7cddd3a7711df125436181c3d5ca713dd40fc31e38b4",
+      "tests/fixtures/messenger-flower-cc0.mp4": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "tests/mensageiro-original-grupo-escopo.test.cjs": "d4207b51cdd79cd3752b95dace2d4fa5afb1ffe5587c4092f5442deadc25b987",
+      "tests/mensageiro-grupo-envio.test.cjs": "bcbc40b45d6feb19edd6d56debfbc6177f971dac62d16ae5699feba39f6c261d",
+      "tests/mensageiro-bot-comandos.test.cjs": "bfcb844b2dfab10a89ff3c2feff8c12aca5b310ec59efe333de669bfa5c08362",
+      "tests/mensageiro-programacoes.test.cjs": "41ce2c89ae6ae03f5bb6295cc4a2f06214064056af38c4363c07dd87d83edf2a",
+      "tests/mensageiro-atendimento-perfil-pv.test.cjs": "a005817b805318bf527640a1f9f962fc247d72c5bb37f179c9e3c0cefa63d1b5",
+      "tests/mensageiro-multiperfil-isolamento.test.cjs": "27aec935d5b3e9c46f5b35025b44de51c51587a2dc554221477d09e152274e31",
+      "tests/mensageiro-v4-credit-scope.postgres.test.cjs": "ade2165ce1329c8f856d3425817b84ce9da96ec335ba098605f6f807a060be19",
+      "tests/mensageiro-original-credit.postgres.test.cjs": "17e9e831bda24ec56e4e21ab7797e0a46338908b81d6d0fada93948288e00355"
+    }
+  },
+  "libsignalLogAggregation": {
+    "version": 1,
+    "name": "libsignal_log_aggregation",
+    "baseSha": "3fae6900069f0cb0fe41f3e3e94475c342af2895",
+    "baseImage": "sha256:2358b30d9b123dcc1c7ffd628a316bdc52f55f06eb89aafedf5b0ec17ed3df6a",
+    "runtimeHashes": {
+      "modules/whatsapp/signal-aggregation.cjs": "13c4567958dceb9ba44dbae5ca821aeaf414b2857b3386d17080bcbb10ab2ca3",
+      "scripts/apply-libsignal-log-aggregation.cjs": "73ec4fef5c5962c2a0351a417498115b8c535ab6e7409afd035903f0562a8d5b"
+    },
+    "dependencies": {
+      "node_modules/libsignal/src/session_cipher.js": {
+        "before": "031b3282489ffec6a0cab23520bdf956a5bf4d15c57cb868e89fa6643255cd2b",
+        "after": "c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc"
+      }
+    },
+    "preservedDependencies": {
+      "node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js": "0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed"
+    },
+    "addedTestHashes": {
+      "tests/signal-aggregation-incident.test.cjs": "fb99215b1462534aa7350f600a5a1cef148d563fb23ab81b6a58c31b70b6e4ae",
+      "tests/guardian-libsignal-profile.test.cjs": "ac2e9abc6cea809bb23b945b3ca72d43f0123e450b39db4f4c6664fa9fbf08c4"
+    }
+  }
+}
