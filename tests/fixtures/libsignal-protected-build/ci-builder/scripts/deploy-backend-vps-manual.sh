@@ -1,0 +1,588 @@
+#!/usr/bin/env bash
+# Runs only from an explicit workflow_dispatch on main. Never uses /opt/optimus/backend.
+set -Eeuo pipefail
+deploy_stage=initialize
+switched=0
+had_release=0
+# BEGIN deploy failure diagnostics
+report_deploy_failure() {
+  local rc=$?
+  local line="${BASH_LINENO[0]:-unknown}"
+  local stage="${deploy_stage:-unknown}"
+  trap - ERR
+  printf 'deploy_failure stage=%s line=%s exit_code=%s result=command_failed\n' "$stage" "$line" "$rc" >&2
+  if [[ "${switched:-0}" == 1 ]]; then
+    rollback "$rc"
+  fi
+  exit "$rc"
+}
+trap report_deploy_failure ERR
+# END deploy failure diagnostics
+umask 077
+
+deploy_stage=validate_inputs
+[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+[[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+[[ "$BASE_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
+image_strategy="${IMAGE_STRATEGY:-overlay}"
+[[ "$image_strategy" == overlay || "$image_strategy" == full_image ]]
+build_only="${OPTIMUS_BUILD_ONLY:-false}"
+[[ "$build_only" == true || "$build_only" == false ]]
+if [[ "$build_only" == true ]]; then
+  [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+else
+  test "$GITHUB_EVENT_NAME" = workflow_dispatch
+fi
+test "$GITHUB_REF" = refs/heads/main
+sensor_mount_approved="${GARIMPEI_SENSOR_MOUNT_APPROVED:-false}"
+[[ "$sensor_mount_approved" == true || "$sensor_mount_approved" == false ]]
+sensor_guard="$GITHUB_WORKSPACE/scripts/garimpei-infra-guard.py"
+
+deploy_stage=validate_source_checkout
+source_dir="$GITHUB_WORKSPACE/release-source"
+infra=/opt/optimus/infra
+compose="$infra/compose.yml"
+release="$infra/backend-release.yml"
+ml_canary="$infra/backend-ml-canary.yml"
+run_key="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+backup="$infra/backend-release.rollback-$run_key.yml"
+test -f "$compose"
+exec 9>"$infra/backend-release.lock"
+flock -n 9
+test "$(git -C "$source_dir" rev-parse HEAD)" = "$SOURCE_SHA"
+test -z "$(git -C "$source_dir" status --porcelain)"
+git -C "$source_dir" merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA"
+git -C "$source_dir" merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
+git -C "$source_dir" diff --check "$BASE_SHA" "$SOURCE_SHA"
+
+# Every runtime delta must be named in the manual authorization. Documentation
+# and tests are excluded from the image, and deleted runtime files fail closed.
+deploy_stage=validate_runtime_allowlist
+guardian_runtime="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode "$image_strategy" --format value)"
+guardian_mode="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode "$image_strategy" --format mode)"
+[[ "$guardian_mode" == overlay || "$guardian_mode" == full_image || "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation || "$guardian_mode" == libsignal_log_aggregation ]]
+if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+  test "$build_only" = true
+  test "$BASE_SHA" = 3fae6900069f0cb0fe41f3e3e94475c342af2895
+  test "$BASE_IMAGE" = sha256:2358b30d9b123dcc1c7ffd628a316bdc52f55f06eb89aafedf5b0ec17ed3df6a
+  test "$guardian_runtime" = modules/whatsapp/signal-aggregation.cjs,scripts/apply-libsignal-log-aggregation.cjs
+fi
+test -n "$guardian_runtime"
+test "$RUNTIME_FILES" = "$guardian_runtime"
+IFS=, read -r -a approved <<< "$RUNTIME_FILES"
+test "${#approved[@]}" -gt 0
+declare -A approved_set=()
+# BEGIN runtime overlay validation helpers
+validate_runtime_path() {
+  local path="${1:-}"
+  [[ "$path" =~ ^[A-Za-z0-9._/-]+$ ]] || return 1
+  [[ "$path" != /* && "$path" != *..* && "$path" != .* ]] || return 1
+  test -f "$source_dir/$path"
+  test ! -L "$source_dir/$path"
+}
+for path in "${approved[@]}"; do
+  validate_runtime_path "$path"
+  test -z "${approved_set[$path]+present}"
+  approved_set["$path"]=1
+done
+test -z "$(git -C "$source_dir" diff --name-only --diff-filter=D --no-renames "$BASE_SHA" "$SOURCE_SHA")"
+declare -A changed_runtime=()
+declare -A changed_runtime_status=()
+record_runtime_change() {
+  local status="$1" path="$2"
+  if [[ "${guardian_mode:-overlay}" == baileys_balanced_buffer_patch || "${guardian_mode:-overlay}" == baileys_bootstrap_observation ]] && [[ "$path" == Dockerfile ]]; then
+    # Exact recipe hash already required by the closed Guardian profile.
+    return 0
+  fi
+  case "$path" in
+    AGENTS.md|docs/*|tests/*|.github/*|scripts/deploy-backend-vps-manual.sh|scripts/maintenance-ci-sign.cjs|scripts/guardian-v1.cjs|scripts/full-image-runtime-manifest.cjs|scripts/verify-full-image-equivalence.cjs|scripts/benchmark-gerente-observability-v2.cjs|scripts/benchmark-garimpei-sensor24h.cjs|scripts/garimpei-infra-guard.py|scripts/garimpei-journal-cleanup.py) return 0 ;;
+    optimus-capture/adapters/magalu.js|optimus-capture/local-worker/magalu-identity.js|optimus-capture/local-worker/task-runner.js|optimus-capture/local-worker/worker-client.js) return 0 ;;
+  esac
+  case "$status" in
+    A|M) ;;
+    *) echo "Unsupported runtime change type: $status $path" >&2; return 1 ;;
+  esac
+  test -n "${approved_set[$path]+present}"
+  changed_runtime["$path"]=1
+  changed_runtime_status["$path"]="$status"
+}
+while IFS=$'\t' read -r status path; do
+  record_runtime_change "$status" "$path"
+done < <(git -C "$source_dir" diff --name-status --no-renames "$BASE_SHA" "$SOURCE_SHA")
+test "${#changed_runtime[@]}" -eq "${#approved_set[@]}"
+for path in "${approved[@]}"; do test -n "${changed_runtime[$path]+present}"; done
+
+validate_runtime_overlay_path() {
+  local path="$1" change_type="$2" base_entry="" image_state=""
+  local source_hash="" checkout_hash="" base_hash="" image_hash=""
+  [[ "$change_type" == A || "$change_type" == M ]] || return 1
+  base_entry="$(git -C "$source_dir" ls-tree -r --name-only "$BASE_SHA" -- "$path")"
+  source_hash="$(git -C "$source_dir" show "$SOURCE_SHA:$path" | sha256sum | cut -d' ' -f1)"
+  checkout_hash="$(sha256sum "$source_dir/$path" | cut -d' ' -f1)"
+  [[ "$source_hash" =~ ^[0-9a-f]{64}$ && "$checkout_hash" == "$source_hash" ]] || {
+    echo "Candidate content/hash mismatch: $path" >&2
+    return 1
+  }
+  image_state="$(docker exec optimus-backend sh -c 'if [ -L "$1" ]; then printf symlink; elif [ -f "$1" ]; then printf file; elif [ -e "$1" ]; then printf other; else printf absent; fi' sh "/app/$path")"
+  case "$change_type" in
+    A)
+      test -z "$base_entry" || { echo "New runtime path already exists in base: $path" >&2; return 1; }
+      test "$image_state" = absent || { echo "New runtime path already exists in active image: $path" >&2; return 1; }
+      ;;
+    M)
+      test "$base_entry" = "$path" || { echo "Modified runtime path missing from base: $path" >&2; return 1; }
+      test "$image_state" = file || { echo "Modified runtime path missing or not a regular file in active image: $path" >&2; return 1; }
+      base_hash="$(git -C "$source_dir" show "$BASE_SHA:$path" | sha256sum | cut -d' ' -f1)"
+      image_hash="$(docker exec optimus-backend sha256sum "/app/$path" | cut -d' ' -f1)"
+      [[ "$base_hash" =~ ^[0-9a-f]{64}$ && "$image_hash" == "$base_hash" ]] || {
+        echo "Base image content/hash mismatch: $path" >&2
+        return 1
+      }
+      ;;
+  esac
+}
+# END runtime overlay validation helpers
+
+# Prove that the advertised rollback image is the actual running image.
+deploy_stage=validate_production_baseline
+active_id="$(docker inspect -f '{{.Image}}' optimus-backend)"
+test "$active_id" = "$BASE_IMAGE"
+test "$(docker image inspect -f '{{.Id}}' "$BASE_IMAGE")" = "$BASE_IMAGE"
+postgres_id="$(docker compose -f "$compose" ps -q postgres)"
+test -n "$postgres_id"
+test "$(docker inspect -f '{{.State.Health.Status}}' "$postgres_id")" = healthy
+test "$(docker inspect -f '{{.State.Status}}' optimus-backend)" = running
+test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200
+docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}{{end}}{{end}}' optimus-backend | grep -Fx bind
+env_fingerprint() {
+  docker inspect -f '{{json .Config.Env}}' "$1" | python3 -c 'import json,sys; items=json.load(sys.stdin); d={};
+for item in items:
+ key,sep,value=item.partition("=")
+ if not sep or key in d: raise SystemExit("invalid or duplicate environment key")
+ d[key]=value
+print(json.dumps(d,sort_keys=True,separators=(",",":")))' | sha256sum | cut -d' ' -f1
+}
+mount_fingerprint() {
+  docker inspect -f '{{json .Mounts}}' "$1" | python3 -c 'import json,sys; m=json.load(sys.stdin); print(json.dumps(sorted((x["Type"],x["Source"],x["Destination"],x["RW"]) for x in m)))' | sha256sum | cut -d' ' -f1
+}
+baseline_env="$(env_fingerprint optimus-backend)"
+baseline_mounts="$(mount_fingerprint optimus-backend)"
+docker inspect -f '{{json .HostConfig.Ulimits}}' optimus-backend | python3 -c 'import json,sys; u=json.load(sys.stdin); core=[x for x in u if x.get("Name")=="core"]; assert len(core)==1 and core[0]["Soft"]==0 and core[0]["Hard"]==0'
+
+# Existing paths must match the published base byte-for-byte. New paths are
+# accepted only when absent from both that base tree and the active image.
+# Every candidate path must match the authorized source commit.
+deploy_stage=validate_runtime_hashes
+if [[ "$guardian_mode" == full_image ]]; then
+  for path in "${approved[@]}"; do
+    source_hash="$(git -C "$source_dir" show "$SOURCE_SHA:$path" | sha256sum | cut -d' ' -f1)"
+    checkout_hash="$(sha256sum "$source_dir/$path" | cut -d' ' -f1)"
+    [[ "${changed_runtime_status[$path]}" == A || "${changed_runtime_status[$path]}" == M ]]
+    [[ "$source_hash" =~ ^[0-9a-f]{64}$ && "$checkout_hash" == "$source_hash" ]]
+  done
+else
+  for path in "${approved[@]}"; do
+    validate_runtime_overlay_path "$path" "${changed_runtime_status[$path]}"
+  done
+fi
+
+# The exceptional dependency build is authorized by exact Guardian hashes.
+# Only inspect these three fixed library files; never read auth/env or /data.
+if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation ]]; then
+  deploy_stage=validate_baileys_dependency_base
+  test "$(docker exec optimus-backend node -p "require('/app/node_modules/@whiskeysockets/baileys/package.json').version")" = 6.7.22
+  dependency_count=0
+  while IFS=$'\t' read -r dependency expected_hash; do
+    if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then
+      test "$dependency" = lib/Utils/event-buffer.js
+    elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then
+      [[ "$dependency" == lib/Utils/event-buffer.js || "$dependency" == lib/Socket/socket.js || "$dependency" == lib/Socket/chats.js || "$dependency" == lib/Socket/messages-recv.js ]]
+    else
+      [[ "$dependency" == lib/Socket/socket.js || "$dependency" == lib/Socket/chats.js || "$dependency" == lib/Socket/messages-recv.js ]]
+    fi
+    [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]]
+    test "$(docker exec optimus-backend sh -c 'if [ -L "$1" ]; then printf symlink; elif [ -f "$1" ]; then printf file; else printf absent; fi' sh "/app/node_modules/@whiskeysockets/baileys/$dependency")" = file
+    test "$(docker exec optimus-backend sha256sum "/app/node_modules/@whiskeysockets/baileys/$dependency" | cut -d' ' -f1)" = "$expected_hash"
+    dependency_count=$((dependency_count + 1))
+  done < <(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --format dependencies-before)
+  if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
+fi
+
+# Closed profile reads immutable base dependency bytes, never auth/session data.
+if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+  deploy_stage=verify_libsignal_base
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = 031b3282489ffec6a0cab23520bdf956a5bf4d15c57cb868e89fa6643255cd2b
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
+fi
+
+# Preserve only the supported, ordered Compose files declared by the live backend.
+compose_files() {
+  compose_args=(-f "$compose")
+  if [[ -n "$1" ]]; then compose_args+=(-f "$1"); fi
+  compose_args+=("${canary_args[@]}")
+}
+
+compose_fingerprint() {
+  test -f "$1" && test ! -L "$1" || return 1
+  sha256sum "$1" | cut -d' ' -f1
+}
+
+deploy_stage=prepare_release_artifacts
+scratch="$(mktemp -d)"
+staging="$(mktemp -p "$infra" .backend-release.XXXXXXXX.yml)"
+had_release=0
+switched=0
+cleanup() { rm -rf -- "$scratch"; rm -f -- "$staging"; }
+# BEGIN deploy rollback handler
+rollback() {
+  local rc="${1:-$?}"
+  trap - ERR
+  if test "$switched" = 1; then
+    if test "$had_release" = 1; then cp -p -- "$backup" "$release"; else rm -f -- "$release"; fi
+    compose_files "$original_release"
+    if ! test "$(compose_fingerprint "$compose")" = "$compose_hash" ||
+       ! test "$(docker image inspect -f '{{.Id}}' "$recovery_tag")" = "$BASE_IMAGE" ||
+       { [[ -n "$canary_hash" ]] && ! test "$(compose_fingerprint "$ml_canary")" = "$canary_hash"; } ||
+       ! docker compose "${compose_args[@]}" config --format json > "$scratch/rollback.json" ||
+       ! cmp -s "$scratch/before.json" "$scratch/rollback.json" ||
+       ! assert_compose_image_matches_base "$compose_image"; then
+      echo 'CRITICAL: rollback Compose or recovery image mismatch' >&2
+      exit "$rc"
+    fi
+    if ! docker compose "${compose_args[@]}" up -d --no-deps --no-build --force-recreate backend ||
+       ! test "$(docker inspect -f '{{.Image}}' optimus-backend)" = "$BASE_IMAGE" ||
+       ! test "$(env_fingerprint optimus-backend)" = "$baseline_env" ||
+       ! test "$(mount_fingerprint optimus-backend)" = "$baseline_mounts" ||
+       ! test "$(docker compose "${compose_args[@]}" ps -q postgres)" = "$postgres_id"; then
+      echo 'CRITICAL: rollback verification failed' >&2
+    fi
+  fi
+  exit "$rc"
+}
+# END deploy rollback handler
+trap cleanup EXIT
+
+deploy_stage=validate_compose_baseline
+compose_hash="$(compose_fingerprint "$compose")"
+original_release=""
+release_fingerprint=absent
+if test -e "$release" || test -L "$release"; then
+  original_release="$release"
+  release_fingerprint="$(compose_fingerprint "$release")"
+fi
+expected_files="$compose${original_release:+,$original_release}"
+active_files="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' optimus-backend)"
+canary_args=()
+canary_hash=""
+case "$active_files" in
+  "$expected_files") ;;
+  "$expected_files,$ml_canary")
+    canary_hash="$(compose_fingerprint "$ml_canary")"
+    canary_args=(-f "$ml_canary")
+    ;;
+  *) echo 'Unsupported active backend Compose file list' >&2; false ;;
+esac
+compose_files "$original_release"
+docker compose "${compose_args[@]}" config --format json > "$scratch/before.json"
+docker image inspect -f '{{json .Config.Env}}' "$BASE_IMAGE" > "$scratch/image-env.json"
+docker inspect -f '{{json .Config.Env}}' optimus-backend > "$scratch/live-env.json"
+python3 - "$scratch/before.json" "$scratch/image-env.json" "$scratch/live-env.json" <<'PY'
+import json, sys
+
+compose, image_env, live_env = (json.load(open(path)) for path in sys.argv[1:])
+expected = dict(item.split("=", 1) for item in (image_env or []))
+for key, value in compose["services"]["backend"].get("environment", {}).items():
+    if value is None:
+        expected.pop(key, None)
+    else:
+        expected[key] = str(value)
+if expected != dict(item.split("=", 1) for item in (live_env or [])):
+    raise SystemExit("Effective Compose backend environment differs from running backend")
+PY
+docker inspect -f '{{json .Mounts}}' optimus-backend > "$scratch/mounts-before.json"
+sensor_mount_before="$(python3 "$sensor_guard" mode "$scratch/before.json")"
+sensor_mount_selected=false
+if [[ "$sensor_mount_before" == present || "$sensor_mount_approved" == true ]]; then
+  sensor_mount_selected=true
+  python3 "$sensor_guard" path
+  test "$(docker exec optimus-backend id -u)" = 1000
+  test "$(docker exec optimus-backend id -g)" = 1000
+fi
+if [[ "$sensor_mount_before" == absent && "$sensor_mount_approved" == true ]]; then
+  # Closed opt-in, candidate ancestry and retention service must be proven before changing mounts.
+  git -C "$source_dir" merge-base --is-ancestor 711f864885710e03324735abbdef708d2f6f6d19 "$SOURCE_SHA"
+  test -f "$source_dir/modules/radar/ingress-sensor-journal.js"
+  test "$(sha256sum /opt/optimus/infra/garimpei-journal-cleanup.py | cut -d' ' -f1)" = "$(sha256sum "$GITHUB_WORKSPACE/scripts/garimpei-journal-cleanup.py" | cut -d' ' -f1)"
+  test ! -L /opt/optimus/infra/garimpei-journal-cleanup.py
+  for unit in garimpei-sensor-cleanup.service garimpei-sensor-cleanup.timer; do
+    test ! -L "/etc/systemd/system/$unit"
+    test "$(sha256sum "/etc/systemd/system/$unit" | cut -d' ' -f1)" = "$(sha256sum "$GITHUB_WORKSPACE/docs/infra/$unit" | cut -d' ' -f1)"
+  done
+  systemctl is-enabled --quiet garimpei-sensor-cleanup.timer
+  systemctl is-active --quiet garimpei-sensor-cleanup.timer
+fi
+python3 - "$scratch/before.json" <<'PY'
+import json, sys
+config = json.load(open(sys.argv[1]))
+image = config['services']['backend']['image']
+if not isinstance(image, str) or not image.strip():
+    raise SystemExit('Compose backend image is missing')
+if 'build' in config['services']['backend']:
+    raise SystemExit('Unexpected build context in production Compose')
+PY
+compose_image="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["services"]["backend"]["image"])' "$scratch/before.json")"
+assert_compose_image_matches_base() {
+  local compose_image="${1:-}"
+  [[ -n "$compose_image" ]] || return 1
+  local resolved_image_id
+  resolved_image_id="$(docker image inspect -f '{{.Id}}' "$compose_image")" || return 1
+  [[ "$resolved_image_id" == "$BASE_IMAGE" ]]
+}
+if ! assert_compose_image_matches_base "$compose_image"; then
+  printf 'deploy_failure stage=%s line=%s exit_code=1 result=compose_image_mismatch\n' "$deploy_stage" "$LINENO" >&2
+  echo 'Compose backend image does not resolve to the running rollback image'
+  exit 1
+fi
+
+# Build in a clean Actions checkout, using the verified running image as base.
+# Never git pull, build or edit the detached, dirty production checkout.
+deploy_stage=build_candidate_image
+base_tag="local/optimus-deploy-base:$run_key"
+recovery_tag="local/optimus-backend-recovery:$run_key"
+candidate_tag="local/optimus-backend:$SOURCE_SHA-$run_key"
+if docker image inspect "$base_tag" >/dev/null 2>&1; then
+  test "$(docker image inspect -f '{{.Id}}' "$base_tag")" = "$BASE_IMAGE"
+else
+  docker tag "$BASE_IMAGE" "$base_tag"
+fi
+if docker image inspect "$recovery_tag" >/dev/null 2>&1; then
+  test "$(docker image inspect -f '{{.Id}}' "$recovery_tag")" = "$BASE_IMAGE"
+else
+  docker tag "$BASE_IMAGE" "$recovery_tag"
+fi
+test "$(docker image inspect -f '{{.Id}}' "$recovery_tag")" = "$BASE_IMAGE"
+if [[ "$guardian_mode" == full_image ]]; then
+  deploy_stage=build_and_compare_full_image
+  docker inspect -f '{{json .Mounts}}' optimus-backend | python3 -c 'import json,sys; mounts=json.load(sys.stdin); assert not any(item["Destination"] == "/app" or item["Destination"].startswith("/app/") for item in mounts)'
+  if docker image inspect "$candidate_tag" >/dev/null 2>&1; then
+    echo 'Refusing to replace an existing build tag' >&2
+    false
+  fi
+  node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" full-image-dockerfile --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --base-tag "$base_tag" > "$scratch/Dockerfile"
+  docker build --pull=false --network=none -f "$scratch/Dockerfile" -t "$candidate_tag" "$source_dir"
+else
+  node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" build-dockerfile --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --base-tag "$base_tag" > "$scratch/Dockerfile"
+  docker build --pull=false --network=none -f "$scratch/Dockerfile" -t "$candidate_tag" "$source_dir"
+fi
+candidate_id="$(docker image inspect -f '{{.Id}}' "$candidate_tag")"
+[[ "$candidate_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+docker run --rm --network none --entrypoint node "$candidate_tag" --check /app/index.js
+if [[ "$build_only" == true && ( "$guardian_mode" == overlay || "$guardian_mode" == libsignal_log_aggregation ) ]]; then
+  deploy_stage=verify_candidate_runtime_files
+  for path in "${approved[@]}"; do
+    source_hash="$(git -C "$source_dir" show "$SOURCE_SHA:$path" | sha256sum | cut -d' ' -f1)"
+    candidate_hash="$(docker run --rm --network none --entrypoint sha256sum "$candidate_tag" "/app/$path" | cut -d' ' -f1)"
+    test "$candidate_hash" = "$source_hash"
+    case "$path" in *.js|*.cjs|*.mjs) docker run --rm --network none --entrypoint node "$candidate_tag" --check "/app/$path" ;; esac
+  done
+fi
+if [[ "$guardian_mode" == full_image ]]; then
+  deploy_stage=verify_full_image_runtime_equivalence
+  manifest_script="$source_dir/scripts/full-image-runtime-manifest.cjs"
+  test -f "$manifest_script"
+  manifest_from_image() {
+    local image="$1" destination="$2"
+    cat "$manifest_script" | docker run --rm -i --network none --entrypoint node "$image" - > "$destination"
+  }
+  cat "$manifest_script" | docker exec -i optimus-backend node - > "$scratch/active-runtime.json"
+  manifest_from_image "$BASE_IMAGE" "$scratch/base-runtime.json"
+  manifest_from_image "$candidate_tag" "$scratch/candidate-runtime.json"
+  approved_full_changes="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode full_image --format full-image-changes)"
+  node "$source_dir/scripts/verify-full-image-equivalence.cjs" \
+    --active "$scratch/active-runtime.json" --base "$scratch/base-runtime.json" \
+    --candidate "$scratch/candidate-runtime.json" --changes "$approved_full_changes"
+fi
+if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation ]]; then
+  deploy_stage=verify_baileys_dependency_image
+  dependency_count=0
+  while IFS=$'\t' read -r dependency expected_hash; do
+    if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then
+      test "$dependency" = lib/Utils/event-buffer.js
+    elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then
+      [[ "$dependency" == lib/Utils/event-buffer.js || "$dependency" == lib/Socket/socket.js || "$dependency" == lib/Socket/chats.js || "$dependency" == lib/Socket/messages-recv.js ]]
+    else
+      [[ "$dependency" == lib/Socket/socket.js || "$dependency" == lib/Socket/chats.js || "$dependency" == lib/Socket/messages-recv.js ]]
+    fi
+    [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]]
+    test "$(docker run --rm --network none --entrypoint sha256sum "$candidate_tag" "/app/node_modules/@whiskeysockets/baileys/$dependency" | cut -d' ' -f1)" = "$expected_hash"
+    dependency_count=$((dependency_count + 1))
+  done < <(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --format dependencies-after)
+  if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
+fi
+
+if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+  deploy_stage=verify_libsignal_candidate
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" /app/scripts/apply-libsignal-log-aggregation.cjs --check /app
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" -e 'require("/app/node_modules/libsignal/src/session_cipher.js"); require("/app/modules/whatsapp/signal-aggregation.cjs"); console.log("libsignal_effective_load=PASS")'
+fi
+
+if [[ "$build_only" == true ]]; then
+  base_ref="$BASE_IMAGE"
+  candidate_ref="$candidate_id"
+  python3 - "$SOURCE_SHA" "$BASE_SHA" "$BASE_IMAGE" "$candidate_id" "$candidate_tag" "$guardian_runtime" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$base_ref" "$candidate_ref" <<'PY'
+import json, sys
+source, base, base_image, candidate, tag, runtime, run_id, attempt, base_ref, candidate_ref = sys.argv[1:]
+print(json.dumps(dict(action="candidate_built", sourceSha=source, baseSha=base,
+    baseImage=base_image, candidateImage=candidate, candidateTag=tag,
+    runtimeFiles=runtime.split(","), runId=run_id, runAttempt=attempt, baseRef=base_ref, candidateRef=candidate_ref,
+    published=False), separators=(",", ":")))
+PY
+  exit 0
+fi
+
+# A persistent Compose overlay changes only backend.image. The base Compose,
+# env_file, secrets, mounts, ports, networks and PostgreSQL are untouched.
+deploy_stage=validate_compose_overlay
+if test -f "$release"; then
+  # Preserve every previously approved overlay setting (for example SHADOW
+  # flags and the bounded journal mount). Replace only backend.image; the
+  # effective-Compose guard below still rejects any additional delta.
+  python3 - "$release" "$staging" "$candidate_tag" <<'PY'
+import re
+import sys
+
+source, destination, image = sys.argv[1:]
+if not re.fullmatch(r"local/optimus-backend:[0-9a-f]{40}-[0-9]+-[0-9]+", image):
+    raise SystemExit("invalid candidate image reference")
+
+with open(source, "r", encoding="utf-8", newline="") as handle:
+    lines = handle.readlines()
+
+in_services = False
+in_backend = False
+matches = 0
+image_line = re.compile(r"^( {4}image:\s*)([^\s#]+)(\s*(?:#.*)?)(\r?\n?)$")
+for index, line in enumerate(lines):
+    body = line.rstrip("\r\n")
+    if re.match(r"^services:\s*(?:#.*)?$", body):
+        in_services = True
+        in_backend = False
+        continue
+    if in_services and re.match(r"^[^ ]", body) and body and not body.startswith("#"):
+        in_services = False
+        in_backend = False
+    if in_services and re.match(r"^  backend:\s*(?:#.*)?$", body):
+        in_backend = True
+        continue
+    if in_backend and re.match(r"^  [^ ]", body) and not re.match(r"^  backend:", body):
+        in_backend = False
+    if not in_backend:
+        continue
+    match = image_line.match(line)
+    if match:
+        lines[index] = f"{match.group(1)}{image}{match.group(3)}{match.group(4)}"
+        matches += 1
+
+if matches != 1:
+    raise SystemExit("backend release overlay must contain exactly one services.backend.image")
+
+with open(destination, "w", encoding="utf-8", newline="") as handle:
+    handle.writelines(lines)
+PY
+else
+  printf 'services:\n  backend:\n    image: %s\n' "$candidate_tag" > "$staging"
+fi
+if [[ "$sensor_mount_selected" == true ]]; then
+  compose_files "$staging"
+  docker compose "${compose_args[@]}" config --format json > "$scratch/staging-before-sensor.json"
+  if [[ "$(python3 "$sensor_guard" mode "$scratch/staging-before-sensor.json")" == absent ]]; then
+    printf '    volumes:\n      - type: bind\n        source: /opt/optimus/observability/garimpei-sensor\n        target: /var/log/optimus/garimpei-sensor\n        bind:\n          create_host_path: false\n' >> "$staging"
+  fi
+fi
+compose_files "$staging"
+docker compose "${compose_args[@]}" config --format json > "$scratch/after.json"
+test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["services"]["backend"]["image"])' "$scratch/after.json")" = "$candidate_tag"
+if ! python3 "$sensor_guard" compose "$scratch/before.json" "$scratch/after.json" "$sensor_mount_approved"; then
+  echo 'Effective Compose changed beyond backend image or explicitly approved sensor mount'
+  false
+fi
+test "$(docker image inspect -f '{{.Id}}' "$candidate_tag")" = "$candidate_id"
+if test "$release_fingerprint" = absent; then
+  test ! -e "$release"
+else
+  test "$(sha256sum "$release" | cut -d' ' -f1)" = "$release_fingerprint"
+fi
+if test -f "$release"; then
+  test ! -e "$backup"
+  cp -p -- "$release" "$backup"
+  had_release=1
+fi
+
+deploy_stage=final_pre_switch_check
+test "$(docker inspect -f '{{.Image}}' optimus-backend)" = "$BASE_IMAGE"
+test "$(docker image inspect -f '{{.Id}}' "$BASE_IMAGE")" = "$BASE_IMAGE"
+test "$(docker image inspect -f '{{.Id}}' "$recovery_tag")" = "$BASE_IMAGE"
+test "$(docker inspect -f '{{.State.Status}}' optimus-backend)" = running
+test "$(docker inspect -f '{{.State.OOMKilled}}' optimus-backend)" = false
+test "$(compose_fingerprint "$compose")" = "$compose_hash"
+if [[ -n "$canary_hash" ]]; then test "$(compose_fingerprint "$ml_canary")" = "$canary_hash"; fi
+compose_files "$original_release"
+docker compose "${compose_args[@]}" config --format json > "$scratch/live-before.json"
+cmp -s "$scratch/before.json" "$scratch/live-before.json"
+test "$(env_fingerprint optimus-backend)" = "$baseline_env"
+test "$(mount_fingerprint optimus-backend)" = "$baseline_mounts"
+compose_files "$staging"
+docker compose "${compose_args[@]}" config --format json > "$scratch/live-after.json"
+cmp -s "$scratch/after.json" "$scratch/live-after.json"
+compose_files "$original_release"
+test "$(docker compose "${compose_args[@]}" ps -q postgres)" = "$postgres_id"
+test "$(docker inspect -f '{{.State.Health.Status}}' "$postgres_id")" = healthy
+
+deploy_stage=switch_backend
+switched=1
+mv -f -- "$staging" "$release"
+compose_files "$release"
+docker compose "${compose_args[@]}" up -d --no-deps --no-build --force-recreate backend
+deploy_stage=verify_backend
+test "$(docker inspect -f '{{.Image}}' optimus-backend)" = "$candidate_id"
+test "$(env_fingerprint optimus-backend)" = "$baseline_env"
+if [[ "$sensor_mount_approved" == true && "$sensor_mount_before" == absent ]]; then
+  docker inspect -f '{{json .Mounts}}' optimus-backend > "$scratch/mounts-after.json"
+  python3 "$sensor_guard" live "$scratch/mounts-before.json" "$scratch/mounts-after.json" true
+else
+  test "$(mount_fingerprint optimus-backend)" = "$baseline_mounts"
+fi
+docker inspect -f '{{json .HostConfig.Ulimits}}' optimus-backend | python3 -c 'import json,sys; u=json.load(sys.stdin); core=[x for x in u if x.get("Name")=="core"]; assert len(core)==1 and core[0]["Soft"]==0 and core[0]["Hard"]==0'
+test "$(docker compose "${compose_args[@]}" ps -q postgres)" = "$postgres_id"
+test "$(docker inspect -f '{{.State.Health.Status}}' "$postgres_id")" = healthy
+deploy_stage=post_deploy_readiness
+for attempt in {1..12}; do
+  if test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200 &&
+     curl -fsS -o /dev/null --max-time 5 https://go.optimuspromo.com.br/; then
+    break
+  fi
+  test "$attempt" -lt 12
+  sleep 3
+done
+deploy_stage=post_deploy_operational_observation
+started_at="$(docker inspect -f '{{.State.StartedAt}}' optimus-backend)"
+docker logs --since "$started_at" optimus-backend > "$scratch/post-deploy.log" 2>&1
+count_log() { grep -Ec "$1" "$scratch/post-deploy.log" || true; }
+session_connected="$(count_log '\[WHATSAPP\] WHATSAPP CONECTADO')"
+session_qr="$(count_log 'QR RECEBIDO|needs.?qr|precisa.?qr')"
+rio_activity="$(count_log '\[EXECUTOR')"
+pool_errors="$(count_log 'Cannot use a pool after calling end on the pool')"
+programadas_errors="$(count_log 'MENSAGEIRO-V3-SCHEDULER-ERRO|MENSAGEIRO-PROGRAMACAO-SCHEDULER-ERRO')"
+teleradar_errors="$(count_log 'TELERADAR[^]]*ERRO|TELERADAR[^]]*ERROR')"
+test "$session_qr" -eq 0
+test "$pool_errors" -eq 0
+test "$programadas_errors" -eq 0
+test "$teleradar_errors" -eq 0
+sessions_status=BLOCKED_NO_ACTIVITY
+rio_status=BLOCKED_NO_ACTIVITY
+test "$session_connected" -eq 0 || sessions_status=PASS
+test "$rio_activity" -eq 0 || rio_status=PASS
+printf 'guardian_health backend=PASS postgres=PASS http=PASS sessions=%s rio=%s programadas=PASS_NO_ERRORS persistence=PASS mounts=PASS\n' "$sessions_status" "$rio_status"
+echo "Published source=$SOURCE_SHA image=$candidate_id rollback=$BASE_IMAGE"

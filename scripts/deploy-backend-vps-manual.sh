@@ -60,7 +60,13 @@ git -C "$source_dir" diff --check "$BASE_SHA" "$SOURCE_SHA"
 deploy_stage=validate_runtime_allowlist
 guardian_runtime="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode "$image_strategy" --format value)"
 guardian_mode="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode "$image_strategy" --format mode)"
-[[ "$guardian_mode" == overlay || "$guardian_mode" == full_image || "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation ]]
+[[ "$guardian_mode" == overlay || "$guardian_mode" == full_image || "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation || "$guardian_mode" == libsignal_log_aggregation ]]
+if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+  test "$build_only" = true
+  test "$BASE_SHA" = 3fae6900069f0cb0fe41f3e3e94475c342af2895
+  test "$BASE_IMAGE" = sha256:2358b30d9b123dcc1c7ffd628a316bdc52f55f06eb89aafedf5b0ec17ed3df6a
+  test "$guardian_runtime" = modules/whatsapp/signal-aggregation.cjs,scripts/apply-libsignal-log-aggregation.cjs
+fi
 test -n "$guardian_runtime"
 test "$RUNTIME_FILES" = "$guardian_runtime"
 IFS=, read -r -a approved <<< "$RUNTIME_FILES"
@@ -200,6 +206,13 @@ if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_ba
     dependency_count=$((dependency_count + 1))
   done < <(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --format dependencies-before)
   if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
+fi
+
+# Closed profile reads immutable base dependency bytes, never auth/session data.
+if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+  deploy_stage=verify_libsignal_base
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = 031b3282489ffec6a0cab23520bdf956a5bf4d15c57cb868e89fa6643255cd2b
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
 fi
 
 # Preserve only the supported, ordered Compose files declared by the live backend.
@@ -364,7 +377,7 @@ fi
 candidate_id="$(docker image inspect -f '{{.Id}}' "$candidate_tag")"
 [[ "$candidate_id" =~ ^sha256:[0-9a-f]{64}$ ]]
 docker run --rm --network none --entrypoint node "$candidate_tag" --check /app/index.js
-if [[ "$build_only" == true && "$guardian_mode" == overlay ]]; then
+if [[ "$build_only" == true && ( "$guardian_mode" == overlay || "$guardian_mode" == libsignal_log_aggregation ) ]]; then
   deploy_stage=verify_candidate_runtime_files
   for path in "${approved[@]}"; do
     source_hash="$(git -C "$source_dir" show "$SOURCE_SHA:$path" | sha256sum | cut -d' ' -f1)"
@@ -405,6 +418,14 @@ if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_ba
     dependency_count=$((dependency_count + 1))
   done < <(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --format dependencies-after)
   if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
+fi
+
+if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+  deploy_stage=verify_libsignal_candidate
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" /app/scripts/apply-libsignal-log-aggregation.cjs --check /app
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" -e 'require("/app/node_modules/libsignal/src/session_cipher.js"); require("/app/modules/whatsapp/signal-aggregation.cjs"); console.log("libsignal_effective_load=PASS")'
 fi
 
 if [[ "$build_only" == true ]]; then

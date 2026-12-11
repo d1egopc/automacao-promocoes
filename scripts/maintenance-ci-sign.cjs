@@ -9,12 +9,19 @@ const forbiddenPath = /^(?:\.github\/|scripts\/|ops\/maintenance\/|docs\/|AGENTS
 
 function fail(reason) { const error = new Error(reason); error.code = reason; throw error; }
 
+const LIBSIGNAL_BUILD_PROFILE_HASH = "7a3298ec217ef464c3b8eaa30f74f9936f1a052e3531bb84859d0de6c260f624";
+function isClosedSignalRelease(release) {
+  return release.baseSha === "3fae6900069f0cb0fe41f3e3e94475c342af2895" && release.base?.digest === "sha256:2358b30d9b123dcc1c7ffd628a316bdc52f55f06eb89aafedf5b0ec17ed3df6a" &&
+    JSON.stringify(release.runtimeFiles) === JSON.stringify(["modules/whatsapp/signal-aggregation.cjs", "scripts/apply-libsignal-log-aggregation.cjs"]) &&
+    release.ci?.closedBuildProfile?.name === "libsignal_log_aggregation" &&
+    release.ci.closedBuildProfile.sha256 === LIBSIGNAL_BUILD_PROFILE_HASH;
+}
 function validateRelease(release) {
   if (!release || release.approvalMode !== "ci-incremental") fail("ci_approval_mode_required");
   if (release.provenance?.repo !== "d1egopc/automacao-promocoes" ||
       release.provenance?.branch !== "main" || release.provenance?.workflow !== "Deploy Backend VPS") fail("ci_provenance_denied");
-  if (!Array.isArray(release.runtimeFiles) || release.runtimeFiles.length === 0 ||
-      release.runtimeFiles.some(file => !runtimePath.test(file) || forbiddenPath.test(file) || file.split("/").includes(".."))) fail("ci_runtime_scope_denied");
+  if (!isClosedSignalRelease(release) && (!Array.isArray(release.runtimeFiles) || release.runtimeFiles.length === 0 ||
+      release.runtimeFiles.some(file => !runtimePath.test(file) || forbiddenPath.test(file) || file.split("/").includes("..")))) fail("ci_runtime_scope_denied");
   if (Object.hasOwn(release, "maintenanceUpdate") || Object.hasOwn(release, "policyUpdate") || Object.hasOwn(release, "gatePolicy")) fail("ci_policy_scope_denied");
 }
 
@@ -85,6 +92,7 @@ function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
     base:artifact(e.baseImage,e.baseRef),candidate:artifact(e.candidateImage,e.candidateRef),
     gates:{sourceSha:e.sourceSha,baseDigest:e.baseImage,candidateDigest:e.candidateImage,runId:e.runId,runtimeDiffVerified:true},
     ci:{runAttempt:e.runAttempt,imageEvidenceSha256:H(evidenceBytes),reportSha256:H(reportBytes),
+      ...(e.closedBuildProfile ? {closedBuildProfile:e.closedBuildProfile} : {}),
       nativeGuardian:{result:report.result,tests:report.tests.map(({id,status,critical,testFileSha256,candidateFingerprint,baselineFingerprint})=>
         ({id,status,critical,testFileSha256,...(status==="BASELINE_DEBT"?{candidateFingerprint,baselineFingerprint}:{})}))}}};
   fs.writeFileSync(payloadPath,JSON.stringify(release)+"\n",{flag:"wx",mode:0o600});

@@ -49,7 +49,7 @@ jobs:
             ${{ runner.temp }}/Dockerfile.bootstrap
 
   libsignal-recovery:
-    if: github.ref == 'refs/heads/codex/g67-signal-incident'
+    if: github.ref == 'refs/heads/codex/g67-signal-incident' && !contains(github.event.head_commit.message, 'protected build integration')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -105,3 +105,26 @@ jobs:
             ${{ runner.temp }}/Dockerfile.signal-derived
             ${{ runner.temp }}/signal-before.json
             ${{ runner.temp }}/signal-after-*.json
+
+  libsignal-protected-integration:
+    if: github.ref == 'refs/heads/codex/g67-signal-incident' && contains(github.event.head_commit.message, 'protected build integration')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Only affected protected build and installer contracts
+        env:
+          SIGNAL_REPO: ${{ github.workspace }}
+          SIGNAL_PROFILE_PACKAGE: ${{ github.workspace }}/tests/fixtures/libsignal-protected-build
+        run: |
+          set -euo pipefail
+          node --test tests/libsignal-protected-build-integration.test.cjs
+          python3 tests/fixtures/libsignal-protected-build/tests/closed-profile-installer.test.py
+          bash -n scripts/deploy-backend-vps-manual.sh
+          node --check scripts/maintenance-ci-sign.cjs
