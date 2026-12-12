@@ -135,7 +135,7 @@ jobs:
               g68_queue_build=true
             fi
           fi
-          if [[ "$closed_mode" == libsignal_log_aggregation || "$g68_queue_build" == true ]]; then
+          if [[ "$closed_mode" == libsignal_log_aggregation || "$closed_mode" == signal_retry_yield || "$g68_queue_build" == true ]]; then
             evidence="$RUNNER_TEMP/optimus-closed-build/$release_id"
             mkdir -p -- "$evidence"
             cp -- "$work/image-evidence.json" "$work/guardian-report.json" "$work/envelope.json" "$evidence/"
