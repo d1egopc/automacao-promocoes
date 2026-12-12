@@ -12,7 +12,7 @@ const {
   logUsuarioInativoIgnorado
 } = require("../../utils/usuarios-atividade");
 const { agendarExclusaoMensagemTemporaria } = require("./service");
-const { resolverBotAdminGerente } = require("./gerente-identidade");
+const { resolverBotAdminGerente, aliasesParticipanteGerente, coletarAliasesJidGerente, normalizarAliasJidGerente, participanteAdminGerente } = require("./gerente-identidade");
 const { appendTrace, traceEnabled } = require("./gerente-trace");
 const { readClienteJson, writeClienteJson } = require("../../utils/storage");
 
@@ -250,7 +250,7 @@ function encontrarViolacaoDeterministica({ regras, texto, tipoMidia, contexto })
   return null;
 }
 
-async function obterPermissoesGrupo({ sock, grupoId, participante }) {
+async function obterPermissoesGrupo({ sock, grupoId, participante, mensagem={} }) {
   if (!sock || typeof sock.groupMetadata !== "function") {
     return { ok: false, codigo: "metadata_indisponivel" };
   }
@@ -258,15 +258,22 @@ async function obterPermissoesGrupo({ sock, grupoId, participante }) {
   const metadata = await sock.groupMetadata(grupoId);
   const participantes = Array.isArray(metadata?.participants) ? metadata.participants : [];
   const bot = resolverBotAdminGerente(sock, metadata);
-  const alvo = participantes.find(item => jidEquivalente(item?.id, participante));
+  const pn=String(mensagem?.key?.senderPn||mensagem?.senderPn||"");
+  const aliases=coletarAliasesJidGerente(participante,/^\d+$/.test(pn)?`${pn}@s.whatsapp.net`:pn);
+  const matches=participantes.filter(item=>aliasesParticipanteGerente(item).some(id=>aliases.includes(id)));
+  if(matches.length>1)return {ok:false,codigo:"participante_ambiguo"};
+  const alvo = matches[0];
 
   if (!bot.botEncontrado || !alvo) return { ok: false, codigo: "participante_nao_confirmado" };
 
   return {
     ok: true,
     botAdmin: bot.botAdmin,
-    alvoAdmin: alvo.admin === "admin" || alvo.admin === "superadmin",
-    alvoDono: alvo.admin === "superadmin",
+    alvoAdmin: participanteAdminGerente(alvo),
+    alvoDono: String(alvo.admin||"").toLowerCase()==="superadmin" || aliasesParticipanteGerente(alvo).some(id=>coletarAliasesJidGerente(metadata.owner,metadata.ownerPn).includes(id)),
+    alvoAliases: aliasesParticipanteGerente(alvo),
+    participanteId: aliasesParticipanteGerente(alvo).find(id=>id.endsWith("@s.whatsapp.net")) || normalizarAliasJidGerente(alvo.id||alvo.lid||participante),
+    participanteNativo: normalizarAliasJidGerente(alvo.id||alvo.lid||alvo.jid||participante),
     botAdminTipo: bot.adminTipo || "",
     alvoAdminTipo: alvo.admin || ""
   };
@@ -282,8 +289,8 @@ function participanteNaLista(participante = "", lista = []) {
 function participanteIsento({ participante, permissao, configuracao }) {
   if (configuracao.isentarDono !== false && permissao.alvoDono) return "dono";
   if (configuracao.isentarAdmins !== false && permissao.alvoAdmin) return "admin";
-  if (participanteNaLista(participante, configuracao.autorizados)) return "autorizado";
-  if (participanteNaLista(participante, configuracao.moderadores)) return "moderador";
+  if ([participante,...(permissao.alvoAliases||[])].some(id=>participanteNaLista(id,configuracao.autorizados))) return "autorizado";
+  if ([participante,...(permissao.alvoAliases||[])].some(id=>participanteNaLista(id,configuracao.moderadores))) return "moderador";
   return "";
 }
 
@@ -294,6 +301,8 @@ function formatarAviso({ regra, participante, nome, motivo, contador = 1, limite
   return base
     .replaceAll("{numero}", numero)
     .replaceAll("{participante}", nome || numero)
+    .replaceAll("{nome}", nome || numero)
+    .replaceAll("{infracao}", motivo)
     .replaceAll("{motivo}", motivo)
     .replaceAll("{contador}", String(contador))
     .replaceAll("{limite}", String(limite));
@@ -388,7 +397,58 @@ async function enviarAvisoGerente({ sock, grupoId, participante, texto, clienteI
   return true;
 }
 
-async function tratarMensagemGrupoGerente({
+async function executarAvisarApagarRemoverLimite({clienteId,sessaoId,sock,mensagem,grupoId,participante,perfil,regra,violacao,configuracao,permissao,enviarAutorizado,autorizarAcao,exigirTransporteAutorizado}) {
+  const limite=Math.max(1,Math.min(4,Number(regra.limiteInfracoes||3)||3)),acao=regra.acao;
+  let contador=0;
+  const erro=code=>Object.assign(new Error(code),{code});
+  const codigo=e=>/^[a-zA-Z0-9_:-]{1,100}$/.test(e?.code||e?.message||"")?e.code||e.message:"acao_falhou";
+  const historico=(resultado,status,resumo,code="")=>registrarHistoricoGerente(clienteId,{perfilId:perfil.id,sessaoId,grupo:grupoId,contato:participante,
+    gatilhoId:regra.id,gatilhoNome:regra.nome,acao,contador,limite,resultado,status,resumo,erro:code});
+  const autorizado=async()=>{
+    if(exigirTransporteAutorizado && (typeof autorizarAcao!=="function" || !(await autorizarAcao({perfilId:perfil.id,regraId:regra.id,grupoId}))))throw erro("scope_unauthorized");
+  };
+  const revalidar=async()=>{
+    await autorizado();
+    const pm=await obterPermissoesGrupo({sock,grupoId,participante,mensagem});
+    if(!pm.ok||!pm.botAdmin)throw erro(pm.codigo||"bot_sem_admin");
+    if(pm.alvoDono||pm.alvoAdmin)throw erro(pm.alvoDono?"isento_dono":"isento_admin");
+    return pm;
+  };
+  let infracao;
+  try {
+    if(!/^[0-9]{1,20}@(s\.whatsapp\.net|lid)$/.test(permissao.participanteId||""))throw erro("participante_nao_confirmado");
+    infracao=registrarInfracaoGerente(clienteId,{perfilId:perfil.id,perfilNome:perfil.nome,sessaoId,grupoId,grupoNome:grupoId,
+      participante:permissao.participanteId,participanteNome:nomeParticipante(participante,mensagem),regraId:regra.id,regraNome:regra.nome,
+      tipoRegra:regra.tipo,ultimoMotivo:violacao.motivo,ultimaMensagemId:String(mensagem.key.id)},
+      {resetInfracoesDias:configuracao.resetInfracoesDias,deduplicarEvento:true,participantesEquivalentes:permissao.alvoAliases});
+    contador=infracao.contador;
+    if(infracao.duplicada)return resultadoGerente({processada:true,bloqueada:true,regraId:regra.id,acao,codigo:"evento_duplicado"});
+  }catch(e){historico("infracao_registro_falhou","erro","Não foi possível registrar a infração",codigo(e));return resultadoGerente({processada:true,regraId:regra.id,acao,codigo:"infracao_registro_falhou"});}
+  try {
+    const texto=formatarAviso({regra,participante,nome:nomeParticipante(participante,mensagem),motivo:violacao.motivo,contador,limite});
+    const sent=await enviarAvisoGerente({sock,grupoId,participante,texto,clienteId,sessaoId,regra,configuracao,perfilId:perfil.id,enviarAutorizado,exigirTransporteAutorizado});
+    if(!sent)throw erro("aviso_nao_enviado");
+    historico("aviso_aceito","enviado",`Advertência ${contador}/${limite} aceita pelo transporte`);
+  }catch(e){historico("aviso_falhou","erro",`Falha na advertência ${contador}/${limite}`,codigo(e));return resultadoGerente({processada:true,regraId:regra.id,acao,codigo:"aviso_falhou"});}
+  try {
+    await revalidar();
+    const deleted=await sock.sendMessage(grupoId,{delete:mensagem.key});
+    if(!deleted?.key?.id)throw erro("delete_indeterminado");
+    historico("delete_aceito","enviado","Exclusão da infração aceita pelo transporte");
+  }catch(e){historico("delete_falhou","erro","Falha ao excluir a infração",codigo(e));return resultadoGerente({processada:true,regraId:regra.id,acao,codigo:"delete_falhou"});}
+  if(contador<limite)return resultadoGerente({processada:true,bloqueada:true,regraId:regra.id,acao,codigo:"mensagem_removida"});
+  try {
+    const pm=await revalidar();
+    const removed=await sock.groupParticipantsUpdate(grupoId,[pm.participanteNativo],"remove");
+    const confirmado=Array.isArray(removed)&&removed.some(r=>String(r?.status)==="200" && pm.alvoAliases.includes(normalizarAliasJidGerente(r?.jid)));
+    if(!confirmado)throw erro("remocao_nao_confirmada");
+    atualizarInfracaoGerenteCliente(clienteId,{id:infracao.id},{status:"removido",removidoEm:new Date().toISOString()});
+    historico("remocao_aceita","removido",`Remoção aceita pelo WhatsApp no limite ${contador}/${limite}`);
+    return resultadoGerente({processada:true,bloqueada:true,regraId:regra.id,acao,codigo:"participante_removido"});
+  }catch(e){historico("remocao_falhou","erro","Remoção não confirmada pelo WhatsApp",codigo(e));return resultadoGerente({processada:true,bloqueada:true,regraId:regra.id,acao,codigo:"remocao_falhou"});}
+}
+
+async function processarMensagemGrupoGerente({
   clienteId,
   sessaoId,
   sock,
@@ -541,14 +601,20 @@ async function tratarMensagemGrupoGerente({
       tipoRegra: regra.tipo,
       acao: regra.acao
     }, "[GERENTE-REGRA-MATCH]");
+    // For the fifth action, authorization is resolved before the final role
+    // snapshot used to exempt/count. No await can promote a member between
+    // that snapshot and the synchronous counter update.
+    if(regra.acao==="avisar_apagar_remover_limite" && exigirTransporteAutorizado &&
+      (typeof autorizarAcao!=="function" || !(await autorizarAcao({perfilId:perfil.id,regraId:regra.id,grupoId}))))
+      return retornarOperacional("scope_unauthorized",{processada:true},{perfilId:perfil.id});
     const metadataStartedAt = typeof diagnosticV2 === "function" ? Date.now() : 0;
-    const permissao = await obterPermissoesGrupo({ sock, grupoId, participante });
+    const permissao = await obterPermissoesGrupo({ sock, grupoId, participante, mensagem });
     if (!permissao.ok) {
       traceV2?.("bot_admin", "metadata_unavailable", { profileId: perfil.id, ruleId: regra.id, result: "unknown", durationMs: Date.now() - metadataStartedAt });
       return retornarOperacional(permissao.codigo || "metadata_indisponivel", { processada: true }, { perfilId: perfil.id });
     }
 
-    const isencao = participanteIsento({ participante, permissao, configuracao });
+    const isencao = participanteIsento({ participante, permissao, configuracao }) || (regra.acao==="avisar_apagar_remover_limite" ? permissao.alvoDono?"dono":permissao.alvoAdmin?"admin":"" : "");
     traceV2?.("exemption", isencao ? "sender_exempt" : "sender_not_exempt", {
       profileId: perfil.id, ruleId: regra.id, result: isencao ? "blocked" : "ok"
     });
@@ -593,6 +659,12 @@ async function tratarMensagemGrupoGerente({
     }
     traceV2?.("bot_admin", "bot_admin", { profileId: perfil.id, ruleId: regra.id, result: "ok", durationMs: Date.now() - metadataStartedAt });
     registrarOperacional("bot_admin", { perfilId: perfil.id });
+
+    if(regra.acao==="avisar_apagar_remover_limite"){
+      const result=await executarAvisarApagarRemoverLimite({clienteId,sessaoId,sock,mensagem,grupoId,participante,perfil,regra,violacao,configuracao,permissao,enviarAutorizado,autorizarAcao,exigirTransporteAutorizado});
+      if(chaveResultado)resultadosMensagemGerente.set(chaveResultado,{ts:Date.now(),resultado:result});
+      return result;
+    }
 
     try {
       traceV2?.("delete_attempt", "delete_started", { profileId: perfil.id, ruleId: regra.id, result: "unknown" });
@@ -806,6 +878,15 @@ async function tratarMensagemGrupoGerente({
     }));
     return resultadoGerente({ codigo: "erro_interno" });
   }
+}
+
+async function tratarMensagemGrupoGerente(args={}) {
+  const m=args.mensagem?.key||{},key=m.id?`gerente:msg:${args.clienteId}:${args.sessaoId}:${m.remoteJid}:${m.id}`:"";
+  const old=key?resultadosMensagemGerente.get(key):null;
+  if(old && Date.now()-old.ts<=JANELAS_GERENTE_MS){if(old.promise)return old.promise;if(old.resultado)return old.resultado;}
+  const promise=processarMensagemGrupoGerente(args);
+  if(key)resultadosMensagemGerente.set(key,{ts:Date.now(),promise});
+  try{return await promise;}finally{if(key && resultadosMensagemGerente.get(key)?.promise===promise)resultadosMensagemGerente.delete(key);}
 }
 
 module.exports = {
