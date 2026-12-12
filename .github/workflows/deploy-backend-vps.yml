@@ -124,7 +124,18 @@ jobs:
           sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
           node scripts/maintenance-ci-sign.cjs --release "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"
           # BEGIN closed libsignal build-only publication guard
-          if [[ "$closed_mode" == libsignal_log_aggregation ]]; then
+          g68_queue_build=false
+          if [[ "$closed_mode" == overlay &&
+                "${BASE_SHA:-}" == 38b1bd309e6341a3bbfedc50f213aa7bf68f9c1f &&
+                "${BASE_IMAGE:-}" == sha256:38111dff0021c65d707412840bc9d2f6f72324e992c094afbbcf716a7eceeb62 ]]; then
+            runtime="$(node -p 'require(process.argv[1]).runtimeFiles.join(",")' "$work/image-evidence.json")"
+            if [[ "$runtime" == modules/whatsapp/socket-listener-lifecycle.service.js ]]; then
+              git merge-base --is-ancestor d0ed9d251b98b3d1092f6fc217e948b1acd0ed6f "$GITHUB_SHA"
+              test "$(sha256sum "$runtime" | cut -d' ' -f1)" = f9950095f0594c580f9c667dfcded896ab1cbbc9aaf68bedf815286788d7315a
+              g68_queue_build=true
+            fi
+          fi
+          if [[ "$closed_mode" == libsignal_log_aggregation || "$g68_queue_build" == true ]]; then
             evidence="$RUNNER_TEMP/optimus-closed-build/$release_id"
             mkdir -p -- "$evidence"
             cp -- "$work/image-evidence.json" "$work/guardian-report.json" "$work/envelope.json" "$evidence/"

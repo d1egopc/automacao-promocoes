@@ -153,7 +153,15 @@ test -n "$postgres_id"
 test "$(docker inspect -f '{{.State.Health.Status}}' "$postgres_id")" = healthy
 test "$(docker inspect -f '{{.State.Status}}' optimus-backend)" = running
 # Image-only closed builds never activate the backend. Activation health gates remain in Maintenance.
-if [[ "$build_only" != true || "$guardian_mode" != libsignal_log_aggregation ]]; then
+g68_queue_build=false
+if [[ "$build_only" == true && "$guardian_mode" == overlay &&
+      "$BASE_SHA" == 38b1bd309e6341a3bbfedc50f213aa7bf68f9c1f &&
+      "$BASE_IMAGE" == sha256:38111dff0021c65d707412840bc9d2f6f72324e992c094afbbcf716a7eceeb62 &&
+      "$guardian_runtime" == modules/whatsapp/socket-listener-lifecycle.service.js ]]; then
+  git -C "$source_dir" merge-base --is-ancestor d0ed9d251b98b3d1092f6fc217e948b1acd0ed6f "$SOURCE_SHA"
+  test "$(sha256sum "$source_dir/$guardian_runtime" | cut -d' ' -f1)" = f9950095f0594c580f9c667dfcded896ab1cbbc9aaf68bedf815286788d7315a
+  g68_queue_build=true
+elif [[ "$build_only" != true || "$guardian_mode" != libsignal_log_aggregation ]]; then
   test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200
 fi
 docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}{{end}}{{end}}' optimus-backend | grep -Fx bind
@@ -423,7 +431,13 @@ if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_ba
   if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
 fi
 
-if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
+if [[ "$g68_queue_build" == true ]]; then
+  deploy_stage=verify_g68_closed_queue
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" "/app/$guardian_runtime" | cut -d' ' -f1)" = f9950095f0594c580f9c667dfcded896ab1cbbc9aaf68bedf815286788d7315a
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" -e 'const m=require("/app/modules/whatsapp/socket-listener-lifecycle.service.js"); if(typeof m.marcarSocketAtual!=="function")process.exit(1)'
+fi
+
+if [[ "$guardian_mode" == libsignal_log_aggregation || "$g68_queue_build" == true ]]; then
   deploy_stage=verify_libsignal_candidate
   test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc
   test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
