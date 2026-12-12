@@ -148,6 +148,29 @@ const LIBSIGNAL_LOG_PROFILE = {
   }
 };
 
+const SIGNAL_RETRY_PROFILE = {
+  "name": "signal_retry_yield",
+  "baseSha": "ba46307160bf9d7de77ef489f25f2036981809f1",
+  "baseImage": "sha256:960b059ce0a84a89487a487033c8a0c68e69a280aac3af6ec4a48fd684dadd79",
+  "hotfixSha": "6bbbe83f6c200c5926f10e64898b2f5b713224fe",
+  "runtimeHashes": {
+    "modules/whatsapp/g69-signal-recovery.cjs": "b90b57e2f6b1d952576083f3bf8ecc2b663f98e5218fcdaf0075a72be8e27ca0"
+  },
+  "dependencies": {
+    "node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js": {
+      "before": "0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed",
+      "after": "1c36c2b48b39b95785d6fee817d413c65577e26aafddbeddb61ff0f581b74c4f"
+    },
+    "node_modules/libsignal/src/session_cipher.js": {
+      "before": "c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc",
+      "after": "5091546d0ae5e32f2b9ca2d02da28829f0554c78d554a1d89a044a3a89e01c1c"
+    }
+  },
+  "addedTestHashes": {
+    "tests/g69-signal-recovery.test.cjs": "d1088a96bc36dc742bb4cd3e77166b412df6e4d72f4c46d9663ba3eb9f864f91"
+  }
+};
+
 function contentHash(repo, sha, file) {
   // index.js exceeds spawnSync's default 1 MiB buffer. Hash bounded binary
   // bytes, not truncated/decoded output; an incomplete read fails closed.
@@ -178,20 +201,23 @@ function renderDockerfile(plan, baseTag) {
   if (plan.validation !== "PASS" || plan.blocked.length ||
       !/^local\/optimus-deploy-base:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(baseTag))
     throw new Error("unapproved_image_build");
-  if (!["overlay", "baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation", "libsignal_log_aggregation"].includes(plan.deployMode)) throw new Error("unapproved_build_mode");
+  if (!["overlay", "baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation", "libsignal_log_aggregation", "signal_retry_yield"].includes(plan.deployMode)) throw new Error("unapproved_build_mode");
   const signalAggregation = plan.deployMode === "libsignal_log_aggregation";
   const balanced = plan.deployMode === "baileys_balanced_buffer_patch";
   const bootstrapObservation = plan.deployMode === "baileys_bootstrap_observation";
-  const special = signalAggregation || plan.deployMode === "baileys_buffer_patch" || balanced || bootstrapObservation;
-  const profile = signalAggregation ? LIBSIGNAL_LOG_PROFILE : bootstrapObservation ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : balanced ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
+  const signalRetry = plan.deployMode === "signal_retry_yield";
+  const special = signalRetry || signalAggregation || plan.deployMode === "baileys_buffer_patch" || balanced || bootstrapObservation;
+  const profile = signalRetry ? SIGNAL_RETRY_PROFILE : signalAggregation ? LIBSIGNAL_LOG_PROFILE : bootstrapObservation ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : balanced ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
   if (special && (plan.baseSha !== profile.baseSha ||
       JSON.stringify(plan.runtimeFiles) !== JSON.stringify(Object.keys(profile.runtimeHashes).sort())))
     throw new Error("exact_hotfix_runtime_set_required");
-  if (!special && plan.runtimeFiles.some(file => ["modules/whatsapp/baileys-buffer-hotfix.service.js", ...Object.keys(LIBSIGNAL_LOG_PROFILE.runtimeHashes)].includes(file)))
+  if (!special && plan.runtimeFiles.some(file => ["modules/whatsapp/baileys-buffer-hotfix.service.js", ...Object.keys(LIBSIGNAL_LOG_PROFILE.runtimeHashes), ...Object.keys(SIGNAL_RETRY_PROFILE.runtimeHashes)].includes(file)))
     throw new Error("dependency_patch_mode_required");
   return [`FROM ${baseTag}`, "USER root",
     ...plan.runtimeFiles.map(file => `COPY --chown=node:node ${normalizeRuntimePath(file)} /app/${normalizeRuntimePath(file)}`),
-    ...(special ? [signalAggregation
+    ...(special ? [signalRetry
+      ? "RUN node /app/modules/whatsapp/g69-signal-recovery.cjs --apply /app"
+      : signalAggregation
       ? "RUN node /app/scripts/apply-libsignal-log-aggregation.cjs --apply /app"
       : bootstrapObservation
       ? `RUN node -e "require('/app/modules/whatsapp/baileys-buffer-hotfix.service.js').applyPatch({rootDir:'/app'}); require('/app/modules/whatsapp/baileys-balanced-buffer-patch.js').applyPatch({rootDir:'/app'})"`
@@ -404,6 +430,15 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
   }
   runtimeFiles.sort();
   const bufferProfile = !bootstrapObservationProfile && changes.some(change => change.file === "modules/whatsapp/baileys-buffer-hotfix.service.js");
+  const retryProfile = changes.some(change => Object.hasOwn(SIGNAL_RETRY_PROFILE.runtimeHashes, change.file));
+  if (retryProfile) {
+    blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles, {
+      ...SIGNAL_RETRY_PROFILE, unchangedBuildHashes: {
+        ...LIBSIGNAL_LOG_PROFILE.unchangedBuildHashes, ...LIBSIGNAL_LOG_PROFILE.runtimeHashes,
+        ...SIGNAL_RETRY_PROFILE.addedTestHashes, "modules/whatsapp/socket-listener-lifecycle.service.js": "f9950095f0594c580f9c667dfcded896ab1cbbc9aaf68bedf815286788d7315a"
+      }
+    }));
+  }
   if (signalAggregationProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles, LIBSIGNAL_LOG_PROFILE));
   if (bootstrapObservationProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles, BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE));
   else if (bufferProfile) blocked.push(...validateBufferProfile(repo, base, source, runtimeFiles));
@@ -419,7 +454,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
     sourceSha: source,
     baseSha: base,
     validation: blocked.length ? "BLOCKED" : "PASS",
-    deployMode: ciUniversalAnchor ? "none" : signalAggregationProfile ? "libsignal_log_aggregation" : releaseMode === "full_image" ? "full_image" : bootstrapObservationProfile ? "baileys_bootstrap_observation" : balancedProfile ? "baileys_balanced_buffer_patch" : bufferProfile ? "baileys_buffer_patch" : runtimeFiles.length ? "overlay" : "none",
+    deployMode: ciUniversalAnchor ? "none" : retryProfile ? "signal_retry_yield" : signalAggregationProfile ? "libsignal_log_aggregation" : releaseMode === "full_image" ? "full_image" : bootstrapObservationProfile ? "baileys_bootstrap_observation" : balancedProfile ? "baileys_balanced_buffer_patch" : bufferProfile ? "baileys_buffer_patch" : runtimeFiles.length ? "overlay" : "none",
     runtimeFiles,
     ignoredFiles,
     blocked
@@ -588,6 +623,10 @@ function testMatrix(plan) {
       "tests/deploy-backend-compose-image-validation.test.cjs",
       "tests/deploy-backend-manual-diagnostics.test.cjs"
     ]) add(`deploy:${path.basename(file)}`, file, process.execPath, [file], false, true);
+  }
+  if (plan.deployMode === "signal_retry_yield") {
+    for (const file of ["tests/g69-signal-recovery.test.cjs", "tests/whatsapp-closed-queue.test.cjs", "tests/signal-aggregation-incident.test.cjs"])
+      add("signal:" + path.basename(file), file, process.execPath, [file], false);
   }
   if (plan.deployMode === "libsignal_log_aggregation") {
     for (const file of ["tests/signal-aggregation-incident.test.cjs", "tests/guardian-libsignal-profile.test.cjs"])
@@ -800,9 +839,9 @@ function main() {
       console.log(Object.entries(RADAR_INGRESS_FULL_IMAGE_PROFILE.runtimeChanges).map(([file, status]) => `${file}=${status}`).join(","));
     }
     else if (["dependencies-before", "dependencies-after"].includes(args.format)) {
-      if (plan.validation !== "PASS" || !["baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation", "libsignal_log_aggregation"].includes(plan.deployMode)) throw new Error("dependency_profile_required");
+      if (plan.validation !== "PASS" || !["baileys_buffer_patch", "baileys_balanced_buffer_patch", "baileys_bootstrap_observation", "libsignal_log_aggregation", "signal_retry_yield"].includes(plan.deployMode)) throw new Error("dependency_profile_required");
       const key = args.format.endsWith("before") ? "before" : "after";
-      const profile = plan.deployMode === "libsignal_log_aggregation" ? LIBSIGNAL_LOG_PROFILE : plan.deployMode === "baileys_bootstrap_observation" ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : plan.deployMode === "baileys_balanced_buffer_patch" ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
+      const profile = plan.deployMode === "signal_retry_yield" ? SIGNAL_RETRY_PROFILE : plan.deployMode === "libsignal_log_aggregation" ? LIBSIGNAL_LOG_PROFILE : plan.deployMode === "baileys_bootstrap_observation" ? BAILEYS_BOOTSTRAP_OBSERVATION_PROFILE : plan.deployMode === "baileys_balanced_buffer_patch" ? BALANCED_BUFFER_PROFILE : BAILEYS_BUFFER_PROFILE;
       for (const [file, hashes] of Object.entries(profile.dependencies)) console.log(`${file}\t${hashes[key]}`);
     }
     else console.log(JSON.stringify(plan, null, 2));
@@ -838,6 +877,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  SIGNAL_RETRY_PROFILE,
   LIBSIGNAL_LOG_PROFILE,
   validateBufferProfile,
   BALANCED_BUFFER_PROFILE,

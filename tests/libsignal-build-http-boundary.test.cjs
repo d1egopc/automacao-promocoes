@@ -16,7 +16,7 @@ const cases=[
  ['extra runtime cannot select the exception',{build_only:'true',guardian_mode:'libsignal_log_aggregation',guardian_runtime:runtime+',index.js'},false,0]
 ];
 for(const [name,env,ok,calls] of cases)t(name,()=>{const temp=fs.mkdtempSync(path.join(os.tmpdir(),'closed-http-fixture-'));try{const file=path.join(temp,'calls'),shell=p=>p.replaceAll('\\','/'),bash=process.platform==='win32'?String.raw`C:\Program Files\Git\bin\bash.exe`:'bash';const code='set -euo pipefail\ncurl() { printf x >> "$CALLS"; if [[ "$HTTP" == 200 ]]; then printf 200; else return 28; fi; }\n'+input+gate;const r=cp.spawnSync(bash,['-c',code],{env:{...process.env,BASE_SHA:base,BASE_IMAGE:image,guardian_runtime:runtime,HTTP:'fail',CALLS:shell(file),...env},encoding:'utf8'});a.equal(r.status===0,ok,r.stderr);a.equal(fs.existsSync(file)?fs.readFileSync(file).length:0,calls)}finally{fs.rmSync(temp,{recursive:true,force:true})}});
-t('only the exact approved builder bytes are accepted',()=>a.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'a1b28e3752c2bd9dbe954700659f0934d521c371b7b0578317e818dfa566efa5'));
+t('only the exact approved builder bytes are accepted',()=>a.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),'7762054d6a13c99700cd59c98f3e51f23d1aab5fa33a4957187c7530853035d6'));
 
 // G68. Exercise the actual shell boundary and workflow against the PR 92 tree.
 const queueFile='modules/whatsapp/socket-listener-lifecycle.service.js', queueBase='38b1bd309e6341a3bbfedc50f213aa7bf68f9c1f', queueImage='sha256:38111dff0021c65d707412840bc9d2f6f72324e992c094afbbcf716a7eceeb62';
@@ -37,7 +37,7 @@ function runQueue(body,overrides={}){
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 }
 t('G68 approved builder + signed export are pinned',()=>{
-  a.equal(require('node:crypto').createHash('sha256').update(workflow).digest('hex'),'7a3713dd37570ffc73d80e991cfcc32b2bd408e20fe3025fc66b79840fef2e7a');
+  a.equal(require('node:crypto').createHash('sha256').update(workflow).digest('hex'),'b29f7efa26ab1db0b6e74d4e77651c2e07a64e5a98fcf7cadfd0835422511093');
   const r=runQueue(gate+'\ntest "$g68_queue_build" = true');a.equal(r.status,0,r.stderr);
   const w=runQueue(afterSign);a.equal(w.status,0,w.stderr);a.match(w.stdout,/publication=NOT_EXECUTED/);a.doesNotMatch(w.stdout,/CONTINUE/);
 });

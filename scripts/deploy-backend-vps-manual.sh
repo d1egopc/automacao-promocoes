@@ -60,7 +60,7 @@ git -C "$source_dir" diff --check "$BASE_SHA" "$SOURCE_SHA"
 deploy_stage=validate_runtime_allowlist
 guardian_runtime="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode "$image_strategy" --format value)"
 guardian_mode="$(node "$GITHUB_WORKSPACE/scripts/guardian-v1.cjs" prepare --repo "$source_dir" --base "$BASE_SHA" --source "$SOURCE_SHA" --release-mode "$image_strategy" --format mode)"
-[[ "$guardian_mode" == overlay || "$guardian_mode" == full_image || "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation || "$guardian_mode" == libsignal_log_aggregation ]]
+[[ "$guardian_mode" == overlay || "$guardian_mode" == full_image || "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_balanced_buffer_patch || "$guardian_mode" == baileys_bootstrap_observation || "$guardian_mode" == libsignal_log_aggregation || "$guardian_mode" == signal_retry_yield ]]
 if [[ "$guardian_mode" == libsignal_log_aggregation ]]; then
   test "$build_only" = true
   test "$BASE_SHA" = 3fae6900069f0cb0fe41f3e3e94475c342af2895
@@ -161,6 +161,14 @@ if [[ "$build_only" == true && "$guardian_mode" == overlay &&
   git -C "$source_dir" merge-base --is-ancestor d0ed9d251b98b3d1092f6fc217e948b1acd0ed6f "$SOURCE_SHA"
   test "$(sha256sum "$source_dir/$guardian_runtime" | cut -d' ' -f1)" = f9950095f0594c580f9c667dfcded896ab1cbbc9aaf68bedf815286788d7315a
   g68_queue_build=true
+elif [[ "$guardian_mode" == signal_retry_yield ]]; then
+  test "$build_only" = true
+  test "$BASE_SHA" = ba46307160bf9d7de77ef489f25f2036981809f1
+  test "$BASE_IMAGE" = sha256:960b059ce0a84a89487a487033c8a0c68e69a280aac3af6ec4a48fd684dadd79
+  test "$guardian_runtime" = modules/whatsapp/g69-signal-recovery.cjs
+  test "$(sha256sum "$source_dir/$guardian_runtime" | cut -d' ' -f1)" = b90b57e2f6b1d952576083f3bf8ecc2b663f98e5218fcdaf0075a72be8e27ca0
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc
 elif [[ "$build_only" != true || "$guardian_mode" != libsignal_log_aggregation ]]; then
   test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200
 fi
@@ -388,7 +396,7 @@ fi
 candidate_id="$(docker image inspect -f '{{.Id}}' "$candidate_tag")"
 [[ "$candidate_id" =~ ^sha256:[0-9a-f]{64}$ ]]
 docker run --rm --network none --entrypoint node "$candidate_tag" --check /app/index.js
-if [[ "$build_only" == true && ( "$guardian_mode" == overlay || "$guardian_mode" == libsignal_log_aggregation ) ]]; then
+if [[ "$build_only" == true && ( "$guardian_mode" == overlay || "$guardian_mode" == libsignal_log_aggregation || "$guardian_mode" == signal_retry_yield ) ]]; then
   deploy_stage=verify_candidate_runtime_files
   for path in "${approved[@]}"; do
     source_hash="$(git -C "$source_dir" show "$SOURCE_SHA:$path" | sha256sum | cut -d' ' -f1)"
@@ -431,6 +439,14 @@ if [[ "$guardian_mode" == baileys_buffer_patch || "$guardian_mode" == baileys_ba
   if [[ "$guardian_mode" == baileys_balanced_buffer_patch ]]; then test "$dependency_count" -eq 1; elif [[ "$guardian_mode" == baileys_bootstrap_observation ]]; then test "$dependency_count" -eq 4; else test "$dependency_count" -eq 3; fi
 fi
 
+if [[ "$guardian_mode" == signal_retry_yield ]]; then
+  deploy_stage=verify_signal_retry_yield
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 1c36c2b48b39b95785d6fee817d413c65577e26aafddbeddb61ff0f581b74c4f
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = 5091546d0ae5e32f2b9ca2d02da28829f0554c78d554a1d89a044a3a89e01c1c
+  test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" /app/modules/whatsapp/signal-aggregation.cjs | cut -d' ' -f1)" = 13c4567958dceb9ba44dbae5ca821aeaf414b2857b3386d17080bcbb10ab2ca3
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" "/app/$guardian_runtime" --check /app
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$candidate_id" -e 'require("/app/node_modules/libsignal/src/session_cipher.js");require("/app/modules/whatsapp/signal-aggregation.cjs");import("file:///app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js").then(m=>{if(typeof m.makeMessagesRecvSocket!=="function") process.exitCode=1})'
+fi
 if [[ "$g68_queue_build" == true ]]; then
   deploy_stage=verify_g68_closed_queue
   test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$candidate_id" "/app/$guardian_runtime" | cut -d' ' -f1)" = f9950095f0594c580f9c667dfcded896ab1cbbc9aaf68bedf815286788d7315a
