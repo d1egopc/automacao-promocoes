@@ -27360,6 +27360,7 @@ const mensageiroOriginalCredits = new V4Credits({ repository: mensageiroV4Reposi
   // Pix/courtesy own renewal. The transactional Universal reservation validates
   // the current funding source; sending must never reset a sourced balance.
   authorizeOriginal: args => mensageiroV4Repository.call("authorize_original", args) });
+mensageiroOriginalCredits.registrarAutomacao = mensageiro.registrarMensagemAutomaticaAtendimento;
 let mensageiroOriginalRecovery;
 function recuperarCreditosMensageiroOriginal() {
   if (!mensageiroOriginalRecovery) mensageiroOriginalRecovery = mensageiroOriginalCredits.recover({ discover: true })
@@ -27410,7 +27411,7 @@ function protegerTransporteMensageiroOriginal({ clienteId, sessaoId, perfilId, v
         revalidate: async () => { if (!contextValid() || !(await mensageiroV4Repository.call("authorize_original", args))) throw new Error("context_changed");
           if (card === "attendance" && typeof validarAtendimento === "function") await validarAtendimento(); },
         transport: async (payload, transportOptions) => {
-          mensageiro.registrarMensagemAutomaticaAtendimento({workspaceId:clienteId,sessionId:sessaoId,messageId:transportOptions?.messageId});
+          mensageiroOriginalCredits.registrarAutomacao?.({workspaceId:clienteId,sessionId:sessaoId,messageId:transportOptions?.messageId});
           try { return await target.sendMessage(destination, payload, transportOptions); }
           catch (error) {
             const stack = String(error?.stack || "");
