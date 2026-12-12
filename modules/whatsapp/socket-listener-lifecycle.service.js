@@ -23,6 +23,56 @@ function criarEstadoListeners(sock) {
   return sock.__optimusListeners;
 }
 
+// Baileys 6.7.22 schedules encrypted CB:message work synchronously on its
+// processingMutex. That FIFO outlives ws.close(). Mark only this dispatch,
+// never receipts, app state, notifications or work already running.
+const guardedSockets = new WeakSet();
+function protegerFilaDeEntrada(sock, isCurrent, sessaoId, socketGeracao, logger) {
+  const { ws, processingMutex: queue } = sock;
+  const event = "CB:message";
+  if (guardedSockets.has(sock) || typeof ws?.emit !== "function" ||
+      typeof ws.listeners !== "function" || typeof queue?.mutex !== "function") return;
+  if (!Object.isExtensible(ws) || Object.getOwnPropertyDescriptor(queue, "mutex")?.writable !== true ||
+      Object.getOwnPropertyDescriptor(ws, "emit")?.writable === false) return;
+  const listeners = ws.listeners(event);
+  if (listeners.length !== 1) return;
+  const native = listeners[0], emit = ws.emit, mutex = queue.mutex;
+  let dispatch = false, cancelled = 0;
+  function scopedEmit(name, ...args) {
+    const previous = dispatch;
+    try {
+      dispatch = false;
+      if (this === ws && name === event && Array.isArray(args[0]?.content)) {
+        const current = ws.listeners(event);
+        dispatch = current.length === 1 && current[0] === native &&
+          args[0].content.some(part => part?.tag === "enc" &&
+            ["msg", "pkmsg", "skmsg"].includes(part.attrs?.type));
+      }
+      return emit.call(this, name, ...args);
+    } finally {
+      dispatch = previous;
+    }
+  }
+  function scopedMutex(work, ...args) {
+    if (!dispatch || this !== queue || typeof work !== "function")
+      return mutex.call(this, work, ...args);
+    dispatch = false;
+    return mutex.call(this, function (...params) {
+      if (ws.isClosed !== true || isCurrent()) return work.apply(this, params);
+      // No ACK, retry, synthetic ciphertext error or state write on a dead
+      // transport. Return through Baileys' normal completion/buffer flush.
+      if (++cancelled === 1) setImmediate(() => {
+        const sessionRef = createHash("sha256").update(String(sessaoId)).digest("hex").slice(0, 12);
+        logger?.log?.("[WHATSAPP-CLOSED-QUEUE]", JSON.stringify({ sessionRef, socketGeracao, cancelled }));
+        cancelled = 0;
+      });
+    }, ...args);
+  }
+  queue.mutex = scopedMutex;
+  ws.emit = scopedEmit;
+  guardedSockets.add(sock);
+}
+
 function marcarSocketAtual({ sessoes = {}, geracoes = {}, sessaoId = "", sock, logger = console, motivo = "" } = {}) {
   if (!sessaoId || !sock) {
     return { ok: false, motivo: "sessao_ou_socket_ausente" };
@@ -39,6 +89,7 @@ function marcarSocketAtual({ sessoes = {}, geracoes = {}, sessaoId = "", sock, l
   });
 
   sessoes[sessaoId] = sock;
+  protegerFilaDeEntrada(sock, () => socketEhAtual(sessoes, sessaoId, sock), sessaoId, socketGeracao, logger);
 
   logger?.log?.("[WHATSAPP-SOCKET-ATUAL]", JSON.stringify({
     sessaoId,
