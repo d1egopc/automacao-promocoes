@@ -18,3 +18,4 @@ jobs:
           test "$(sha256sum builder-reconciliado.sh | cut -d ' ' -f1)" = 7e0212c352e196d390d3a01fc93405b52d80ad727aecbd0a6e889e6773571f1d
           bash -n builder-reconciliado.sh
           node --test reconciliation.test.cjs
+          python3 -B installer.test.py
