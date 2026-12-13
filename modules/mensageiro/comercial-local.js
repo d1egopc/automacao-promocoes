@@ -81,7 +81,7 @@ async function confirmarOfertas(workspaceId,itens,deps={}) {
    FROM engine_ofertas o
    JOIN engine_universal_queue_items q ON q.oferta_id=o.id AND q.workspace_id=$2 AND q.terminal_at IS NULL
    JOIN engine_operation_state s ON s.id=1 AND s.mode='UNIVERSAL' AND s.operation_epoch_started_at=q.operation_epoch_started_at
-   WHERE o.id=ANY($1::bigint[]) AND o.status IN ('importada','oferta_criada')
+   WHERE o.id=ANY($1::bigint[]) AND o.status IN ('importada','oferta_criada','fila')
    AND EXISTS (SELECT 1 FROM engine_jobs_cliente j WHERE j.id=q.job_id AND j.oferta_id=o.id
      AND j.cliente_id=$2 AND j.status='oferta_criada')`,[ids,workspaceId]);
  if(!r?.ok || !Array.isArray(r.resultado?.rows))throw Error("consulta_comercial_indisponivel");
