@@ -1,0 +1,2 @@
+DROP INDEX CONCURRENTLY public.idx_auto_clean_uq_evento_id_v1;
+DROP INDEX CONCURRENTLY public.idx_auto_clean_links_age_id_v1;
