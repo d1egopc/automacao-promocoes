@@ -1,0 +1,30 @@
+name: Mensageiro Comercial CI somente testes
+on:
+  push:
+    branches: [validation/mensageiro-comercial]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Conversas e protecoes existentes
+        run: >-
+          node --test tests/mensageiro-comercial-dialogo.test.cjs
+          tests/mensageiro-comercial-busca.test.cjs
+          tests/mensageiro-local-conversation.test.cjs
+          tests/mensageiro-context-continuity.test.cjs
+          tests/mensageiro-native-human-control.test.cjs
+          tests/mensageiro-atendimento-perfil-pv.test.cjs
+          tests/mensageiro-adapter-transport-isolation.test.cjs
+          tests/ofertas-v2-achados-listas.test.js

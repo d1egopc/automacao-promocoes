@@ -89,10 +89,18 @@ function responderLocal(texto,valor={},contexto={}) {
   const resposta=(conteudo,patch={})=>({...base,respostas:[{tipo:"texto",conteudo,delaySegundos:0}],...patch});
   const humano=()=>resposta("Não tenho essa informação confirmada. Vou deixar esta conversa para um atendente.",{humano:true});
   if(intencao==="humano")return resposta("Claro. Vou deixar esta conversa para um atendente.",{humano:true});
+  if(!config.catalogo.length && pending?.tipo==="produto" && intencao==="desconhecida") {
+    if(!pending.produto) return resposta("Tem alguma preferência de tamanho, modelo ou faixa de preço?",{
+      assunto:"produto",pendencia:{...pending,produto:textoCurto(texto,120),tentativas:2}});
+    return resposta("Ainda não consigo confirmar uma oferta para esse produto. Quer procurar outro item ou falar com um atendente?",{
+      assunto:"produto",pendencia:{tipo:"assunto",tentativas:1}});
+  }
   if(intencao==="saudacao"||intencao==="apresentacao")return resposta(`${config.tom==="informal"?"Oi!":"Olá!"}${nome?` Você está falando com o atendimento de ${nome}.`:""} Como posso ajudar?`,{pendencia:pending,assunto:pending?contexto.assunto:base.assunto});
   if(intencao==="agradecimento")return resposta(config.tom==="objetivo"?"À disposição.":"Por nada! Se precisar de mais alguma informação, estou à disposição.");
   if(intencao==="despedida")return resposta("Até mais! Obrigado pelo contato.",{produtoId:"",assunto:""});
   if(intencao==="negativa")return resposta("Tudo bem. Como posso ajudar?",{produtoId:"",assunto:""});
+  if(!config.catalogo.length && ["preco","interesse","disponibilidade","desconto","catalogo"].includes(intencao))
+    return resposta("Claro! Qual produto você está procurando?",{assunto:"produto",produtoId:"",pendencia:{tipo:"produto",intencao:"interesse",tentativas:1,opcoes:[]}});
   if(intencao==="catalogo")return config.catalogo.length?resposta(`Temos estas opções cadastradas:\n${config.catalogo.map(p=>`• ${p.nome}`).join("\n")}\nSobre qual você gostaria de saber?`,{assunto:"produto"}):humano();
   if(!pending && intencao==="confirmacao" && contexto.assunto && contexto.assunto!=="produto")
     return resposta("Certo. Posso ajudar com mais alguma informação?",{assunto:contexto.assunto});

@@ -27,7 +27,7 @@ test("biblioteca brasileira interpreta expressões, abreviações e pequenos err
  const produto=local.responderLocal("preço da Vara de Pesca Azul",negocio);a.match(produto.respostas[0].conteudo,/120,00/);a.equal(produto.produtoId,"vara");
  a.match(local.responderLocal("e a disponibilidade?",negocio,produto).respostas[0].conteudo,/sob consulta/);
  a.equal(local.responderLocal("tem desconto?",negocio).humano,true);
- a.equal(local.responderLocal("qual valor?",{nomeEmpresa:"Outra"}).humano,true);
+ a.notEqual(local.responderLocal("qual valor?",{nomeEmpresa:"Outra"}).humano,true);
  a.doesNotMatch(local.responderLocal("qual valor?",{}).respostas[0].conteudo,/R\$/);
 });
 
@@ -125,4 +125,16 @@ test("Manual isolado não cria gatilhos novos nem respostas inteligentes",async(
  a.equal(s.sent.length,0,"somente palavras cadastradas respondem no modo Manual isolado");
  a.notEqual((await control(args("get",{groupId:contact,contactId:contact}))).humanPaused,true);
  await send("oi",s,{key:{remoteJid:contact}});a.equal(s.sent[0].payload.text,"Manual confirmado");
+});
+
+test("busca comercial mantém prioridade manual, contexto e escopo",async()=>{
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,visitas=[];
+ comercial.buscarAchados=(w)=>{visitas.push(w);return [{titulo:"Smart TV Samsung 55 polegadas",precoAtual:1800,urlProduto:"https://example.com/tv"}];};
+ try {
+  config({inteligencia:{},delaySegundos:0});const s=sock(),contact="5511999999871@s.whatsapp.net";
+  await send("oi",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal(s.sent[0].payload.text,"Manual confirmado");a.equal(visitas.length,0);
+  await send("Tem promoção?",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.match(s.sent.at(-1).payload.text,/produto/i);
+  await send("quero televisão samsung 55",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.match(s.sent.at(-1).payload.text,/Samsung/);a.deepEqual(visitas,["ws"]);
+  await send("quero um atendente",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal((await control(args("get",{groupId:contact,contactId:contact}))).humanPaused,true);
+ } finally {comercial.buscarAchados=original;}
 });
