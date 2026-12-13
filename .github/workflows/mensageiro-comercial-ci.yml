@@ -1,0 +1,47 @@
+name: Mensageiro Comercial CI somente testes
+on:
+  push:
+    branches: [validation/mensageiro-comercial]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: mensageiro_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["55440:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mensageiro_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Conversas e protecoes existentes
+        run: >-
+          node --test tests/mensageiro-comercial-dialogo.test.cjs
+          tests/mensageiro-comercial-busca.test.cjs
+          tests/mensageiro-local-conversation.test.cjs
+          tests/mensageiro-context-continuity.test.cjs
+          tests/mensageiro-native-human-control.test.cjs
+          tests/mensageiro-atendimento-perfil-pv.test.cjs
+          tests/mensageiro-adapter-transport-isolation.test.cjs
+          tests/ofertas-v2-achados-listas.test.js
+      - name: Estado comercial no PostgreSQL descartável
+        env:
+          CI_FIXTURE_PG: "1"
+        run: node --test tests/mensageiro-comercial-engine.postgres.test.cjs tests/mensageiro-comercial-fonte.postgres.test.cjs
+      - name: Guardião sobre base G73
+        run: node scripts/guardian-v1.cjs validate --base 3bf5db3fb864f3749a2404b2afe77c35c3284a1c --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"

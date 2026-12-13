@@ -845,7 +845,7 @@ async function controlarHumanoAtendimento({clienteId,perfilId,contatoId,pausado,
   return resultado;
 }
 async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mensagem,planoLiberado=false,
-  configOverride=null,protegerTransporte=null,exigirTransporteAutorizado=false,controleConversa=null,tokenAtendimento=null}={}) {
+  configOverride=null,protegerTransporte=null,exigirTransporteAutorizado=false,controleConversa=null,tokenAtendimento=null,getIntegracaoCliente=null}={}) {
   let token,chaveFila,historicoContexto;
   try {
     if(tokenAtendimento?.cancelada)return;
@@ -930,7 +930,20 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
           if(faq){gatilho={...faq,palavrasObrigatorias:[texto],palavrasOpcionais:[],tipoCorrespondencia:"exato"};patch.pendencia=null;}}
         if(gatilho){const ctxFaq=responderLocal(texto,atendimento.inteligencia,contexto);patch={...patch,assunto:ctxFaq.assunto,produtoId:ctxFaq.produtoId,pendencia:null};}
         if(!gatilho && controleConversa){
-          const resposta=responderLocal(texto,atendimento.inteligencia,contexto);
+          let resposta=responderLocal(texto,atendimento.inteligencia,contexto);
+          const comercial=require("./comercial-local");
+          if(typeof getIntegracaoCliente==="function" && (resposta.humano || resposta.pendencia || resposta.intencao==="saudacao") && comercial.analisar(texto,contexto)) {
+            try {
+              const estoque=comercial.buscarAchados(clienteId,getIntegracaoCliente,{}, {texto,contexto});
+              const candidatos=comercial.selecionar({texto,contexto,itens:estoque}).resultados;
+              const itens=await comercial.confirmarOfertas(clienteId,candidatos);
+              await validar();
+              resposta=comercial.criarResposta({texto,contexto,itens});
+            } catch {
+              resposta={intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia:contexto.pendencia||null,
+                respostas:[{tipo:"texto",conteudo:"Não consegui consultar as ofertas agora. Podemos tentar novamente em instantes?",delaySegundos:0}]};
+            }
+          }
           patch={assunto:resposta.assunto,produtoId:resposta.produtoId,pendencia:resposta.pendencia||null};handoff=resposta.humano===true;
           const hash=require("node:crypto").createHash("sha256").update(JSON.stringify(resposta.respostas)).digest("hex");
           if(contexto.lastResponseHash===hash&&Date.now()-(contexto.lastResponseAt||0)<Math.max(1,atendimento.cooldownMinutos||10)*60000)return;

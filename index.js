@@ -35398,7 +35398,7 @@ registrarListenerUnicoSocket({
         }).catch(()=>console.warn("[MENSAGEIRO-HUMANO]","observation_failed"));
       } else if (!mensagem?.key?.fromMe && !String(mensagem?.key?.remoteJid || "").endsWith("@g.us")) {
         void mensageiro.tratarMensagemPrivadaAtendimento({ clienteId:clienteIdMensageiro, sessaoId:id, sock, mensagem,
-          planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro), exigirTransporteAutorizado:true,
+          planoLiberado:clienteTemRecursoMensageiro(clienteIdMensageiro), exigirTransporteAutorizado:true, getIntegracaoCliente,
           controleConversa: args => mensageiro.controlarConversaAtendimento({...args,estadoLegado:mensageiroV3Routes.store.state}),
           protegerTransporte: args => protegerTransporteMensageiroOriginal({ ...args, clienteId:clienteIdMensageiro, sessaoId:id })
         }).catch(e=>console.warn("[MENSAGEIRO-ATENDIMENTO-ERRO]",e?.message||"handler_failed"));
