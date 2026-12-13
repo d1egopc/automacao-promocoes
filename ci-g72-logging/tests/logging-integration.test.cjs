@@ -12,7 +12,7 @@ const release={id:'auto-fixture',baseSha:'a'.repeat(40),sourceSha:'b'.repeat(40)
 const targetLog={Type:'json-file',Config:{'max-size':'128m','max-file':'32'}};
 const modelLog={driver:'json-file',options:{'max-size':'128m','max-file':'32'}};
 
-function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFails=false,unauthorizedDelta=false}={}){
+function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFails=false,unauthorizedDelta=false,noContinuity=false}={}){
  const dir='/fixture',compose=dir+'/compose.yml',override=dir+'/backend-release.yml';
  const files={[compose]:'services: fixture\n',[override]:'services:\n  backend:\n    image: '+base.ref+'\n',[dir+'/fence']:'fixture'};
  const flags={UNIVERSAL_PRESSURE_MODE:'active',SOLENOID_UNIVERSAL_MODE:'active',DEMAND_SCHEDULER_UNIVERSAL_MODE:null};
@@ -80,7 +80,7 @@ function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFai
  let op={id:'12345678-1234-1234-1234-123456789012',phase:'open',generation:72,epoch,target:base.digest,
   sourceSha:release.baseSha,release:{sourceSha:release.baseSha},gateRoot:{operationId:'root'},gateContinuation:{operationId:'prior'},before:start,desired:flags};
  const journal={read:()=>op,write:value=>{op=value}};
- const controller=deployment.createDeployment({host,continuity,journal,audit(){},wait:async()=>{},healthAttempts:1});
+ const controller=deployment.createDeployment({host,continuity:noContinuity?undefined:continuity,journal,audit(){},wait:async()=>{},healthAttempts:1});
  return {controller,journal,getApp:()=>app,getFiles:()=>files,getFence:()=>fence,changed};
 }
 
@@ -91,6 +91,10 @@ test('publicacao protegida atualiza imagem, logging e continuidade',async()=>{
 });
 test('delta externo ao logging bloqueia a publicacao antes de qualquer troca',async()=>{
  const f=fixture({unauthorizedDelta:true});await assert.rejects(f.controller.publish(release),/logging_delta_outside_scope/);
+ assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
+});
+test('transicao exige continuidade existente antes de qualquer troca',async()=>{
+ const f=fixture({noContinuity:true});await assert.rejects(f.controller.publish(release),/logging_continuity_required/);
  assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
 });
 test('falha na ativacao recupera imagem base preservando logging e continuidade',async()=>{
