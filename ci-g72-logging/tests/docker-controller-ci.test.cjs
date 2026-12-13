@@ -53,7 +53,9 @@ test('controlador e continuidade executam ativacao e rollback com Docker real de
     if(action==='release')fence={...fence,state:'OPEN'};
     return {status:0,stdout:'OP_MAINTENANCE_RESULT '+JSON.stringify(fence)};
    }
-   return cp.spawnSync(exe,args,opts);
+   const result=cp.spawnSync(exe,args,opts);
+   if(result.status!==0)console.log('DOCKER_FIXTURE_FAILURE',JSON.stringify({args,status:result.status,stderr:result.stderr,error:result.error?.message}));
+   return result;
   }
   const hostModule={exports:{}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../ops/maintenance/docker-host.cjs'),'utf8'),
