@@ -23,11 +23,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Benchmark com dados sintéticos
+      - name: Validação integrada em PostgreSQL descartável
         run: |
           python3 -m venv "$RUNNER_TEMP/pg-lab"
           "$RUNNER_TEMP/pg-lab/bin/pip" install --disable-pip-version-check psycopg2-binary==2.9.10
-          "$RUNNER_TEMP/pg-lab/bin/python" -u tests/auto-clean-g72/benchmark.py --postflight
+          npm install --prefix "$RUNNER_TEMP/pg-node" --no-audit --no-fund --ignore-scripts pg@8.13.3
+          NODE_PATH="$RUNNER_TEMP/pg-node/node_modules" "$RUNNER_TEMP/pg-lab/bin/python" -u tests/auto-clean-g72/verify_stages.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
