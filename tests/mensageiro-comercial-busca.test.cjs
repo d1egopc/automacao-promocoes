@@ -13,3 +13,7 @@ test("revalida o estado e o preço no Engine no escopo correto",async()=>{
  a.deepEqual(got,[xs[0]]);a.deepEqual(received.params,[["1","2","3"],"a"]);a.match(received.sql,/j\.cliente_id=\$2/);a.match(received.sql,/o\.status IN/);
  await a.rejects(()=>c.confirmarOfertas("a",xs,{query:async()=>({ok:false})}),/indisponivel/);
 });
+test("interpreta orçamento brasileiro sem confundir centavos e milhares",()=>{
+ a.equal(c.analisar("quero televisão até R$ 2.000,00").max,2000);
+ a.equal(c.analisar("quero televisão até 1,5 mil").max,1500);
+});

@@ -5,14 +5,16 @@ const STOP = new Set("a o as os um uma de da do das dos para por com em no na e 
 const ALIASES = {tv:"televisao",tvs:"televisao",televisor:"televisao",televisores:"televisao",tela:"televisao",geladeira:"refrigerador"};
 function tokens(s){return normalizarFrase(s).split(" ").filter(Boolean).map(x=>ALIASES[x]||x).filter(x=>x.length>1&&!STOP.has(x));}
 function pequeno(a,b){if(a===b)return true;if(a.length<5||b.length<5||Math.abs(a.length-b.length)>1)return false;let i=0,j=0,n=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;}else{if(++n>1)return false;if(a.length>=b.length)i++;if(b.length>=a.length)j++;}}return n+(i<a.length||j<b.length?1:0)<=1;}
-function orcamento(t){const s=normalizarFrase(t);const m=s.match(/\b(?:ate|no maximo|no valor de)\s*(?:rs\s*)?(\d+(?:[.,]\d+)?)\s*(mil)?\b/);if(!m)return null;const n=Number(m[1].replace(",","."))*(m[2]?1000:1);return Number.isFinite(n)&&n>0&&n<1e8?n:null;}
+const PADRAO_ORCAMENTO=/\b(?:ate|no maximo|no valor de)\s*(?:r\$\s*|rs\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(mil)?\b/i;
+function textoOrcamento(t){return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
+function orcamento(t){const m=textoOrcamento(t).match(PADRAO_ORCAMENTO);if(!m)return null;const n=Number(m[1].replace(/\./g,"")+"."+(m[2]||"0"))*(m[3]?1000:1);return Number.isFinite(n)&&n>0&&n<1e8?n:null;}
 function analisar(texto,contexto={}){
  const intent=interpretar(texto,contexto).intencao;
  if(["humano","saudacao","agradecimento","despedida","pagamento","entrega","localizacao","negativa"].includes(intent))return null;
  const pending=["busca_comercial","produto"].includes(contexto.pendencia?.tipo)?contexto.pendencia:null;
  if(intent==="desconhecida"&&!pending&&orcamento(texto)===null&&!/\b(?:quero|procuro|procurando|comprar|preciso|busco|buscar|tem)\b/.test(normalizarFrase(texto)))return null;
  const max=orcamento(texto);
- const semOrcamento=max===null?texto:normalizarFrase(texto).replace(/\b(?:ate|no maximo|no valor de)\s*(?:rs\s*)?\d+(?:[.,]\d+)?\s*(?:mil)?\b/, " ");
+ const semOrcamento=max===null?texto:textoOrcamento(texto).replace(PADRAO_ORCAMENTO," ");
  const ts=tokens(semOrcamento).slice(0,10);
  const detalhes=!!pending && (max!==null || /^\s*\d/.test(normalizarFrase(texto)));
  let termos=detalhes?[...new Set([...(pending.termos||[]),...ts.filter(x=>!/^(mil|reais)$/.test(x))])]:ts;
