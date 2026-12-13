@@ -31,7 +31,7 @@ function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFai
   modelHash:realGates.protectedModel(model(read(override)),true,realGates.KEYS),appHash:realGates.protectedApp(app,true,realGates.KEYS),postgresId:'db',
   composeHashes:{[compose]:sha(read(compose)),[override]:sha(read(override).replace(/^    image:[^\n]*$/gm,'    image: <approved-image>'))},
   envIdentity:{uid:0,gid:0,mode:384},flags});
- const fakeg={...realGates,authority(){},continuation(){return {record:{}}},rootSnapshot(current){return {root:{before:current.before}}}};
+ const fakeg={...realGates,rootSnapshot(current){return {root:{before:current.before}}}};
  function spawn(exe,args,opts={}){
   if(exe==='/usr/bin/curl')return {status:candidateFails&&app.Image===candidate.imageId?28:0,stdout:'200'};
   if(args[0]==='ps')return {status:0,stdout:'app'};
@@ -67,18 +67,24 @@ function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFai
  }});
  const host=hostModule.exports.createDockerHost({directory:dir,project:'fixture',backend:'app',postgres:'db',httpPort:3000,controlImage:base.ref,controlNetwork:'fixture',fenceDbUrlFile:dir+'/fence'});
  const start=before();let bound;
+ const records=new Map();
+ const store={saveContinuation(record){records.set(record.operationId,structuredClone(record));return {operationId:record.operationId,sha256:hostModule.exports.fingerprint(record)}},
+  loadContinuation(id){assert.ok(records.has(id));return records.get(id)}};
  const gateHost={bind(current){bound=current;return this},transition(){return this},read(){return before()},verifyCurrent(current){
+  realGates.authority(current,store);
   const observed=before();for(const k of ['modelHash','appHash','postgresId','composeHashes'])assert.equal(JSON.stringify(observed[k]),JSON.stringify(current.before[k]));
  }};
- const store={saveContinuation(record){return {operationId:record.operationId,sha256:'c'.repeat(64)}}};
  const continuityFile=path.join(__dirname,'../ops/maintenance/gate-image-continuity.cjs');const continuityModule={exports:{}};
  vm.runInNewContext(fs.readFileSync(continuityFile,'utf8'),{module:continuityModule,process,Buffer,require(name){
   if(name==='./universal-gates.cjs')return fakeg;if(name==='./deployment.cjs')return deployment;
   if(name==='./docker-host.cjs')return hostModule.exports;return require(name);
  }});
  const continuity=continuityModule.exports.createImageContinuity({config:{policy:{}},baseHost:host,gateHost,store,rootSnapshot:fakeg.rootSnapshot});
+ const gateRoot={operationId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',requestId:'fixture-root',envHash:'1'.repeat(64)};
+ const prior={version:1,operationId:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',epoch,gateRoot,before:start,desired:flags,release:{base,candidate:base}};
+ const priorRef=store.saveContinuation(prior);
  let op={id:'12345678-1234-1234-1234-123456789012',phase:'open',generation:72,epoch,target:base.digest,
-  sourceSha:release.baseSha,release:{sourceSha:release.baseSha},gateRoot:{operationId:'root'},gateContinuation:{operationId:'prior'},before:start,desired:flags};
+  sourceSha:release.baseSha,release:{sourceSha:release.baseSha},gateRoot,gateContinuation:priorRef,before:start,desired:flags};
  const journal={read:()=>op,write:value=>{op=value}};
  const controller=deployment.createDeployment({host,continuity:noContinuity?undefined:continuity,journal,audit(){},wait:async()=>{},healthAttempts:1});
  return {controller,journal,getApp:()=>app,getFiles:()=>files,getFence:()=>fence,changed};
@@ -106,7 +112,7 @@ test('falha na ativacao recupera imagem base preservando logging e continuidade'
 });
 test('interrupcao antes da drenagem preserva autoridade anterior',async()=>{
  const f=fixture({drainFails:true});await assert.rejects(f.controller.publish(release));
- assert.equal(f.journal.read().phase,'abandoned');assert.equal(f.journal.read().gateContinuation.operationId,'prior');
+ assert.equal(f.journal.read().phase,'abandoned');assert.equal(f.journal.read().gateContinuation.operationId,'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
  assert.deepEqual(f.getApp().HostConfig.LogConfig,{Type:'json-file',Config:{}});assert.deepEqual(f.changed,[]);
 });
 test('interrupcao apos gravar compose recupera a base com logging',async()=>{
