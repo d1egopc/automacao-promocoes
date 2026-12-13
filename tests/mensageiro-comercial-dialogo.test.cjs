@@ -27,4 +27,3 @@ test("mantém o produto entre turnos sem inventar oferta",()=>{
   assert.notEqual(r.humano,true);
   assert.doesNotMatch(saida(r),/R\$\s*\d|https?:\/\//);
 });
-
