@@ -45,6 +45,10 @@ for table in ("engine_ofertas", "engine_universal_queue_items"):
     c.execute("SELECT indexname FROM pg_indexes WHERE schemaname='public' AND tablename=%s", (table,))
     expected = re.findall(r'INDEX (\w+) ON public\.' + table + r' ', catalog)
     assert {r[0] for r in c.fetchall()} == set(expected)
+if "--postflight" in sys.argv:
+    from postflight import diagnose
+    diagnose(c, HERE, ROOT, full, split_jobs)
+    sys.exit(0)
 c.execute((HERE / "seed.sql").read_text())
 c.execute("SELECT (SELECT count(*) FROM engine_ofertas),(SELECT count(*) FROM engine_universal_queue_items)")
 assert c.fetchone() == (333792, 75832)
