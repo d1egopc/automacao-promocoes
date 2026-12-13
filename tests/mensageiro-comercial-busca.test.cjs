@@ -10,7 +10,7 @@ test("erro de digitação encontra oferta",()=>{a.match(c.criarResposta({texto:"
 test("revalida o estado e o preço no Engine no escopo correto",async()=>{
  const xs=[{id:"1",precoAtual:100},{id:"2",precoAtual:200},{id:"3",precoAtual:300}];let received;
  const got=await c.confirmarOfertas("a",xs,{query:async(sql,params)=>{received={sql,params};return {ok:true,resultado:{rows:[{id:"1",preco:"100.00",capturado_em:new Date().toISOString()},{id:"2",preco:"199.00",capturado_em:new Date().toISOString()}]}};}});
- a.deepEqual(got,[xs[0]]);a.deepEqual(received.params,[["1","2","3"],"a"]);a.match(received.sql,/j\.cliente_id=\$2/);a.match(received.sql,/o\.status IN/);
+ a.deepEqual(got,[{...xs[0],cupomConfirmado:""}]);a.deepEqual(received.params,[["1","2","3"],"a"]);a.match(received.sql,/j\.cliente_id=\$2/);a.match(received.sql,/o\.status IN/);
  await a.rejects(()=>c.confirmarOfertas("a",xs,{query:async()=>({ok:false})}),/indisponivel/);
 });
 test("interpreta orçamento brasileiro sem confundir centavos e milhares",()=>{
@@ -24,4 +24,10 @@ test("produto direto não obriga menu e pergunta não comercial não vira busca"
 test("saudação com pedido consulta sem menu",()=>{
  a.match(c.criarResposta({texto:"oi quero televisão samsung",itens:get([offer()])}).respostas[0].conteudo,/Samsung/);
  a.equal(c.analisar("oi tudo bem"),null);
+});
+test("cupom só aparece com validade e prova consistentes",async()=>{
+ const x={id:"1",titulo:"Lanterna Led",urlProduto:"https://example.com/x",precoAtual:100,cupom:"PROMO10"};
+ const row={id:"1",preco:100,capturado_em:new Date().toISOString(),cupom:"PROMO10",cupom_fila:"PROMO10",cupom_expira_em:new Date(Date.now()+60000).toISOString()};
+ const q=async()=>({ok:true,resultado:{rows:[row]}});let out=await c.confirmarOfertas("a",[x],{query:q});a.equal(out[0].cupomConfirmado,"PROMO10");a.match(c.criarResposta({texto:"quero lanterna led",itens:out}).respostas[0].conteudo,/Cupom: PROMO10/);
+ row.cupom_expira_em=new Date(Date.now()-1000).toISOString();out=await c.confirmarOfertas("a",[x],{query:q});a.equal(out[0].cupomConfirmado,"");
 });

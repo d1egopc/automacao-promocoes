@@ -45,7 +45,7 @@ function criarResposta({texto,contexto={},itens=[]}){
  const {busca,resultados}=selecionar({texto,contexto,itens});if(!busca)return null;
  const pendencia={tipo:"busca_comercial",termos:busca.termos,max:busca.max,tentativas:1};
  if(!resultados.length)return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{tipo:"texto",conteudo:"Ainda não encontrei uma oferta confirmada para essa busca. Quer tentar outra marca, modelo ou faixa de preço?",delaySegundos:0}]};
- const lines=resultados.map(item=>`• ${item.titulo}\nR$ ${Number(item.precoAtual).toFixed(2).replace(".",",")}\n${item.urlProduto}`);
+ const lines=resultados.map(item=>`• ${item.titulo}\nR$ ${Number(item.precoAtual).toFixed(2).replace(".",",")}${item.cupomConfirmado?`\nCupom: ${item.cupomConfirmado}`:""}\n${item.urlProduto}`);
  return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{tipo:"texto",conteudo:`Encontrei estas ofertas recentes. Confira preço e disponibilidade no link:\n${lines.join("\n\n")}`,delaySegundos:0}]};
 }
 function buscarAchados(clienteId, getIntegracaoCliente, deps={}, busca=null){
@@ -76,7 +76,9 @@ async function confirmarOfertas(workspaceId,itens,deps={}) {
  if(!candidatos.length)return [];
  const query=deps.query||require("../engine/database").queryEngine;
  const ids=candidatos.map(x=>String(x.ofertaIdAtual||x.id));
- const r=await query(`SELECT o.id::text AS id, o.preco, q.capturado_em,
+ const r=await query(`SELECT o.id::text AS id, o.preco, o.cupom, q.capturado_em,
+   q.item_payload->>'cupom' AS cupom_fila,
+   COALESCE(NULLIF(q.item_payload->>'cupomExpiraEm',''),NULLIF(q.item_payload->>'validadeCupom','')) AS cupom_expira_em,
    COALESCE(NULLIF(q.item_payload->>'expiraEm',''),NULLIF(q.item_payload->'metadata'->'flowOperacional'->>'expiraEm','')) AS expira_em
    FROM engine_ofertas o
    JOIN engine_universal_queue_items q ON q.oferta_id=o.id AND q.workspace_id=$2 AND q.terminal_at IS NULL
@@ -89,8 +91,12 @@ async function confirmarOfertas(workspaceId,itens,deps={}) {
  for(const row of r.resultado.rows){
   const capturado=Date.parse(row.capturado_em||""),expira=row.expira_em?Date.parse(row.expira_em):null;
   if(!Number.isFinite(capturado)||capturado>agora||agora-capturado>=600000||expira!==null&&(!Number.isFinite(expira)||expira<=agora))continue;
-  validos.set(String(row.id),Number(row.preco));
+  validos.set(String(row.id),row);
  }
- return candidatos.filter(x=>validos.has(String(x.ofertaIdAtual||x.id))&&validos.get(String(x.ofertaIdAtual||x.id))===Number(x.precoAtual));
+ return candidatos.filter(x=>validos.has(String(x.ofertaIdAtual||x.id))&&Number(validos.get(String(x.ofertaIdAtual||x.id)).preco)===Number(x.precoAtual)).map(x=>{
+  const row=validos.get(String(x.ofertaIdAtual||x.id)),cupom=String(x.cupom||"").trim(),validade=Date.parse(row.cupom_expira_em||"");
+  const cupomConfirmado=/^[A-Za-z0-9_-]{2,40}$/.test(cupom)&&cupom===row.cupom&&cupom===row.cupom_fila&&Number.isFinite(validade)&&validade>agora?cupom:"";
+  return {...x,cupomConfirmado};
+ });
 }
 module.exports={analisar,selecionar,criarResposta,buscarAchados,confirmarOfertas};
