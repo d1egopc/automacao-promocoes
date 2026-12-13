@@ -5,10 +5,14 @@ test("Engine confirma estado, preço e workspace com PostgreSQL descartável",as
  if(process.env.CI_FIXTURE_PG!=="1")throw Error("fixture PostgreSQL obrigatoria");
  const db=new Client({host:"127.0.0.1",port:55440,user:"postgres",database:"mensageiro_fixture"});await db.connect();
  try{
-  await db.query("CREATE TEMP TABLE engine_ofertas (id bigint PRIMARY KEY, preco numeric, status text); CREATE TEMP TABLE engine_jobs_cliente (oferta_id bigint, cliente_id text, status text)");
-  await db.query("INSERT INTO engine_ofertas VALUES (1,100,'importada'),(2,200,'expirada'),(3,300,'oferta_criada'),(4,400,'importada'); INSERT INTO engine_jobs_cliente VALUES (1,'a','oferta_criada'),(2,'a','oferta_criada'),(3,'b','oferta_criada'),(4,'a','oferta_criada')");
+  await db.query("CREATE TEMP TABLE engine_ofertas (id bigint PRIMARY KEY, preco numeric, status text); CREATE TEMP TABLE engine_jobs_cliente (oferta_id bigint, cliente_id text, status text, id bigint); CREATE TEMP TABLE engine_operation_state (id int, mode text, operation_epoch_started_at timestamptz); CREATE TEMP TABLE engine_universal_queue_items (oferta_id bigint, workspace_id text, terminal_at timestamptz, operation_epoch_started_at timestamptz, job_id bigint, capturado_em timestamptz, item_payload jsonb)");
+  await db.query("INSERT INTO engine_ofertas VALUES (1,100,'importada'),(2,200,'expirada'),(3,300,'oferta_criada'),(4,400,'importada'); INSERT INTO engine_jobs_cliente VALUES (1,'a','oferta_criada',1),(2,'a','oferta_criada',2),(3,'b','oferta_criada',3),(4,'a','oferta_criada',4); INSERT INTO engine_operation_state VALUES (1,'UNIVERSAL',now()); INSERT INTO engine_universal_queue_items SELECT id, CASE WHEN id=3 THEN 'b' ELSE 'a' END, NULL, now(),id,now(),'{}'::jsonb FROM engine_ofertas");
   const q=async(sql,params)=>({ok:true,resultado:await db.query(sql,params)});
   const result=await confirmarOfertas("a",[{id:"1",precoAtual:100},{id:"2",precoAtual:200},{id:"3",precoAtual:300}],{query:q});a.deepEqual(result,[{id:"1",precoAtual:100}]);
   a.deepEqual(await confirmarOfertas("a",[{id:"4",precoAtual:399}],{query:q}),[]);
+  await db.query("UPDATE engine_universal_queue_items SET item_payload=jsonb_build_object('expiraEm',(now()-interval '1 minute')::text) WHERE oferta_id=1");
+  a.deepEqual(await confirmarOfertas("a",[{id:"1",precoAtual:100}],{query:q}),[]);
+  await db.query("UPDATE engine_universal_queue_items SET item_payload='{}'::jsonb, terminal_at=now() WHERE oferta_id=1");
+  a.deepEqual(await confirmarOfertas("a",[{id:"1",precoAtual:100}],{query:q}),[]);
  } finally {await db.end();}
 });

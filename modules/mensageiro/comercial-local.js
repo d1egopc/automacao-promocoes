@@ -76,12 +76,21 @@ async function confirmarOfertas(workspaceId,itens,deps={}) {
  if(!candidatos.length)return [];
  const query=deps.query||require("../engine/database").queryEngine;
  const ids=candidatos.map(x=>String(x.ofertaIdAtual||x.id));
- const r=await query(`SELECT o.id::text AS id, o.preco FROM engine_ofertas o
-  WHERE o.id=ANY($1::bigint[]) AND o.status IN ('importada','oferta_criada')
-    AND EXISTS (SELECT 1 FROM engine_jobs_cliente j WHERE j.oferta_id=o.id
-      AND j.cliente_id=$2 AND j.status='oferta_criada')`,[ids,workspaceId]);
+ const r=await query(`SELECT o.id::text AS id, o.preco, q.capturado_em,
+   COALESCE(NULLIF(q.item_payload->>'expiraEm',''),NULLIF(q.item_payload->'metadata'->'flowOperacional'->>'expiraEm','')) AS expira_em
+   FROM engine_ofertas o
+   JOIN engine_universal_queue_items q ON q.oferta_id=o.id AND q.workspace_id=$2 AND q.terminal_at IS NULL
+   JOIN engine_operation_state s ON s.id=1 AND s.mode='UNIVERSAL' AND s.operation_epoch_started_at=q.operation_epoch_started_at
+   WHERE o.id=ANY($1::bigint[]) AND o.status IN ('importada','oferta_criada')
+   AND EXISTS (SELECT 1 FROM engine_jobs_cliente j WHERE j.id=q.job_id AND j.oferta_id=o.id
+     AND j.cliente_id=$2 AND j.status='oferta_criada')`,[ids,workspaceId]);
  if(!r?.ok || !Array.isArray(r.resultado?.rows))throw Error("consulta_comercial_indisponivel");
- const precos=new Map(r.resultado.rows.map(x=>[String(x.id),Number(x.preco)]));
- return candidatos.filter(x=>precos.has(String(x.ofertaIdAtual||x.id))&&precos.get(String(x.ofertaIdAtual||x.id))===Number(x.precoAtual));
+ const agora=Date.now(), validos=new Map();
+ for(const row of r.resultado.rows){
+  const capturado=Date.parse(row.capturado_em||""),expira=row.expira_em?Date.parse(row.expira_em):null;
+  if(!Number.isFinite(capturado)||capturado>agora||agora-capturado>=600000||expira!==null&&(!Number.isFinite(expira)||expira<=agora))continue;
+  validos.set(String(row.id),Number(row.preco));
+ }
+ return candidatos.filter(x=>validos.has(String(x.ofertaIdAtual||x.id))&&validos.get(String(x.ofertaIdAtual||x.id))===Number(x.precoAtual));
 }
 module.exports={analisar,selecionar,criarResposta,buscarAchados,confirmarOfertas};

@@ -9,7 +9,7 @@ test("limita preço e reconhece mudança de assunto e humano",()=>{let it=get([o
 test("erro de digitação encontra oferta",()=>{a.match(c.criarResposta({texto:"quero televissao Samsung",itens:get([offer()])}).respostas[0].conteudo,/Samsung/);});
 test("revalida o estado e o preço no Engine no escopo correto",async()=>{
  const xs=[{id:"1",precoAtual:100},{id:"2",precoAtual:200},{id:"3",precoAtual:300}];let received;
- const got=await c.confirmarOfertas("a",xs,{query:async(sql,params)=>{received={sql,params};return {ok:true,resultado:{rows:[{id:"1",preco:"100.00"},{id:"2",preco:"199.00"}]}};}});
+ const got=await c.confirmarOfertas("a",xs,{query:async(sql,params)=>{received={sql,params};return {ok:true,resultado:{rows:[{id:"1",preco:"100.00",capturado_em:new Date().toISOString()},{id:"2",preco:"199.00",capturado_em:new Date().toISOString()}]}};}});
  a.deepEqual(got,[xs[0]]);a.deepEqual(received.params,[["1","2","3"],"a"]);a.match(received.sql,/j\.cliente_id=\$2/);a.match(received.sql,/o\.status IN/);
  await a.rejects(()=>c.confirmarOfertas("a",xs,{query:async()=>({ok:false})}),/indisponivel/);
 });
