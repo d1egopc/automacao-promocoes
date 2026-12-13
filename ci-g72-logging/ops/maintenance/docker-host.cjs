@@ -151,7 +151,7 @@ function createDockerHost({ directory, project, backend, postgres, httpPort, con
         requireOk(fingerprint(app.HostConfig.LogConfig)===fingerprint({Type:'json-file',Config:{}}),'logging_source_denied');
         const labels=app.Config.Labels||{};
         requireOk(labels['com.docker.compose.service']==='backend'&&labels['com.docker.compose.container-number']==='1'&&
-          labels['com.docker.compose.replace']==='backend-1','logging_replace_label_unproven');
+          app.Name==='/'+backend&&labels['com.docker.compose.replace']===backend,'logging_replace_label_unproven');
       }
       const addition=transition?'\n    logging:\n      driver: json-file\n      options:\n        max-size: "128m"\n        max-file: "32"':'';
       const rollbackOverride=originalOverride.replace(imageLine, m=>m+addition);

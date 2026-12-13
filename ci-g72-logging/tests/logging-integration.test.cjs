@@ -12,13 +12,13 @@ const release={id:'auto-fixture',baseSha:'a'.repeat(40),sourceSha:'b'.repeat(40)
 const targetLog={Type:'json-file',Config:{'max-size':'128m','max-file':'32'}};
 const modelLog={driver:'json-file',options:{'max-size':'128m','max-file':'32'}};
 
-function fixture({candidateFails=false,postOpenFails=false,drainFails=false,upFails=false,releaseFails=false,unauthorizedDelta=false,noContinuity=false,noReplace=false}={}){
+function fixture({candidateFails=false,postOpenFails=false,drainFails=false,upFails=false,releaseFails=false,unauthorizedDelta=false,noContinuity=false,noReplace=false,wrongReplace=false}={}){
  const dir='/fixture',compose=dir+'/compose.yml',override=dir+'/backend-release.yml';
  const files={[compose]:'services: fixture\n',[override]:'services:\n  backend:\n    image: '+base.ref+'\n',[dir+'/fence']:'fixture'};
  const flags={UNIVERSAL_PRESSURE_MODE:'active',SOLENOID_UNIVERSAL_MODE:'active',DEMAND_SCHEDULER_UNIVERSAL_MODE:null};
  const env=['UNIVERSAL_PRESSURE_MODE=active','SOLENOID_UNIVERSAL_MODE=active','KEEP=value'];
- let app={Id:'app',Image:base.imageId,RestartCount:0,State:{Running:true,OOMKilled:false},
-  Config:{Image:base.ref,Hostname:'fixture',Env:env,Labels:{'com.docker.compose.project.config_files':compose+','+override,'com.docker.compose.config-hash':'fixture-hash','com.docker.compose.service':'backend','com.docker.compose.container-number':'1',...(!noReplace?{'com.docker.compose.replace':'backend-1'}:{})}},
+ let app={Id:'app',Name:'/optimus-backend',Image:base.imageId,RestartCount:0,State:{Running:true,OOMKilled:false},
+  Config:{Image:base.ref,Hostname:'fixture',Env:env,Labels:{'com.docker.compose.project.config_files':compose+','+override,'com.docker.compose.config-hash':'fixture-hash','com.docker.compose.service':'backend','com.docker.compose.container-number':'1',...(!noReplace?{'com.docker.compose.replace':wrongReplace?'outro-container':'optimus-backend'}:{})}},
   HostConfig:{LogConfig:{Type:'json-file',Config:{}},Memory:123},Mounts:[{Destination:'/data',Source:'/fixture-data'}]};
  const db={Id:'db',State:{Running:true,Health:{Status:'healthy'}}};
  let fence={ok:true,state:'OPEN',epoch,fenceEpoch:epoch,generation:72,claimed:0,sendStarted:0};
@@ -65,7 +65,7 @@ function fixture({candidateFails=false,postOpenFails=false,drainFails=false,upFa
   if(name==='node:fs')return fakefs;if(name==='node:path')return path.posix;if(name==='node:child_process')return {spawnSync:spawn};
   if(name==='./deployment.cjs')return deployment;if(name==='./universal-gates.cjs')return fakeg;return require(name);
  }});
- const host=hostModule.exports.createDockerHost({directory:dir,project:'fixture',backend:'app',postgres:'db',httpPort:3000,controlImage:base.ref,controlNetwork:'fixture',fenceDbUrlFile:dir+'/fence'});
+ const host=hostModule.exports.createDockerHost({directory:dir,project:'fixture',backend:'optimus-backend',postgres:'db',httpPort:3000,controlImage:base.ref,controlNetwork:'fixture',fenceDbUrlFile:dir+'/fence'});
  const start=before();let bound;
  const records=new Map();
  const store={saveContinuation(record){records.set(record.operationId,structuredClone(record));return {operationId:record.operationId,sha256:hostModule.exports.fingerprint(record)}},
@@ -113,6 +113,10 @@ test('transicao rejeita origem divergente antes de qualquer troca',async()=>{
 test('transicao recusa etiqueta de substituicao nao comprovada',async()=>{
  const f=fixture({noReplace:true});await assert.rejects(f.controller.publish(release),/logging_replace_label_unproven/);
  assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
+});
+test('transicao recusa etiqueta de outro container',async()=>{
+ const f=fixture({wrongReplace:true});await assert.rejects(f.controller.publish(release),/logging_replace_label_unproven/);
+ assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);
 });
 test('rollback emergencial nao depende da transicao de logging pendente',()=>{
  const f=fixture({noReplace:true});const p=f.host.preflight({...release,emergencyRollbackApproved:true});
