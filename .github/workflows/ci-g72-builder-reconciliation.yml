@@ -1,0 +1,20 @@
+name: G72 reconciliacao restrita do builder
+on:
+  push:
+    branches: [ci/g72-builder-reconciliation]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verificar sintaxe e hashes protegidos
+        working-directory: ci-g72-builder
+        run: |
+          test "$(sha256sum builder-reconciliado.sh | cut -d ' ' -f1)" = 7e0212c352e196d390d3a01fc93405b52d80ad727aecbd0a6e889e6773571f1d
+          bash -n builder-reconciliado.sh
+          node --test reconciliation.test.cjs
