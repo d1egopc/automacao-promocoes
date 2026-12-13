@@ -15,6 +15,9 @@ jobs:
       - name: Testar continuidade, protecoes e recuperacao
         working-directory: ci-g72-logging
         run: node --test tests/auto-deploy-rollback.test.cjs tests/maintenance-auto-clean-gates.test.cjs tests/maintenance-auto-clean-gates-host.test.cjs tests/logging-integration.test.cjs
+      - name: Testar preflight e reversao dos controles
+        working-directory: ci-g72-logging
+        run: python3 -B tests/maintenance-continuity-upgrade.test.py
       - name: Validar Compose e recriacao em Docker descartavel
         working-directory: ci-g72-logging
         env:
