@@ -6,6 +6,19 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const {spawnSync}=require('node:child_process');
 const gates=require('../ops/maintenance/universal-gates.cjs');
+function protectedShape(app){
+ const c=structuredClone(app.Config);delete c.Hostname;delete c.Image;
+ c.Env=gates.envMap(c.Env);for(const k of gates.KEYS)delete c.Env[k];
+ for(const k of ['com.docker.compose.config-hash','com.docker.compose.image','org.opencontainers.image.revision','org.opencontainers.image.base.digest','org.opencontainers.image.base.name'])delete c.Labels?.[k];
+ return {config:c,host:app.HostConfig,mounts:[...app.Mounts].sort((a,b)=>a.Destination.localeCompare(b.Destination))};
+}
+function diffPaths(a,b,prefix=''){
+ if(JSON.stringify(a)===JSON.stringify(b))return [];
+ if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){
+  return [...new Set([...Object.keys(a),...Object.keys(b)])].sort().flatMap(k=>diffPaths(a[k],b[k],prefix?prefix+'.'+k:k));
+ }
+ return [prefix];
+}
 
 test('Docker Compose aplica e preserva a rotacao em recriacao e retorno',
  {skip:process.env.CI_ONLY_DOCKER_FIXTURE!=='1'},()=>{
@@ -23,6 +36,7 @@ test('Docker Compose aplica e preserva a rotacao em recriacao e retorno',
   compose('up','-d','--no-build');const next=inspect();assert.notEqual(old.Id,next.Id);
   assert.deepEqual(next.HostConfig.LogConfig,{Type:'json-file',Config:{'max-file':'32','max-size':'128m'}});
   const predicted=structuredClone(old);predicted.HostConfig.LogConfig=structuredClone(next.HostConfig.LogConfig);
+  console.log('CAMINHOS_DIVERGENTES',JSON.stringify(diffPaths(protectedShape(predicted),protectedShape(next))));
   assert.equal(gates.protectedApp(predicted,true),gates.protectedApp(next,true),'Docker alterou outro campo protegido');
   compose('up','-d','--no-build','--force-recreate');const rollback=inspect();
   assert.notEqual(next.Id,rollback.Id);assert.deepEqual(rollback.HostConfig.LogConfig,next.HostConfig.LogConfig);
