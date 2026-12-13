@@ -97,3 +97,23 @@ test("broker autentica o envelope e devolve o mesmo relatório que entrega ao Au
   assert.equal(receipt.relatorioRollback.versaoRestaurada.codigo, baseSha);
   assert.deepEqual(receipt.relatorioRollback, audited.find(record => record.outcome === "automatic_rollback_report").report);
 });
+
+test('preflight transmite a transicao completa para a continuidade',async()=>{
+ const prepared={loggingTransition:true,proof:'fixture'},out=[],state={id:'fixture'};
+ const host={preflight(){return prepared},fence(){return {state:'OPEN',epoch:'2026-10-11T15:46:51.460Z',generation:72}}};
+ let read=false,checked=false;
+ const fakeFs={readSync(_fd,dest,offset){if(read)return 0;read=true;return dest.write('preflight fixture',offset)},
+  readFileSync(file){if(file.endsWith('/deploy.json'))return JSON.stringify({principals:['fixture'],host:{},policy:{}});
+   if(file.endsWith('/current.json'))return JSON.stringify(state);if(file.endsWith('/release-approval.pub.pem'))return 'fixture';
+   if(file.endsWith('/releases/fixture.json'))return '{}';throw Error('fixture file')},existsSync(){return false}};
+ const proc={env:{SUDO_USER:'fixture'},getuid:()=>0,argv:['node','broker','locked'],stdout:{write:s=>out.push(JSON.parse(s))},stderr:{write:s=>{throw Error(s)}}};
+ const release={base:{digest:'a'},candidate:{digest:'b'},gates:{}};
+ const injected={'node:fs':fakeFs,'node:timers/promises':{setTimeout:async()=>{}},
+  './entry.cjs':{request:()=>({action:'preflight',id:'fixture'}),audit(){}},
+  './deployment.cjs':{...deployment,approvedRelease:()=>release,createDeployment:()=>({})},
+  './docker-host.cjs':{createDockerHost:()=>host,atomicWrite(){}},
+  './gate-image-continuity.cjs':{createImageContinuity:()=>({prepare(_current,_release,_id,p){assert.equal(p,prepared);checked=true}})}};
+ const file=path.resolve(__dirname,'../ops/maintenance/broker.cjs');
+ await vm.runInNewContext(readFileSync(file,'utf8'),{Buffer,process:proc,__filename:file,require:n=>Object.hasOwn(injected,n)?injected[n]:require(n)});
+ assert.equal(checked,true);assert.equal(out.at(-1).phase,'preflight_ok');
+});

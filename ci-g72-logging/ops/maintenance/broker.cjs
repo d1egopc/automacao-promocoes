@@ -176,8 +176,8 @@ async function main() {
         evidenceSha256: config.policy.mlBaselineDebtAcceptance.evidenceSha256
       });
       if (action === "preflight") {
-        host.preflight(release);
-        continuity.prepare(journal.read(), release, require("node:crypto").randomUUID());
+        const prepared = host.preflight(release);
+        continuity.prepare(journal.read(), release, require("node:crypto").randomUUID(), prepared);
         const fence = host.fence("status");
         requireOk(fence.state === "OPEN" && typeof fence.epoch === "string" && !fence.epochMismatch &&
           (!fence.fenceEpoch || fence.fenceEpoch === fence.epoch), "fence_not_open");
