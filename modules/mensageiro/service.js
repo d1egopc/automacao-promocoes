@@ -932,7 +932,7 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
         if(!gatilho && controleConversa){
           let resposta=responderLocal(texto,atendimento.inteligencia,contexto);
           const comercial=require("./comercial-local");
-          if(typeof getIntegracaoCliente==="function" && (resposta.humano || resposta.pendencia) && comercial.analisar(texto,contexto)) {
+          if(typeof getIntegracaoCliente==="function" && (resposta.humano || resposta.pendencia || resposta.intencao==="saudacao") && comercial.analisar(texto,contexto)) {
             try {
               const estoque=comercial.buscarAchados(clienteId,getIntegracaoCliente,{}, {texto,contexto});
               const candidatos=comercial.selecionar({texto,contexto,itens:estoque}).resultados;

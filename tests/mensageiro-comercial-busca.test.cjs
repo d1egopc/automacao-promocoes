@@ -17,3 +17,11 @@ test("interpreta orçamento brasileiro sem confundir centavos e milhares",()=>{
  a.equal(c.analisar("quero televisão até R$ 2.000,00").max,2000);
  a.equal(c.analisar("quero televisão até 1,5 mil").max,1500);
 });
+test("produto direto não obriga menu e pergunta não comercial não vira busca",()=>{
+ a.match(c.criarResposta({texto:"televisão samsung",itens:get([offer()])}).respostas[0].conteudo,/Samsung/);
+ a.equal(c.analisar("onde está meu pedido?"),null);
+});
+test("saudação com pedido consulta sem menu",()=>{
+ a.match(c.criarResposta({texto:"oi quero televisão samsung",itens:get([offer()])}).respostas[0].conteudo,/Samsung/);
+ a.equal(c.analisar("oi tudo bem"),null);
+});

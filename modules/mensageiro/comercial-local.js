@@ -1,7 +1,7 @@
 "use strict";
 // Read only, bounded search over the existing workspace Achados projection.
 const { normalizarFrase, interpretar } = require("./atendimento-local");
-const STOP = new Set("a o as os um uma de da do das dos para por com em no na e quero queria gostaria procura procurando buscar busca encontrar preciso tem tems promocao promocoes oferta ofertas produto produtos favor porfavor gostaria saber qual quais preco valor custa ate no maximo reais real rs tamanho polegadas polegada pol por ate mil milhao link manda mostra me voce voces vc vcs estou esse essa isto isso algo algum alguma umaa sobre mais menor melhor barata barato disponivel desconto meu minha minha umuma".split(" "));
+const STOP = new Set("oi ola opa bom boa dia tarde noite a o as os um uma de da do das dos para por com em no na e quero queria gostaria procura procurando buscar busca encontrar preciso tem tems promocao promocoes oferta ofertas produto produtos favor porfavor gostaria saber qual quais preco valor custa ate no maximo reais real rs tamanho polegadas polegada pol por ate mil milhao link manda mostra me voce voces vc vcs estou esse essa isto isso algo algum alguma umaa sobre mais menor melhor barata barato disponivel desconto meu minha minha umuma".split(" "));
 const ALIASES = {tv:"televisao",tvs:"televisao",televisor:"televisao",televisores:"televisao",tela:"televisao",geladeira:"refrigerador"};
 function tokens(s){return normalizarFrase(s).split(" ").filter(Boolean).map(x=>ALIASES[x]||x).filter(x=>x.length>1&&!STOP.has(x));}
 function pequeno(a,b){if(a===b)return true;if(a.length<5||b.length<5||Math.abs(a.length-b.length)>1)return false;let i=0,j=0,n=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;}else{if(++n>1)return false;if(a.length>=b.length)i++;if(b.length>=a.length)j++;}}return n+(i<a.length||j<b.length?1:0)<=1;}
@@ -10,9 +10,13 @@ function textoOrcamento(t){return String(t||"").normalize("NFD").replace(/[\u030
 function orcamento(t){const m=textoOrcamento(t).match(PADRAO_ORCAMENTO);if(!m)return null;const n=Number(m[1].replace(/\./g,"")+"."+(m[2]||"0"))*(m[3]?1000:1);return Number.isFinite(n)&&n>0&&n<1e8?n:null;}
 function analisar(texto,contexto={}){
  const intent=interpretar(texto,contexto).intencao;
- if(["humano","saudacao","agradecimento","despedida","pagamento","entrega","localizacao","negativa"].includes(intent))return null;
+ const saudacaoComPedido=intent==="saudacao"&&/\b(?:quero|procuro|procurando|comprar|preciso|busco|tem)\b/.test(normalizarFrase(texto));
+ if(["humano","agradecimento","despedida","pagamento","entrega","localizacao","negativa"].includes(intent)||(intent==="saudacao"&&!saudacaoComPedido))return null;
  const pending=["busca_comercial","produto"].includes(contexto.pendencia?.tipo)?contexto.pendencia:null;
- if(intent==="desconhecida"&&!pending&&orcamento(texto)===null&&!/\b(?:quero|procuro|procurando|comprar|preciso|busco|buscar|tem)\b/.test(normalizarFrase(texto)))return null;
+ if(intent==="desconhecida"&&!pending&&orcamento(texto)===null&&!/\b(?:quero|procuro|procurando|comprar|preciso|busco|buscar|tem)\b/.test(normalizarFrase(texto))) {
+   const palavras=tokens(texto);
+   if(!palavras.length||palavras.length>4||/\b(?:como|porque|quando|onde|qual|pedido|problema|erro|entrega|pagamento)\b/.test(normalizarFrase(texto)))return null;
+ }
  const max=orcamento(texto);
  const semOrcamento=max===null?texto:textoOrcamento(texto).replace(PADRAO_ORCAMENTO," ");
  const ts=tokens(semOrcamento).slice(0,10);
