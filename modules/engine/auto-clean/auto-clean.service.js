@@ -626,6 +626,21 @@ function sanitizarLogPayload(payload = {}) {
   for (const chave of permitido) {
     if (payload[chave] !== undefined) saida[chave] = payload[chave];
   }
+  if (payload.origem === "auto_clean_recorrente" && AUTO_CLEAN_RECURRING_STAGES.includes(payload.stage)) {
+    const resultado = payload.resultado;
+    const codigo = resultado?.erroTipo ?? payload.erroTipo;
+    saida.operacao = "auto_clean_recorrente";
+    saida.etapa = payload.stage;
+    saida.ok = payload.ok === true;
+    saida.status = !saida.ok ? "falha" : resultado?.pulado ? "pulado" : "concluido";
+    if (typeof codigo === "string" && /^[0-9A-Z]{5}$/.test(codigo)) saida.erroCodigo = codigo;
+    if (Number.isSafeInteger(resultado?.protegidos) && resultado.protegidos >= 0) {
+      saida.protegidos = resultado.protegidos;
+    }
+    if (typeof resultado?.aplicouMudancas === "boolean") {
+      saida.aplicouMudancas = resultado.aplicouMudancas;
+    }
+  }
   if (saida.aplicouMudancas === undefined) saida.aplicouMudancas = false;
   return saida;
 }
@@ -2784,22 +2799,36 @@ const agendarAutoCleanRecorrente = createRecurringLane({
       String(process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPES || "").trim()
       ? await runMediaPhysicalBatch({ dataDir: DEFAULT_DATA_DIR, execute: true,
         maxTargetsPerRun: 4, microBatchSize: 2, maxDelete: 4, maxDurationMs: 2000 }) : null;
-    if (!raw && !media) return { ok: false, removed: 0, reason: "AUTO_CLEAN_RECURRING_SCOPE_NOT_RELEASED" };
-    return { ok: (raw?.ok !== false) && (media?.errors || 0) === 0,
-      eligible: Number(media?.candidates || 0), blocked: Number(media?.blocked || 0) + Number(media?.errors || 0),
-      removed: Number(raw?.removed || 0) + Number(media?.removed || 0),
-      logicalBytesReleased: Number(raw?.logicalBytesReleased || 0),
+    const postgres = released(DB_RELEASE)
+      ? await executarAutoCleanPostgresRecorrenteSeguro()
+      : null;
+    if (!raw && !media && !postgres) return { ok: false, removed: 0, reason: "AUTO_CLEAN_RECURRING_SCOPE_NOT_RELEASED" };
+    return { ok: (raw?.ok !== false) && (media?.errors || 0) === 0 && (postgres?.ok !== false),
+      eligible: Number(media?.candidates || 0),
+      removed: Number(raw?.removed || 0) + Number(media?.removed || 0) + Number(postgres?.mutacoes || 0),
+      logicalBytesReleased: Number(raw?.logicalBytesReleased || 0) +
+        Number(postgres?.resultado?.espacoLogicoLiberadoBytes || 0),
       physicalBytesRecovered: Number(media?.bytesFreed || 0),
       backlog: Number(media?.backlog || 0), backlogBytes: Number(media?.backlogBytes || 0),
-      quarantined: Number(media?.quarantined || 0), reason: raw?.reason || media?.stopReason || "" };
+      quarantined: Number(media?.quarantined || 0),
+      blocked: Number(media?.blocked || 0) + Number(media?.errors || 0) + (postgres?.ok === false ? 1 : 0),
+      reason: raw?.reason || media?.stopReason || postgres?.motivo || "" };
   }
 });
 
 const agendarAutoCleanShadow = createShadowLane({
   enabled: () => autoCleanShadowAtivo(),
   deadlineMs: () => Number(process.env.OPTIMUS_AUTO_CLEAN_SHADOW_DEADLINE_MS) || 30000,
+  // The orchestrator requests admission every commercial round. Keep the
+  // automatic shadow at the existing cleanup cadence and use only a bounded
+  // read-only PostgreSQL sample. File/reference work remains on its existing
+  // checkpointed recurring lanes, outside the commercial hot path.
+  minIntervalMs: () => intervaloAutoCleanRecorrenteMs(),
   maxGlobal: 1,
-  run: opcoes => executarAutoCleanShadowSeguro({ ...opcoes, loteLimite: 100 })
+  run: async ({ signal }) => {
+    const result = await validateReadOnly({ pool: getEnginePool(), inventory: inventariarPostgres, signal });
+    return { ok: result.ok, totalElegiveis: result.eligible, totalProtegidos: result.protected };
+  }
 });
 
 module.exports = {
