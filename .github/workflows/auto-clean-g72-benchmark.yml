@@ -1,0 +1,36 @@
+name: Auto-Clean G72 PG17 isolated benchmark
+on:
+  push:
+    branches: [ci/g72-auto-clean-pg17]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: auto_clean_fixture
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports: ["127.0.0.1:55443:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d auto_clean_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Benchmark com dados sintéticos
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pg-lab"
+          "$RUNNER_TEMP/pg-lab/bin/pip" install --disable-pip-version-check psycopg2-binary==2.9.10
+          "$RUNNER_TEMP/pg-lab/bin/python" -u tests/auto-clean-g72/benchmark.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auto-clean-g72-pg17
+          path: bench-results.json
+          if-no-files-found: warn
