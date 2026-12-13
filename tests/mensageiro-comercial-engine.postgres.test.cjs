@@ -16,3 +16,12 @@ test("Engine confirma estado, preço e workspace com PostgreSQL descartável",as
   a.deepEqual(await confirmarOfertas("a",[{id:"1",precoAtual:100}],{query:q}),[]);
  } finally {await db.end();}
 });
+test("consulta por IDs usa índice da fila em volume sintético",async()=>{
+ const db=new Client({host:"127.0.0.1",port:55440,user:"postgres",database:"mensageiro_fixture"});await db.connect();
+ try{
+  await db.query("CREATE TEMP TABLE engine_ofertas (id bigint PRIMARY KEY, preco numeric, status text, cupom text); CREATE TEMP TABLE engine_jobs_cliente (id bigint PRIMARY KEY, oferta_id bigint, cliente_id text, status text); CREATE TEMP TABLE engine_operation_state (id int PRIMARY KEY, mode text, operation_epoch_started_at timestamptz); CREATE TEMP TABLE engine_universal_queue_items (oferta_id bigint, workspace_id text, terminal_at timestamptz, operation_epoch_started_at timestamptz, job_id bigint, capturado_em timestamptz, item_payload jsonb); CREATE INDEX idx_fixture_uq_oferta ON engine_universal_queue_items(oferta_id)");
+  await db.query("INSERT INTO engine_ofertas SELECT n,100,'fila',NULL FROM generate_series(1,333792) n; INSERT INTO engine_jobs_cliente SELECT n,n,'a','oferta_criada' FROM generate_series(1,75832) n; INSERT INTO engine_operation_state VALUES (1,'UNIVERSAL',now()); INSERT INTO engine_universal_queue_items SELECT n,'a',NULL,(SELECT operation_epoch_started_at FROM engine_operation_state),n,now(),'{}'::jsonb FROM generate_series(1,75832) n; ANALYZE engine_ofertas; ANALYZE engine_jobs_cliente; ANALYZE engine_operation_state; ANALYZE engine_universal_queue_items");
+  let plano;const q=async(sql,params)=>{plano=(await db.query('EXPLAIN (ANALYZE,FORMAT JSON) '+sql,params)).rows[0]['QUERY PLAN'][0];return {ok:true,resultado:await db.query(sql,params)};};
+  const out=await confirmarOfertas('a',[{id:'75830',precoAtual:100}],{query:q});a.equal(out.length,1);a.match(JSON.stringify(plano.Plan),/idx_fixture_uq_oferta/);a.ok(plano['Execution Time']<1000);
+ }finally{await db.end();}
+});
