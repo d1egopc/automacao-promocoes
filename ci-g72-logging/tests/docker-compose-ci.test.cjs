@@ -5,6 +5,7 @@ const os=require('node:os');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {spawnSync}=require('node:child_process');
+const gates=require('../ops/maintenance/universal-gates.cjs');
 
 test('Docker Compose aplica e preserva a rotacao em recriacao e retorno',
  {skip:process.env.CI_ONLY_DOCKER_FIXTURE!=='1'},()=>{
@@ -17,12 +18,15 @@ test('Docker Compose aplica e preserva a rotacao em recriacao e retorno',
  const inspect=()=>{const id=compose('ps','-q','backend');assert.ok(id);return JSON.parse(run('inspect',id))[0]};
  try{
   fs.writeFileSync(file,yaml(false,'base'));compose('up','-d','--no-build');const old=inspect();
-  fs.writeFileSync(file,yaml(true,'candidate'));const resolved=JSON.parse(compose('config','--format','json'));
+  fs.writeFileSync(file,yaml(true,'base'));const resolved=JSON.parse(compose('config','--format','json'));
   assert.deepEqual(resolved.services.backend.logging,{driver:'json-file',options:{'max-file':'32','max-size':'128m'}});
   compose('up','-d','--no-build');const next=inspect();assert.notEqual(old.Id,next.Id);
   assert.deepEqual(next.HostConfig.LogConfig,{Type:'json-file',Config:{'max-file':'32','max-size':'128m'}});
-  fs.writeFileSync(file,yaml(true,'rollback'));compose('up','-d','--no-build');const rollback=inspect();
+  const predicted=structuredClone(old);predicted.HostConfig.LogConfig=structuredClone(next.HostConfig.LogConfig);
+  assert.equal(gates.protectedApp(predicted,true),gates.protectedApp(next,true),'Docker alterou outro campo protegido');
+  compose('up','-d','--no-build','--force-recreate');const rollback=inspect();
   assert.notEqual(next.Id,rollback.Id);assert.deepEqual(rollback.HostConfig.LogConfig,next.HostConfig.LogConfig);
+  assert.equal(gates.protectedApp(predicted,true),gates.protectedApp(rollback,true),'retorno alterou outro campo protegido');
  }finally{
   try{compose('down','--remove-orphans')}finally{fs.rmSync(dir,{recursive:true,force:true})}
  }
