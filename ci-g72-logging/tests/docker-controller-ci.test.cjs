@@ -53,7 +53,10 @@ test('controlador e continuidade executam ativacao e rollback com Docker real de
     if(action==='release')fence={...fence,state:'OPEN'};
     return {status:0,stdout:'OP_MAINTENANCE_RESULT '+JSON.stringify(fence)};
    }
-   const result=cp.spawnSync(exe,args,opts);
+   // GitHub-hosted runners execute without root; keep the runner's Docker
+   // plugin directory while preserving the controller's command arguments.
+   const ciOpts=exe==='/usr/bin/docker'?{...opts,env:{...opts.env,HOME:process.env.HOME}}:opts;
+   const result=cp.spawnSync(exe,args,ciOpts);
    if(result.status!==0)console.log('DOCKER_FIXTURE_FAILURE',JSON.stringify({args,status:result.status,stderr:result.stderr,error:result.error?.message}));
    return result;
   }
