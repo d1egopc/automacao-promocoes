@@ -19,3 +19,6 @@ jobs:
           bash -n builder-reconciliado.sh
           node --test reconciliation.test.cjs
           python3 -B installer.test.py
+          node --check submitter.cjs
+          node --test submitter.test.cjs
+          python3 -B submitter-installer.test.py
