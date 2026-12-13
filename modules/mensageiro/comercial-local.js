@@ -34,7 +34,10 @@ function selecionar({texto,contexto={},itens=[]}){
   if(busca.max!==null && Number(item.precoAtual)>busca.max)continue;
   const palavras=tokens(item.titulo+" "+(item.categoria||""));
   const relevantes=busca.termos.filter(t=>!/^\d/.test(t));
-  if(!relevantes.length || !relevantes.every(t=>palavras.some(p=>pequeno(t,p))))continue;
+  const termoCompativel=t=>palavras.some(p=>pequeno(t,p) ||
+    (t.length>=5 && p.length>t.length && p.length-t.length<=2 && p.startsWith(t) &&
+      relevantes.some(outro=>outro!==t && palavras.includes(outro))));
+  if(!relevantes.length || !relevantes.every(termoCompativel))continue;
   const numeros=busca.termos.filter(t=>/^\d/.test(t));
   if(numeros.some(t=>!palavras.includes(t)))continue;
   resultados.push(item);if(resultados.length===3)break;

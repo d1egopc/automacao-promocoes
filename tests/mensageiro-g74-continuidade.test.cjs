@@ -12,7 +12,9 @@ test('mensagens distintas recebem continuidade em vez da mesma resposta suprimid
  a.notEqual(x.respostas[0].conteudo,y.respostas[0].conteudo);
  a.notEqual(y.respostas[0].conteudo,z.respostas[0].conteudo);
 });
-test('erro de duas letras em produto não aciona produto errado',()=>{
- const r=c.selecionar({texto:'barra camping',itens:[{titulo:'Barraca Camping',precoAtual:100,urlProduto:'https://example.com'}]});
- a.equal(r.resultados.length,0);
+test('palavra truncada exige outra característica exata',()=>{
+ const item={titulo:'Barraca Camping',precoAtual:100,urlProduto:'https://example.com'};
+ a.equal(c.selecionar({texto:'barra camping',itens:[item]}).resultados.length,1);
+ a.equal(c.selecionar({texto:'barra pesca',itens:[item]}).resultados.length,0);
+ a.equal(c.selecionar({texto:'barra',itens:[item]}).resultados.length,0);
 });
