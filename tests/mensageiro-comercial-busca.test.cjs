@@ -7,3 +7,9 @@ test("busca e refina produto sem inventar cupom",()=>{let r=l.responderLocal("Te
 test("confirma vínculo, identidade e prazo",()=>{a.equal(get([offer({clienteId:"b",prova:"b"}),offer({prova:"b"}),offer({identidadeProdutoVerificada:null}),offer({capturadoEm:new Date(now-700000).toISOString()}),offer({capturadoEm:new Date(now+100000).toISOString()})]).length,0);});
 test("limita preço e reconhece mudança de assunto e humano",()=>{let it=get([offer()]);a.match(c.criarResposta({texto:"televisão Samsung até 1 mil",itens:it}).respostas[0].conteudo,/não encontrei/);const p={pendencia:{tipo:"busca_comercial",termos:["televisao"],max:2000}};a.equal(c.analisar("quero falar com um atendente",p),null);a.deepEqual(c.analisar("quero uma lanterna",p).termos,["lanterna"]);});
 test("erro de digitação encontra oferta",()=>{a.match(c.criarResposta({texto:"quero televissao Samsung",itens:get([offer()])}).respostas[0].conteudo,/Samsung/);});
+test("revalida o estado e o preço no Engine no escopo correto",async()=>{
+ const xs=[{id:"1",precoAtual:100},{id:"2",precoAtual:200},{id:"3",precoAtual:300}];let received;
+ const got=await c.confirmarOfertas("a",xs,{query:async(sql,params)=>{received={sql,params};return {ok:true,resultado:{rows:[{id:"1",preco:"100.00"},{id:"2",preco:"199.00"}]}};}});
+ a.deepEqual(got,[xs[0]]);a.deepEqual(received.params,[["1","2","3"],"a"]);a.match(received.sql,/j\.cliente_id=\$2/);a.match(received.sql,/o\.status IN/);
+ await a.rejects(()=>c.confirmarOfertas("a",xs,{query:async()=>({ok:false})}),/indisponivel/);
+});

@@ -20,8 +20,8 @@ function analisar(texto,contexto={}){
  if(!termos.length || (intent==="desconhecida"&&!pending&&termos.length>7))return null;
  return {termos:termos.slice(0,10),max:max??(detalhes?pending.max:null)};
 }
-function criarResposta({texto,contexto={},itens=[],agora=Date.now()}){
- const busca=analisar(texto,contexto);if(!busca)return null;
+function selecionar({texto,contexto={},itens=[]}){
+ const busca=analisar(texto,contexto);if(!busca)return {busca:null,resultados:[]};
  const resultados=[];
  for(const item of itens.slice(0,300)){
   if(!item || !item.urlProduto || !item.titulo || !Number.isFinite(Number(item.precoAtual)) || Number(item.precoAtual)<=0)continue;
@@ -33,12 +33,16 @@ function criarResposta({texto,contexto={},itens=[],agora=Date.now()}){
   if(numeros.some(t=>!palavras.includes(t)))continue;
   resultados.push(item);if(resultados.length===3)break;
  }
+ return {busca,resultados};
+}
+function criarResposta({texto,contexto={},itens=[]}){
+ const {busca,resultados}=selecionar({texto,contexto,itens});if(!busca)return null;
  const pendencia={tipo:"busca_comercial",termos:busca.termos,max:busca.max,tentativas:1};
  if(!resultados.length)return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{tipo:"texto",conteudo:"Ainda não encontrei uma oferta confirmada para essa busca. Quer tentar outra marca, modelo ou faixa de preço?",delaySegundos:0}]};
  const lines=resultados.map(item=>`• ${item.titulo}\nR$ ${Number(item.precoAtual).toFixed(2).replace(".",",")}\n${item.urlProduto}`);
  return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{tipo:"texto",conteudo:`Encontrei estas ofertas recentes. Confira preço e disponibilidade no link:\n${lines.join("\n\n")}`,delaySegundos:0}]};
 }
-function buscarAchados(clienteId, getIntegracaoCliente, deps={}){
+function buscarAchados(clienteId, getIntegracaoCliente, deps={}, busca=null){
  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(String(clienteId||"")))throw Error("workspace_invalido");
  const fs=deps.fs||require("node:fs"),storage=deps.storage||require("../../utils/storage");
  const achados=deps.achados||require("../manual-v2/ofertas-v2-achados");
@@ -47,7 +51,7 @@ function buscarAchados(clienteId, getIntegracaoCliente, deps={}){
  const path=storage.getClienteJsonPath(clienteId,achados.ARQUIVO_ACHADOS);
  let st;try{st=fs.statSync(path);}catch(e){if(e.code==="ENOENT")return [];throw e;}
  if(!st.isFile()||st.size>524288)throw Error("estoque_indisponivel");
- const now=Date.now();let n=0;
+ const now=Date.now();let n=0,provas=0;
  return achados.listarAchados(clienteId,{nowMs:now,resolverLinkProduto:item=>{
    if(++n>300||item.clienteId!==clienteId)return null;
    const data=Date.parse(item.capturadoEm||"");
@@ -56,7 +60,22 @@ function buscarAchados(clienteId, getIntegracaoCliente, deps={}){
    if(f.expirada||f.origemComercialCampo==="fallback_agora")return null;
    const identidade=item.identidadeProdutoVerificada;
    if(!identidade||!item.produtoId||String(identidade.id)!==String(item.produtoId)||identidade.marketplace!==item.marketplace)return null;
+   if(busca && !selecionar({...busca,itens:[{...item,urlProduto:"prevalidacao"}]}).resultados.length)return null;
+   if(++provas>10)return null;
    return listas.linkAfiliadoAchado(item,clienteId,{getIntegracaoCliente});
  }}).filter(x=>x.urlProduto);
 }
-module.exports={analisar,criarResposta,buscarAchados};
+async function confirmarOfertas(workspaceId,itens,deps={}) {
+ const candidatos=itens.filter(x=>/^[1-9][0-9]{0,15}$/.test(String(x.ofertaIdAtual||x.id||""))).slice(0,3);
+ if(!candidatos.length)return [];
+ const query=deps.query||require("../engine/database").queryEngine;
+ const ids=candidatos.map(x=>String(x.ofertaIdAtual||x.id));
+ const r=await query(`SELECT o.id::text AS id, o.preco FROM engine_ofertas o
+  WHERE o.id=ANY($1::bigint[]) AND o.status IN ('importada','oferta_criada')
+    AND EXISTS (SELECT 1 FROM engine_jobs_cliente j WHERE j.oferta_id=o.id
+      AND j.cliente_id=$2 AND j.status='oferta_criada')`,[ids,workspaceId]);
+ if(!r?.ok || !Array.isArray(r.resultado?.rows))throw Error("consulta_comercial_indisponivel");
+ const precos=new Map(r.resultado.rows.map(x=>[String(x.id),Number(x.preco)]));
+ return candidatos.filter(x=>precos.has(String(x.ofertaIdAtual||x.id))&&precos.get(String(x.ofertaIdAtual||x.id))===Number(x.precoAtual));
+}
+module.exports={analisar,selecionar,criarResposta,buscarAchados,confirmarOfertas};

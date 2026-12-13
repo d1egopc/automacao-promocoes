@@ -934,7 +934,9 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
           const comercial=require("./comercial-local");
           if(typeof getIntegracaoCliente==="function" && (resposta.humano || resposta.pendencia) && comercial.analisar(texto,contexto)) {
             try {
-              const itens=comercial.buscarAchados(clienteId,getIntegracaoCliente);
+              const estoque=comercial.buscarAchados(clienteId,getIntegracaoCliente,{}, {texto,contexto});
+              const candidatos=comercial.selecionar({texto,contexto,itens:estoque}).resultados;
+              const itens=await comercial.confirmarOfertas(clienteId,candidatos);
               await validar();
               resposta=comercial.criarResposta({texto,contexto,itens});
             } catch {

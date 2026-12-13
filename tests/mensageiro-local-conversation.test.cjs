@@ -128,7 +128,8 @@ test("Manual isolado não cria gatilhos novos nem respostas inteligentes",async(
 });
 
 test("busca comercial mantém prioridade manual, contexto e escopo",async()=>{
- const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,visitas=[];
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,confirmar=comercial.confirmarOfertas,visitas=[];
+ comercial.confirmarOfertas=async(_w,itens)=>itens;
  comercial.buscarAchados=(w)=>{visitas.push(w);return [{titulo:"Smart TV Samsung 55 polegadas",precoAtual:1800,urlProduto:"https://example.com/tv"}];};
  try {
   config({inteligencia:{},delaySegundos:0});const s=sock(),contact="5511999999871@s.whatsapp.net";
@@ -136,5 +137,5 @@ test("busca comercial mantém prioridade manual, contexto e escopo",async()=>{
   await send("Tem promoção?",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.match(s.sent.at(-1).payload.text,/produto/i);
   await send("quero televisão samsung 55",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.match(s.sent.at(-1).payload.text,/Samsung/);a.deepEqual(visitas,["ws"]);
   await send("quero um atendente",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal((await control(args("get",{groupId:contact,contactId:contact}))).humanPaused,true);
- } finally {comercial.buscarAchados=original;}
+ } finally {comercial.buscarAchados=original;comercial.confirmarOfertas=confirmar;}
 });
