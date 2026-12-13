@@ -76,7 +76,10 @@ test('controlador e continuidade executam ativacao e rollback com Docker real de
   const controller=deployment.createDeployment({host,continuity,journal,audit(){},wait:async()=>{},healthAttempts:1});
   const release={id:'auto-fixture',baseSha:'a'.repeat(40),sourceSha:'b'.repeat(40),base,candidate};
   failCandidate=true;
-  await assert.rejects(controller.publish(release));
+  await assert.rejects(controller.publish(release),error=>{
+   console.log('CONTROLLER_FAILURE',JSON.stringify({message:error.message,reason:error.maintenanceReason,recovery:error.maintenanceRecovery,phase:op.phase}));
+   return true;
+  });
   assert.equal(op.phase,'rolled_back');assert.equal(actual().Image,base.imageId);assert.equal(fence.state,'OPEN');
   assert.deepEqual(actual().HostConfig.LogConfig,{Type:'json-file',Config:{'max-size':'128m','max-file':'32'}});
   assert.equal(gates.protectedApp(actual(),true,gates.KEYS),op.before.appHash);
