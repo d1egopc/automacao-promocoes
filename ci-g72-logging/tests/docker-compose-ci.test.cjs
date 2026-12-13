@@ -37,6 +37,7 @@ test('Docker Compose aplica e preserva a rotacao em recriacao e retorno',
   assert.deepEqual(next.HostConfig.LogConfig,{Type:'json-file',Config:{'max-file':'32','max-size':'128m'}});
   const predicted=structuredClone(old);predicted.HostConfig.LogConfig=structuredClone(next.HostConfig.LogConfig);
   console.log('CAMINHOS_DIVERGENTES',JSON.stringify(diffPaths(protectedShape(predicted),protectedShape(next))));
+  console.log('REPLACE_FIXTURE',JSON.stringify({oldId:old.Id,oldName:old.Name,oldReplace:old.Config.Labels?.['com.docker.compose.replace'],nextReplace:next.Config.Labels?.['com.docker.compose.replace']}));
   assert.equal(gates.protectedApp(predicted,true),gates.protectedApp(next,true),'Docker alterou outro campo protegido');
   compose('up','-d','--no-build','--force-recreate');const rollback=inspect();
   assert.notEqual(next.Id,rollback.Id);assert.deepEqual(rollback.HostConfig.LogConfig,next.HostConfig.LogConfig);
