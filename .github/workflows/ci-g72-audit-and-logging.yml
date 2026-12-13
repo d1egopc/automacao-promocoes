@@ -1,0 +1,23 @@
+name: G72 Auto-Clean receipt qualification
+on:
+  push:
+    branches: [ci/g72-audit-and-logging]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verificar equivalencia com G72 e recibos sanitizados
+        run: node --test ci-g72-backend/receipts.test.cjs
+      - name: Testar admissao e protecoes de limpeza
+        run: node --test tests/auto-clean-recurring-lane.test.cjs tests/auto-clean-delete-lock.test.cjs
