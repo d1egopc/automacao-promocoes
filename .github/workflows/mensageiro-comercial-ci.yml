@@ -42,6 +42,6 @@ jobs:
       - name: Estado comercial no PostgreSQL descartável
         env:
           CI_FIXTURE_PG: "1"
-        run: node --test tests/mensageiro-comercial-engine.postgres.test.cjs
+        run: node --test tests/mensageiro-comercial-engine.postgres.test.cjs tests/mensageiro-comercial-fonte.postgres.test.cjs
       - name: Guardião sobre base G73
         run: node scripts/guardian-v1.cjs validate --base 3bf5db3fb864f3749a2404b2afe77c35c3284a1c --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
