@@ -19,7 +19,8 @@ spec = importlib.util.spec_from_file_location('existing_gate_installer', GATE_RO
 existing = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(existing)
 require, trusted, atomic, sha = existing.require, existing.trusted, existing.atomic, existing.sha
-FILES = {'ops/maintenance/gate-image-continuity.cjs', 'ops/maintenance/deployment.cjs', 'ops/maintenance/docker-host.cjs'}
+FILES = {'ops/maintenance/broker.cjs', 'ops/maintenance/gate-image-continuity.cjs', 'ops/maintenance/deployment.cjs', 'ops/maintenance/docker-host.cjs'}
+QUALIFICATION_SHA = '13dd0cef04be318b4ed481010b4d1046c54510fc045909a236fea0029d8957e0'
 
 def read_state(baseline=None):
     if baseline and baseline.get('kind') == 'observed-image-reconciliation':
@@ -56,6 +57,9 @@ def install(pin, apply=False):
     require(sha(raw) == pin, 'plan_hash_mismatch')
     plan = json.loads(raw)
     require(plan.get('scope') == 'g72-closed-logging-continuity', 'upgrade_scope_invalid')
+    qualification = ROOT/'qualificacao-g72.json'
+    trusted(qualification)
+    require(sha(qualification.read_bytes()) == QUALIFICATION_SHA, 'qualification_changed')
     selected_files = FILES
     require(set(plan['files']) == selected_files, 'upgrade_scope_invalid')
     baseline = plan['baseline']

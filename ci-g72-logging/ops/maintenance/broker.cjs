@@ -4,16 +4,97 @@ const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const { setTimeout: delay } = require("node:timers/promises");
 const { request, audit } = require("./entry.cjs");
-const { approvedRelease, createDeployment, requireOk } = require("./deployment.cjs");
+const { approvedRelease, createDeployment, requireOk, hash } = require("./deployment.cjs");
 const { atomicWrite, createDockerHost } = require("./docker-host.cjs");
 
 const root = "/etc/optimus-maintenance";
 const stateFile = "/var/lib/optimus-maintenance/current.json";
 
+// G72 is qualified only for this exact, receipt-only Auto-Clean runtime.
+const autoCleanRollback = Object.freeze({
+  generation: 72,
+  image: 'sha256:3d19632930e3be65bee1a7e007232c970723d7f2dbc1033246dba730aa7051ed',
+  sourceSha: 'a7ff535de79a213877bae52ead10e79ee7fa879d',
+  operationId: '5d3a6f7c-5b1c-4494-a1f2-916a8032fcc4',
+  epoch: '2026-10-11T15:46:51.460Z',
+  validationSha256: '13dd0cef04be318b4ed481010b4d1046c54510fc045909a236fea0029d8957e0',
+  runtimeHashes: {'modules/engine/auto-clean/auto-clean.service.js':'e8ae909a2329d7a53745e0edfbb264446c53333fcc7e7ff4cf05ddd73f9e35a2'}
+});
+
+const mensageiroRollback = Object.freeze({
+  "generation": 71,
+  "image": "sha256:1bc43fbd1be35ef08b761c7ab4f77c253364ebfc7d965d00395b202ea5d7e998",
+  "sourceSha": "454141971604c69287e81f857c1b9983b20395c8",
+  "operationId": "494eec29-d866-4606-a59a-70b6ab67ddb2",
+  "epoch": "2026-10-11T15:46:51.460Z",
+  "validationSha256": "16b940752b61f4e955dc3dd224fc40a3f2ff5d216f149075ebb6cf46d863db76",
+  "runtimeHashes": {
+    "index.js": "d4e6b82b831c13bb5b05df738c7ffd66967d18e5ff668d9d4d60c2e39b87a8a7",
+    "modules/mensageiro/atendimento-local.js": "3ff9c335f44f1b7d911511fdbcce0df14984624e1d0855990bfca747d32e5d1f",
+    "modules/mensageiro/gerente.service.js": "30cd567ef1b8a0e279c92356af4ddc6c6322bdd9bffb61585afb6d4acc647482",
+    "modules/mensageiro/service.js": "a80c87e842daa741b7c3cbbf4ae7f149ec974eda0bbbe8ac6c990d345a342705",
+    "modules/mensageiro/storage.js": "d5e797c7bead65497c4a1dd69eec544241ed99cdbc0082993be905e8c16dc68f"
+  }
+});
+
+function bindMensageiroRollback({ pin, release, current, config, targets, configFile, fs, hash, atomicWrite, requireOk }) {
+  if (release.baseSha !== pin.sourceSha || release.base.imageId !== pin.image) return null;
+  const expected = Object.keys(pin.runtimeHashes).sort();
+  const declared = release.runtimeFiles.slice().sort();
+  if (JSON.stringify(declared) !== JSON.stringify(expected)) return null;
+
+  requireOk(release.approvalSigner === "ci" && !release.emergencyRollback &&
+    current?.phase === "open" && current.id === pin.operationId &&
+    current.generation === pin.generation && current.epoch === pin.epoch &&
+    current.target === pin.image && (current.sourceSha || current.release?.sourceSha) === pin.sourceSha,
+  "mensageiro_rollback_base_changed");
+  requireOk(release.base.digest === pin.image && release.candidate.digest === release.candidate.imageId,
+    "mensageiro_rollback_image_identity_invalid");
+
+  const buildDir = "/var/lib/optimus-maintenance/ci-builds/" + release.id;
+  const file = buildDir + "/image-evidence.json";
+  for (const dir of ["/var/lib/optimus-maintenance/ci-builds", buildDir]) {
+    const stat = fs.lstatSync(dir);
+    requireOk(stat.isDirectory() && stat.uid === 0 && (stat.mode & 0o022) === 0, "mensageiro_rollback_build_untrusted");
+  }
+  const stat = fs.lstatSync(file);
+  requireOk(stat.isFile() && stat.uid === 0 && (stat.mode & 0o077) === 0 && stat.size <= 131072,
+    "mensageiro_rollback_build_untrusted");
+  const bytes = fs.readFileSync(file);
+  requireOk(hash(bytes) === release.ci?.imageEvidenceSha256, "mensageiro_rollback_build_signature_mismatch");
+  const build = JSON.parse(bytes);
+  requireOk(build.id === release.id && build.sourceSha === release.sourceSha &&
+    build.baseSha === pin.sourceSha && build.baseImage === pin.image &&
+    build.candidateImage === release.candidate.imageId &&
+    JSON.stringify(build.runtimeFiles.slice().sort()) === JSON.stringify(expected) &&
+    Object.keys(build.runtimeHashes || {}).length === expected.length &&
+    expected.every(name => build.runtimeHashes?.[name] === pin.runtimeHashes[name]),
+  "mensageiro_rollback_runtime_hash_mismatch");
+
+  const binding = {
+    epoch: pin.epoch, sourceSha: pin.sourceSha, image: pin.image,
+    rejectedSourceSha: release.sourceSha, rejectedImage: release.candidate.imageId,
+    validationSha256: pin.validationSha256
+  };
+  const identical = entry => Object.keys(binding).every(key => entry?.[key] === binding[key]);
+  if (targets.some(identical)) return binding;
+
+  const configStat = fs.lstatSync(configFile);
+  requireOk(configStat.isFile() && configStat.uid === 0 && (configStat.mode & 0o077) === 0 &&
+    JSON.stringify(JSON.parse(fs.readFileSync(configFile))) === JSON.stringify(config),
+  "mensageiro_rollback_config_changed");
+  const next = [...targets, binding];
+  atomicWrite(configFile, JSON.stringify({ ...config, automaticRollbackTargets: next }) + "\n");
+  targets.push(binding);
+  return binding;
+}
+
+
 async function main() {
   const principal = process.env.SUDO_USER;
   requireOk(process.getuid() === 0 && /^[a-z_][a-z0-9_-]{0,30}$/.test(principal || ""), "profile_denied");
-  const config = JSON.parse(fs.readFileSync(root + "/deploy.json", "utf8"));
+  const configFile = root + "/deploy.json";
+  const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
   requireOk(Array.isArray(config.principals) && config.principals.includes(principal), "profile_denied");
   const raw = Buffer.alloc(221);
   let length = 0;
@@ -46,9 +127,10 @@ async function main() {
     write(value) { atomicWrite(stateFile, JSON.stringify(value)); }
   };
   const continuity = require("./gate-image-continuity.cjs").createImageContinuity({config, baseHost:host});
+  const targets = Array.isArray(config.automaticRollbackTargets) ? config.automaticRollbackTargets.slice() : [];
   const controller = createDeployment({
     host, journal, audit: report, continuity, wait: () => delay(2500),
-    automaticRollbackTargets: Array.isArray(config.automaticRollbackTargets) ? config.automaticRollbackTargets : [],
+    automaticRollbackTargets: targets,
     observationWait: () => delay(15000)
   });
   try {
@@ -102,6 +184,12 @@ async function main() {
         result = { phase: "preflight_ok", base: release.base.digest, candidate: release.candidate.digest,
           generation: fence.generation, epoch: fence.epoch };
       } else {
+        const binding = bindMensageiroRollback({ pin: mensageiroRollback, release,
+          current: journal.read(), config, targets, configFile, fs, hash, atomicWrite, requireOk });
+        if (binding) report({ outcome: "destino_rollback_mensageiro_vinculado", binding });
+        const autoCleanBinding = bindMensageiroRollback({ pin: autoCleanRollback, release,
+          current: journal.read(), config, targets, configFile, fs, hash, atomicWrite, requireOk });
+        if (autoCleanBinding) report({ outcome: "destino_rollback_auto_clean_vinculado", binding: autoCleanBinding });
         const op = await controller.publish(release);
         result = controller.status(op.id);
       }

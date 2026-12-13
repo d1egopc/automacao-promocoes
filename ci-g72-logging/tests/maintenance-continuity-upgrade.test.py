@@ -34,6 +34,9 @@ class UpgradeTests(unittest.TestCase):
         def write(p,data):
             p.parent.mkdir(parents=True,exist_ok=True)
             p.write_bytes(data)
+        write(u.ROOT/'qualificacao-g72.json',b'qualified-fixture')
+        ctx=patch.object(u,'QUALIFICATION_SHA',u.sha(b'qualified-fixture'))
+        ctx.start();self.addCleanup(ctx.stop)
         current={'kind':'universal-gates','gateRoot':{'operationId':'fixture-root','requestId':'fixture-approval'}}
         write(u.VAR/'current.json',json.dumps(current).encode())
         for name in ['snapshot.json','original.env','next.env']:

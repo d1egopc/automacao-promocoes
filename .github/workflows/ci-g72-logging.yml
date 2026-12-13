@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - name: Testar continuidade, protecoes e recuperacao
         working-directory: ci-g72-logging
-        run: node --test tests/auto-deploy-rollback.test.cjs tests/maintenance-auto-clean-gates.test.cjs tests/maintenance-auto-clean-gates-host.test.cjs tests/logging-integration.test.cjs
+        run: node --test tests/auto-deploy-rollback.test.cjs tests/maintenance-auto-clean-gates.test.cjs tests/maintenance-auto-clean-gates-host.test.cjs tests/logging-integration.test.cjs tests/broker-relatorio.test.cjs tests/rollback-g72-binding.test.cjs
       - name: Testar preflight e reversao dos controles
         working-directory: ci-g72-logging
         run: python3 -B tests/maintenance-continuity-upgrade.test.py
