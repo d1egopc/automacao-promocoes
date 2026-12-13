@@ -146,7 +146,12 @@ function createDockerHost({ directory, project, backend, postgres, httpPort, con
       requireOk([...originalOverride.matchAll(imageLine)].length === 1, "unexpected_release_override");
       const sourceModel=config([composeFile,'-'],originalOverride);
       const transition=!sourceModel.services.backend.logging || fingerprint(sourceModel.services.backend.logging)!==fingerprint(APPROVED_LOGGING);
-      if(transition)requireOk(fingerprint(app.HostConfig.LogConfig)===fingerprint({Type:'json-file',Config:{}}),'logging_source_denied');
+      if(transition){
+        requireOk(fingerprint(app.HostConfig.LogConfig)===fingerprint({Type:'json-file',Config:{}}),'logging_source_denied');
+        const labels=app.Config.Labels||{};
+        requireOk(labels['com.docker.compose.service']==='backend'&&labels['com.docker.compose.container-number']==='1'&&
+          labels['com.docker.compose.replace']==='backend-1','logging_replace_label_unproven');
+      }
       const addition=transition?'\n    logging:\n      driver: json-file\n      options:\n        max-size: "128m"\n        max-file: "32"':'';
       const rollbackOverride=originalOverride.replace(imageLine, m=>m+addition);
       const candidateOverride=rollbackOverride.replace(imageLine,'    image: '+release.candidate.ref);

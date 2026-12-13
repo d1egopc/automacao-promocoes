@@ -12,13 +12,13 @@ const release={id:'auto-fixture',baseSha:'a'.repeat(40),sourceSha:'b'.repeat(40)
 const targetLog={Type:'json-file',Config:{'max-size':'128m','max-file':'32'}};
 const modelLog={driver:'json-file',options:{'max-size':'128m','max-file':'32'}};
 
-function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFails=false,unauthorizedDelta=false,noContinuity=false}={}){
+function fixture({candidateFails=false,postOpenFails=false,drainFails=false,upFails=false,releaseFails=false,unauthorizedDelta=false,noContinuity=false,noReplace=false}={}){
  const dir='/fixture',compose=dir+'/compose.yml',override=dir+'/backend-release.yml';
  const files={[compose]:'services: fixture\n',[override]:'services:\n  backend:\n    image: '+base.ref+'\n',[dir+'/fence']:'fixture'};
  const flags={UNIVERSAL_PRESSURE_MODE:'active',SOLENOID_UNIVERSAL_MODE:'active',DEMAND_SCHEDULER_UNIVERSAL_MODE:null};
  const env=['UNIVERSAL_PRESSURE_MODE=active','SOLENOID_UNIVERSAL_MODE=active','KEEP=value'];
  let app={Id:'app',Image:base.imageId,RestartCount:0,State:{Running:true,OOMKilled:false},
-  Config:{Image:base.ref,Hostname:'fixture',Env:env,Labels:{'com.docker.compose.project.config_files':compose+','+override,'com.docker.compose.config-hash':'fixture-hash'}},
+  Config:{Image:base.ref,Hostname:'fixture',Env:env,Labels:{'com.docker.compose.project.config_files':compose+','+override,'com.docker.compose.config-hash':'fixture-hash','com.docker.compose.service':'backend','com.docker.compose.container-number':'1',...(!noReplace?{'com.docker.compose.replace':'backend-1'}:{})}},
   HostConfig:{LogConfig:{Type:'json-file',Config:{}},Memory:123},Mounts:[{Destination:'/data',Source:'/fixture-data'}]};
  const db={Id:'db',State:{Running:true,Health:{Status:'healthy'}}};
  let fence={ok:true,state:'OPEN',epoch,fenceEpoch:epoch,generation:72,claimed:0,sendStarted:0};
@@ -33,7 +33,7 @@ function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFai
   envIdentity:{uid:0,gid:0,mode:384},flags});
  const fakeg={...realGates,rootSnapshot(current){return {root:{before:current.before}}}};
  function spawn(exe,args,opts={}){
-  if(exe==='/usr/bin/curl')return {status:candidateFails&&app.Image===candidate.imageId?28:0,stdout:'200'};
+  if(exe==='/usr/bin/curl')return {status:(candidateFails||postOpenFails&&fence.state==='OPEN')&&app.Image===candidate.imageId?28:0,stdout:'200'};
   if(args[0]==='ps')return {status:0,stdout:'app'};
   if(args[0]==='inspect')return {status:0,stdout:JSON.stringify([args[1]==='db'?db:app])};
   if(args[0]==='image')return {status:0,stdout:JSON.stringify([{Id:args.at(-1)}])};
@@ -86,7 +86,9 @@ function fixture({candidateFails=false,drainFails=false,upFails=false,releaseFai
  let op={id:'12345678-1234-1234-1234-123456789012',phase:'open',generation:72,epoch,target:base.digest,
   sourceSha:release.baseSha,release:{sourceSha:release.baseSha},gateRoot,gateContinuation:priorRef,before:start,desired:flags};
  const journal={read:()=>op,write:value=>{op=value}};
- const controller=deployment.createDeployment({host,continuity:noContinuity?undefined:continuity,journal,audit(){},wait:async()=>{},healthAttempts:1});
+ const qualification={epoch,sourceSha:release.baseSha,image:base.imageId,rejectedSourceSha:release.sourceSha,rejectedImage:candidate.imageId,validationSha256:'d'.repeat(64)};
+ const controller=deployment.createDeployment({host,continuity:noContinuity?undefined:continuity,journal,audit(){},wait:async()=>{},healthAttempts:1,
+  automaticRollbackTargets:[qualification],observationWait:postOpenFails?async()=>{}:null});
  return {controller,journal,getApp:()=>app,getFiles:()=>files,getFence:()=>fence,changed};
 }
 
@@ -108,11 +110,21 @@ test('transicao rejeita origem divergente antes de qualquer troca',async()=>{
  await assert.rejects(f.controller.publish(bad),/logging_continuity_required/);
  assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
 });
+test('transicao recusa etiqueta de substituicao nao comprovada',async()=>{
+ const f=fixture({noReplace:true});await assert.rejects(f.controller.publish(release),/logging_replace_label_unproven/);
+ assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
+});
 test('falha na ativacao recupera imagem base preservando logging e continuidade',async()=>{
  const f=fixture({candidateFails:true});
  await assert.rejects(f.controller.publish(release));
  assert.equal(f.journal.read().phase,'rolled_back');assert.equal(f.getApp().Image,base.digest);
  assert.deepEqual(f.getApp().HostConfig.LogConfig,targetLog);assert.deepEqual(f.changed,[candidate.digest,base.digest]);
+ assert.equal(f.getFence().state,'OPEN');
+});
+test('falha apos abertura usa alvo qualificado e preserva logging na recuperacao',async()=>{
+ const f=fixture({postOpenFails:true});await assert.rejects(f.controller.publish(release));
+ assert.equal(f.journal.read().phase,'rolled_back');assert.equal(f.journal.read().generation,74);
+ assert.equal(f.getApp().Image,base.digest);assert.deepEqual(f.getApp().HostConfig.LogConfig,targetLog);
  assert.equal(f.getFence().state,'OPEN');
 });
 test('interrupcao antes da drenagem preserva autoridade anterior',async()=>{

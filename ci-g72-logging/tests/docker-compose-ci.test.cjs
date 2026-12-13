@@ -30,14 +30,15 @@ test('Docker Compose aplica e preserva a rotacao em recriacao e retorno',
  const yaml=(enabled,revision)=>`services:\n  backend:\n    image: alpine:3.20\n    command: ["sleep", "300"]\n    network_mode: none\n    environment:\n      CI_REV: "${revision}"\n`+(enabled?'    logging:\n      driver: json-file\n      options:\n        max-size: "128m"\n        max-file: "32"\n':'');
  const inspect=()=>{const id=compose('ps','-q','backend');assert.ok(id);return JSON.parse(run('inspect',id))[0]};
  try{
-  fs.writeFileSync(file,yaml(false,'base'));compose('up','-d','--no-build');const old=inspect();
+  fs.writeFileSync(file,yaml(false,'base'));compose('up','-d','--no-build');
+  compose('up','-d','--no-build','--force-recreate');const old=inspect();
+  assert.equal(old.Config.Labels['com.docker.compose.replace'],'backend-1');
   fs.writeFileSync(file,yaml(true,'base'));const resolved=JSON.parse(compose('config','--format','json'));
   assert.deepEqual(resolved.services.backend.logging,{driver:'json-file',options:{'max-file':'32','max-size':'128m'}});
   compose('up','-d','--no-build');const next=inspect();assert.notEqual(old.Id,next.Id);
   assert.deepEqual(next.HostConfig.LogConfig,{Type:'json-file',Config:{'max-file':'32','max-size':'128m'}});
   const predicted=structuredClone(old);predicted.HostConfig.LogConfig=structuredClone(next.HostConfig.LogConfig);
   console.log('CAMINHOS_DIVERGENTES',JSON.stringify(diffPaths(protectedShape(predicted),protectedShape(next))));
-  console.log('REPLACE_FIXTURE',JSON.stringify({oldId:old.Id,oldName:old.Name,oldReplace:old.Config.Labels?.['com.docker.compose.replace'],nextReplace:next.Config.Labels?.['com.docker.compose.replace']}));
   assert.equal(gates.protectedApp(predicted,true),gates.protectedApp(next,true),'Docker alterou outro campo protegido');
   compose('up','-d','--no-build','--force-recreate');const rollback=inspect();
   assert.notEqual(next.Id,rollback.Id);assert.deepEqual(rollback.HostConfig.LogConfig,next.HostConfig.LogConfig);
