@@ -1,0 +1,119 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { createDeployment, requireOk } = require("../ops/maintenance/deployment.cjs");
+
+const epoch = "2026-10-11T15:46:51.460Z";
+const baseSha = "a".repeat(40), sourceSha = "b".repeat(40);
+const artifact = letter => {
+  const image = "sha256:" + letter.repeat(64);
+  return { digest: image, imageId: image, ref: image };
+};
+const base = artifact("a"), candidate = artifact("b");
+const release = { id: "auto-teste", baseSha, sourceSha, base, candidate };
+const qualification = { epoch, sourceSha: baseSha, image: base.imageId,
+  rejectedSourceSha: sourceSha, rejectedImage: candidate.imageId, validationSha256: "c".repeat(64) };
+
+function fixture({ failures = [], qualified = true, badFallback = false, failStartup = false } = {}) {
+  let op = null, image = base, probe = 0, clock = 0;
+  let fence = { ok: true, state: "OPEN", epoch, generation: 70, claimed: 0, sendStarted: 0 };
+  const switches = [], audit = [];
+  const host = {
+    preflight: () => ({ baseline: {}, originalOverride: "base", candidateOverride: "candidate" }),
+    recoveryPreflight: () => {
+      assert.ok([base, candidate].includes(image));
+      if (probe > 1) assert.equal(image, candidate);
+    },
+    health(target) {
+      assert.equal(image, target);
+      requireOk(target === candidate ? !failStartup && !failures.includes(probe) : !badFallback,
+        "backend_http_unhealthy");
+    },
+    fence(action, input) {
+      if (action === "drain") {
+        assert.equal(fence.state, "OPEN");
+        assert.equal(fence.generation, input.generation);
+        fence = { ...fence, state: "DRAINING", owner: "maintenance:" + input.id, generation: fence.generation + 1 };
+      }
+      if (action === "confirm") fence = { ...fence, state: "DRAINED" };
+      if (action === "release") {
+        assert.equal(fence.state, "DRAINED");
+        fence = { ...fence, state: "OPEN" };
+      }
+      return fence;
+    },
+    switchImage(operation, target) {
+      assert.equal(fence.state, "DRAINED");
+      assert.equal(operation.generation, fence.generation);
+      switches.push(target.digest);
+      image = target;
+    }
+  };
+  const journal = { read: () => op, write: value => { op = value; } };
+  const controller = createDeployment({
+    host, journal, audit: event => audit.push(event), wait: async () => { clock += 2500; },
+    observationWait: async () => { probe++; clock += 15000; }, healthAttempts: 2, now: () => clock,
+    automaticRollbackTargets: qualified ? [qualification] : []
+  });
+  return { controller, switches, audit, journal, fence: () => fence };
+}
+
+test("publicação saudável confirma geração e tolera timeout isolado", async () => {
+  const f = fixture({ failures: [1, 6] });
+  const result = await f.controller.publish(release);
+  assert.equal(result.phase, "open");
+  assert.equal(result.generation, 71);
+  assert.equal(result.sourceSha, sourceSha);
+  assert.deepEqual(f.switches, [candidate.digest]);
+  assert.equal(f.audit.some(event => event.report), false);
+});
+
+test("HTTP indisponível após OPEN aciona troca, valida recuperação e gera recibo em português", async () => {
+  const f = fixture({ failures: [2, 3] });
+  await assert.rejects(f.controller.publish(release), error => {
+    const report = error.rollbackReport;
+    assert.equal(report.erroObservado.codigo, "backend_http_unhealthy");
+    assert.equal(report.resultado, "recuperado");
+    assert.equal(report.versaoRejeitada.imagem, candidate.digest);
+    assert.equal(report.versaoRestaurada.imagem, base.digest);
+    assert.equal(report.versaoRestaurada.geracao, 72);
+    assert.equal(report.causaRaiz, "em investigação");
+    assert.deepEqual(f.audit.find(event => event.report).report, report);
+    return true;
+  });
+  assert.equal(f.fence().state, "OPEN");
+  assert.equal(f.controller.status("current").sourceSha, baseSha);
+  assert.deepEqual(f.switches, [candidate.digest, base.digest]);
+});
+
+test("sem alvo qualificado, reporta indisponibilidade sem tentar troca", async () => {
+  const f = fixture({ qualified: false, failures: [1, 2] });
+  await assert.rejects(f.controller.publish(release), error => {
+    assert.equal(error.rollbackReport.erroRecuperacao.codigo, "rollback_target_not_qualified");
+    assert.equal(error.rollbackReport.versaoRestaurada, null);
+    return true;
+  });
+  assert.deepEqual(f.switches, [candidate.digest]);
+  assert.equal(f.fence().generation, 71);
+});
+
+test("falha do destino mantém fence fechado e impede retorno em ciclo", async () => {
+  const f = fixture({ failures: [1, 2], badFallback: true });
+  await assert.rejects(f.controller.publish(release), error => {
+    assert.equal(error.rollbackReport.versaoRestaurada, null);
+    assert.equal(error.maintenanceRecovery.phase, "rollback_pending");
+    return true;
+  });
+  assert.equal(f.fence().state, "DRAINED");
+  assert.deepEqual(f.switches, [candidate.digest, base.digest]);
+});
+
+test("preserva a recuperação existente antes de OPEN mesmo sem destino pós-publicação cadastrado", async () => {
+  const f = fixture({ failStartup: true, qualified: false });
+  await assert.rejects(f.controller.publish(release), error => {
+    assert.equal(error.rollbackReport.resultado, "recuperado");
+    assert.equal(error.rollbackReport.versaoRestaurada.geracao, 71);
+    return true;
+  });
+  assert.deepEqual(f.switches, [candidate.digest, base.digest]);
+});

@@ -1,0 +1,22 @@
+name: G72 logging continuity isolated
+on:
+  push:
+    branches: [ci/g72-logging-continuity]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Testar continuidade, protecoes e recuperacao
+        working-directory: ci-g72-logging
+        run: node --test tests/auto-deploy-rollback.test.cjs tests/maintenance-auto-clean-gates.test.cjs tests/maintenance-auto-clean-gates-host.test.cjs tests/logging-integration.test.cjs
+      - name: Validar Compose e recriacao em Docker descartavel
+        working-directory: ci-g72-logging
+        env:
+          CI_ONLY_DOCKER_FIXTURE: '1'
+        run: node --test tests/docker-compose-ci.test.cjs
