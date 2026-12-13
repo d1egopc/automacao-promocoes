@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY public.idx_auto_clean_ofertas_terminal_age_id_v1;

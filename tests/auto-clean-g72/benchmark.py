@@ -3,6 +3,7 @@ import json
 import re
 import statistics
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -81,6 +82,44 @@ def summarize(plans):
     times = [p["Execution Time"] for p in plans if "Execution Time" in p]
     return {"ms": times, "median_ms": statistics.median(times) if times else None,
             "timeouts": len(plans)-len(times), "plan": next((p for p in plans if "Plan" in p), plans[0])}
+
+if "--qualify" in sys.argv:
+    candidate = ROOT / "ops/auto-clean/g72"
+    index = "idx_auto_clean_ofertas_terminal_age_id_v1"
+    assert c.connection.autocommit
+    c.execute((candidate / "install-index.sql").read_text())
+    c.execute("SELECT indisready,indisvalid FROM pg_index WHERE indexrelid=%s::regclass", (index,))
+    assert c.fetchone() == (True, True)
+    qualification = report["qualification"] = {}
+    for limit in (1, 32):
+        stmt = full.replace("$3", str(limit))
+        result = summarize([profile(stmt) for _ in range(5)])
+        assert result["timeouts"] == 0
+        index_names = re.findall(r'"Index Name": "([^"]+)"', json.dumps(result["plan"]))
+        assert index in index_names and "idx_auto_clean_uq_oferta_id_v1" in index_names
+        peer = psycopg2.connect(DSN)
+        try:
+            peer.cursor().execute("SELECT id FROM engine_ofertas WHERE id=%s FOR UPDATE", (expected[0],))
+            c.execute("BEGIN")
+            try:
+                c.execute("SET LOCAL statement_timeout='1000ms'")
+                prefix = stmt[:stmt.index("SELECT\n       (SELECT COUNT")]
+                c.execute(prefix+"SELECT id FROM ofertas_removidas ORDER BY id")
+                assert [r[0] for r in c.fetchall()] == sorted(expected[1:limit+1])
+            finally:
+                c.execute("ROLLBACK")
+        finally:
+            peer.close()
+        qualification[str(limit)] = result
+        print("qualificado", limit, result["ms"], flush=True)
+    c.execute((candidate / "revert-index.sql").read_text())
+    c.execute("SELECT to_regclass(%s),count(*) FROM engine_ofertas", (index,))
+    assert c.fetchone() == (None,333792)
+    c.execute("SELECT count(*) FROM engine_universal_queue_items")
+    assert c.fetchone()[0] == 75832
+    qualification["rollbackVerified"] = True
+    save()
+    sys.exit(0)
 
 # DDL experiments are confined to the disposable service.
 order = "((COALESCE(atualizada_em,criada_em)),id)"
