@@ -23,4 +23,6 @@ jobs:
       - name: Testar admissao e protecoes de limpeza
         run: node --test tests/auto-clean-recurring-lane.test.cjs tests/auto-clean-delete-lock.test.cjs
       - name: Validar Guardiao para o commit candidato
-        run: node scripts/guardian-v1.cjs validate --base a7ff535de79a213877bae52ead10e79ee7fa879d --source 09f20436f28bc0d1a4f066266cb134c8dfeb4a6a --report "$RUNNER_TEMP/g72-guardian.json"
+        run: |
+          git checkout --detach 09f20436f28bc0d1a4f066266cb134c8dfeb4a6a
+          node scripts/guardian-v1.cjs validate --base a7ff535de79a213877bae52ead10e79ee7fa879d --source 09f20436f28bc0d1a4f066266cb134c8dfeb4a6a --report "$RUNNER_TEMP/g72-guardian.json"
