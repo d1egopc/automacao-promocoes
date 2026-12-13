@@ -16,3 +16,4 @@ jobs:
           node-version: 24
       - run: node --test ci-g73/tests/rollback-g73-binding.test.cjs
       - run: python3 -B ci-g73/tests/maintenance-continuity-upgrade.test.py
+      - run: node --test ci-submitter/submitter.test.cjs
