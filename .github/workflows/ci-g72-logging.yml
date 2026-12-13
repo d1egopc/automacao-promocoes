@@ -22,4 +22,4 @@ jobs:
         working-directory: ci-g72-logging
         env:
           CI_ONLY_DOCKER_FIXTURE: '1'
-        run: node --test tests/docker-compose-ci.test.cjs
+        run: node --test tests/docker-compose-ci.test.cjs tests/docker-controller-ci.test.cjs
