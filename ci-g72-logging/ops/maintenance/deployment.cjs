@@ -576,7 +576,8 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
         Number.isSafeInteger(s.generation) && s.generation >= 0, "fence_not_open");
       const id = randomUUID();
       const carry = continuity?.prepare(current, release, id, prepared);
-      if(prepared.loggingTransition)requireOk(continuity&&current?.gateContinuation&&current?.gateRoot&&carry,
+      if(prepared.loggingTransition)requireOk(continuity&&current?.gateContinuation&&current?.gateRoot&&carry&&
+        (current.release?.sourceSha||current.sourceSha)===release.baseSha,
         'logging_continuity_required');
       const sourceAuthority=prepared.loggingTransition ? Object.fromEntries(
         ['release','gateRoot','gateContinuation','before','desired','target','sourceSha'].filter(k=>current[k]!==undefined).map(k=>[k,current[k]])) : undefined;

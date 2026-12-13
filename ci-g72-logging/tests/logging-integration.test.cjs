@@ -103,6 +103,11 @@ test('transicao exige continuidade existente antes de qualquer troca',async()=>{
  const f=fixture({noContinuity:true});await assert.rejects(f.controller.publish(release),/logging_continuity_required/);
  assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
 });
+test('transicao rejeita origem divergente antes de qualquer troca',async()=>{
+ const f=fixture(),bad={...release,baseSha:'f'.repeat(40)};
+ await assert.rejects(f.controller.publish(bad),/logging_continuity_required/);
+ assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
+});
 test('falha na ativacao recupera imagem base preservando logging e continuidade',async()=>{
  const f=fixture({candidateFails:true});
  await assert.rejects(f.controller.publish(release));
