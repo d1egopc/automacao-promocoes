@@ -93,7 +93,14 @@ async function confirmarOfertas(workspaceId,itens,deps={}) {
    COALESCE(NULLIF(q.item_payload->>'cupomExpiraEm',''),NULLIF(q.item_payload->>'validadeCupom','')) AS cupom_expira_em,
    COALESCE(NULLIF(q.item_payload->>'expiraEm',''),NULLIF(q.item_payload->'metadata'->'flowOperacional'->>'expiraEm','')) AS expira_em
    FROM engine_ofertas o
-   JOIN engine_universal_queue_items q ON q.oferta_id=o.id AND q.workspace_id=$2 AND q.terminal_at IS NULL
+   JOIN engine_universal_queue_items q ON q.oferta_id=o.id AND q.workspace_id=$2
+     AND (q.terminal_at IS NULL OR (q.status='sent' AND EXISTS (
+       SELECT 1 FROM engine_universal_queue_destinations d
+       WHERE d.queue_item_id=q.id AND d.workspace_id=q.workspace_id
+         AND d.operation_epoch_started_at=q.operation_epoch_started_at
+         AND d.status='sent' AND d.confirmed_at IS NOT NULL
+         AND NULLIF(btrim(d.provider_message_id),'') IS NOT NULL
+         AND NULLIF(btrim(d.confirmation_key),'') IS NOT NULL)))
    JOIN engine_operation_state s ON s.id=1 AND s.mode='UNIVERSAL' AND s.operation_epoch_started_at=q.operation_epoch_started_at
    WHERE o.id=ANY($1::bigint[]) AND o.status IN ('importada','oferta_criada','fila')
    AND EXISTS (SELECT 1 FROM engine_jobs_cliente j WHERE j.id=q.job_id AND j.oferta_id=o.id

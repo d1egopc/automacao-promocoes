@@ -151,3 +151,16 @@ test("buscas reformuladas continuam respondendo durante cooldown",async()=>{
   const ctx=await control(args("get",{groupId:contact,contactId:contact}));a.equal(ctx.pendencia.tipo,"busca_comercial");a.deepEqual(ctx.pendencia.termos,["barraca"]);
  }finally{comercial.buscarAchados=original;comercial.confirmarOfertas=confirmar;}
 });
+
+test("doze turnos novos continuam enquanto duplicatas rápidas são bloqueadas",async()=>{
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,confirmar=comercial.confirmarOfertas;
+ comercial.buscarAchados=()=>[];comercial.confirmarOfertas=async()=>[];
+ try{
+  config({inteligencia:{},delaySegundos:0});const s=sock(),contact="5511999999868@s.whatsapp.net";
+  const textos=["quero lanterna","qualquer lanterna","busco barraca","quero barraca","busco fogao","qualquer fogao","preciso vara","quero vara","busco televisao","qualquer televisao","busco geladeira","quero geladeira"];
+  for(const texto of textos)await send(texto,s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});
+  a.equal(s.sent.length,12);await send(textos.at(-1),s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal(s.sent.length,12);
+  await send(textos.at(-2),s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal(s.sent.length,12);
+  const ctx=await control(args("get",{groupId:contact,contactId:contact}));a.ok(ctx.recentLocalInputs.length<=8);
+ }finally{comercial.buscarAchados=original;comercial.confirmarOfertas=confirmar;}
+});
