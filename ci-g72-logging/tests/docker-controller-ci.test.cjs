@@ -35,6 +35,7 @@ test('controlador e continuidade executam ativacao e rollback com Docker real de
   const actual=()=>JSON.parse(run('inspect',backend))[0];
   const actualModel=()=>JSON.parse(compose('config','--format','json'));
   assert.equal(actual().Config.Labels['com.docker.compose.replace'],backend);
+  console.log('COMPOSE_FIXTURE',JSON.stringify({files:actual().Config.Labels['com.docker.compose.project.config_files'],expectedFiles:composeFile+','+override,labelHash:actual().Config.Labels['com.docker.compose.config-hash'],configHash:compose('config','--hash','backend')}));
   const flags={UNIVERSAL_PRESSURE_MODE:'active',SOLENOID_UNIVERSAL_MODE:'active',DEMAND_SCHEDULER_UNIVERSAL_MODE:null};
   const before=()=>({envFile:path.join(dir,'fixture.env'),envHash:'1'.repeat(64),nextEnvHash:'1'.repeat(64),protectedEnvHash:'2'.repeat(64),
    modelHash:gates.protectedModel(actualModel(),true,gates.KEYS),appHash:gates.protectedApp(actual(),true,gates.KEYS),postgresId:'fixture-db',
