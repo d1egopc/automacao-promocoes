@@ -89,7 +89,7 @@ function fixture({candidateFails=false,postOpenFails=false,drainFails=false,upFa
  const qualification={epoch,sourceSha:release.baseSha,image:base.imageId,rejectedSourceSha:release.sourceSha,rejectedImage:candidate.imageId,validationSha256:'d'.repeat(64)};
  const controller=deployment.createDeployment({host,continuity:noContinuity?undefined:continuity,journal,audit(){},wait:async()=>{},healthAttempts:1,
   automaticRollbackTargets:[qualification],observationWait:postOpenFails?async()=>{}:null});
- return {controller,journal,getApp:()=>app,getFiles:()=>files,getFence:()=>fence,changed};
+ return {controller,host,journal,getApp:()=>app,getFiles:()=>files,getFence:()=>fence,changed};
 }
 
 test('publicacao protegida atualiza imagem, logging e continuidade',async()=>{
@@ -113,6 +113,11 @@ test('transicao rejeita origem divergente antes de qualquer troca',async()=>{
 test('transicao recusa etiqueta de substituicao nao comprovada',async()=>{
  const f=fixture({noReplace:true});await assert.rejects(f.controller.publish(release),/logging_replace_label_unproven/);
  assert.equal(f.journal.read().generation,72);assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
+});
+test('rollback emergencial nao depende da transicao de logging pendente',()=>{
+ const f=fixture({noReplace:true});const p=f.host.preflight({...release,emergencyRollbackApproved:true});
+ assert.equal(p.loggingTransition,false);assert.equal(p.candidateOverride.includes('logging:'),false);
+ assert.deepEqual(f.changed,[]);assert.equal(f.getFence().state,'OPEN');
 });
 test('falha na ativacao recupera imagem base preservando logging e continuidade',async()=>{
  const f=fixture({candidateFails:true});
