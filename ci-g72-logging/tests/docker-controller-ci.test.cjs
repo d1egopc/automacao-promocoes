@@ -29,7 +29,7 @@ test('controlador e continuidade executam ativacao e rollback com Docker real de
   const base=artifact(images[0]),candidate=artifact(images[1]);assert.notEqual(base.imageId,candidate.imageId);
   fs.writeFileSync(path.join(dir,'fixture.env'),'UNIVERSAL_PRESSURE_MODE=active\nSOLENOID_UNIVERSAL_MODE=active\n');
   fs.writeFileSync(path.join(dir,'fence'),'fixture');
-  fs.writeFileSync(composeFile,`services:\n  backend:\n    container_name: ${backend}\n    pull_policy: never\n    env_file: ${dir}/fixture.env\n    command: ["sleep", "300"]\n    network_mode: none\n`);
+  fs.writeFileSync(composeFile,`services:\n  backend:\n    container_name: ${backend}\n    pull_policy: never\n    environment:\n      UNIVERSAL_PRESSURE_MODE: active\n      SOLENOID_UNIVERSAL_MODE: active\n    command: ["sleep", "300"]\n    network_mode: none\n`);
   fs.writeFileSync(override,`services:\n  backend:\n    image: ${base.ref}\n`);
   compose('up','-d','--no-build');compose('up','-d','--no-build','--force-recreate');
   const actual=()=>JSON.parse(run('inspect',backend))[0];
