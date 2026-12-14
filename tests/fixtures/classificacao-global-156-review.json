@@ -1,0 +1,1520 @@
+{
+  "basis": "Triagem individual de 156 publicações. As causas que exigem dados da origem são hipóteses delimitadas, não identidade inventada.",
+  "records": [
+    {
+      "title": "R$ 59 à vista",
+      "market": "Mercado Livre",
+      "indices": [
+        7
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "R$ 183 em 8x com MP",
+      "market": "Mercado Livre",
+      "indices": [
+        265
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "TÁ ACABANDO: 2 PROFISSIONAIS + CARREGADOR + MALETA",
+      "market": "Mercado Livre",
+      "indices": [
+        1167
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "COM 6 VELOCIDADES PRA NÃO BRINCAR NO SERVIÇO",
+      "market": "Mercado Livre",
+      "indices": [
+        1171
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "R$ 119 em 4x sem juros",
+      "market": "Mercado Livre",
+      "indices": [
+        1192
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "7 PEÇAS ESSENCIAIS PRA NÃO PASSAR APERTO!",
+      "market": "Mercado Livre",
+      "indices": [
+        1686
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SOMENTE 17 CONTO PARA VC FICAR RICO, oportunidade única",
+      "market": "Mercado Livre",
+      "indices": [
+        1860
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "e acha que tá bom",
+      "market": "Amazon",
+      "indices": [
+        1968
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "AR 12K MUITO ECONÔMICO NO PREÇÃO",
+      "market": "Mercado Livre",
+      "indices": [
+        2325
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "ONE BLADE 5 EM 1 VOLTOU NO PRECINHO",
+      "market": "Mercado Livre",
+      "indices": [
+        2440
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "R$ 473 no PIX",
+      "market": "Mercado Livre",
+      "indices": [
+        2449
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "R$ 129 (43 cada)",
+      "market": "Mercado Livre",
+      "indices": [
+        2552
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "R$ 169 em até 5x s/ juros",
+      "market": "Mercado Livre",
+      "indices": [
+        920
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "R$ 508 no PIX",
+      "market": "Mercado Livre",
+      "indices": [
+        1037
+      ],
+      "cause": "identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Masculino Cronógrafo Technos Dourado Fundo Verde 6P79BZ/1V Aço 5 ATM",
+      "market": "Mercado Livre",
+      "indices": [
+        409
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Technos 2115NAX/0P Masculino Pulseira Couro Preto 50m",
+      "market": "Mercado Livre",
+      "indices": [
+        619
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Orient MBSS1171 Classic Masculino Quartzo",
+      "market": "Mercado Livre",
+      "indices": [
+        857
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Olevs Relógio Masculino Prata Aço Quartzo Luminoso 5657",
+      "market": "Mercado Livre",
+      "indices": [
+        945
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Technos Masculino 45mm",
+      "market": "Mercado Livre",
+      "indices": [
+        1021
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit Relógio Feminino Mondaine Prata",
+      "market": "Magalu",
+      "indices": [
+        1120
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "I by Invicta 90242-001 cronógrafo masculino mostrador preto",
+      "market": "Amazon",
+      "indices": [
+        1390
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Masculino Clássico Pulseira Prata Correia Prateada Bisel Prateado Fundo Azul Marinho Saint Germain 42mm Elegante Detalhes Bronze",
+      "market": "Mercado Livre",
+      "indices": [
+        1476
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Masculino Dumont Berlim",
+      "market": "Mercado Livre",
+      "indices": [
+        1491
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Relógio Masculino On The Road Mopc21jar/8v Com 5 Atm Mormaii Preto",
+      "market": "Mercado Livre",
+      "indices": [
+        2014
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Carabina Rossi Dione 5.5 com Luneta",
+      "market": "Mercado Livre",
+      "indices": [
+        2140
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Carabina de Pressão Rossi Dione 5.5mm",
+      "market": "Mercado Livre",
+      "indices": [
+        2357
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Back To Black explicit_lyrics",
+      "market": "Amazon",
+      "indices": [
+        2424
+      ],
+      "cause": "taxonomia_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Marine Bolsa Neo Plus",
+      "market": "Mercado Livre",
+      "indices": [
+        45
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Black Skull Masstodon Gainer 3kg",
+      "market": "Mercado Livre",
+      "indices": [
+        190
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Marine MASTER EX60 Esq./Dir.",
+      "market": "Mercado Livre",
+      "indices": [
+        211
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SUPER COMBO 3 EM 1 INGCO BATERIA 20V CKLI202598-9",
+      "market": "Mercado Livre",
+      "indices": [
+        412
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Babysec Ultrafresh",
+      "market": "Magalu",
+      "indices": [
+        423
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "PB SWISS TOOLS 8453R, 30 V01 SUTA-BI- DIFERENçA SUBSTITUIçãO RATYETTODORAIBA- CONJUNTO HEX",
+      "market": "Amazon",
+      "indices": [
+        455
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Be Emotion Escova Infraliss",
+      "market": "Magalu",
+      "indices": [
+        509
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "KRESS PROFISSIONAL KH177H BATERIA PRETO",
+      "market": "Mercado Livre",
+      "indices": [
+        547
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Rexona Clinical Aerosol Classic",
+      "market": "Magalu",
+      "indices": [
+        571
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Ralph Lauren Polo Blue 125 ml",
+      "market": "Mercado Livre",
+      "indices": [
+        655
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Be emotion Secador Travel Dryer",
+      "market": "Magalu",
+      "indices": [
+        659
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Afnan Supremacy Not Only 100ml",
+      "market": "Mercado Livre",
+      "indices": [
+        704
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Epson EcoTank L3250",
+      "market": "Magalu",
+      "indices": [
+        705
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Island Khadlaj 100ml",
+      "market": "Mercado Livre",
+      "indices": [
+        710
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Supercoffee 3.0 em Pó Creme de Avelã Caffeine Army",
+      "market": "Mercado Livre",
+      "indices": [
+        723
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Testo Essencial - Precursor da Testosterona 60caps",
+      "market": "Mercado Livre",
+      "indices": [
+        745,
+        886
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "STANLEY SB204-BR 4AH BATERIA LI-ION",
+      "market": "Mercado Livre",
+      "indices": [
+        764
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "COMBO QUADRADO CRESCENT 15 CM – L06CS, MULTICOLORIDO, TAMANHO úNICO",
+      "market": "Amazon",
+      "indices": [
+        774
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Mochila de Costas Académie Shine Verde , Formato: (L)300mm x (A)430mm x (P)120mm, Tilibra",
+      "market": "Amazon",
+      "indices": [
+        791
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Supercoffee 3.0 Em Pó Creme De Avelã Caffeine Army 380g",
+      "market": "Mercado Livre",
+      "indices": [
+        795,
+        944
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit Oster PrimaLatte Touch com Moedor",
+      "market": "Magalu",
+      "indices": [
+        811
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "MULTI-DRIVER 6 EM ONE SOFTFINISH",
+      "market": "Amazon",
+      "indices": [
+        820
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "BOLSA ORGANIZADORA COM 3 UNIDADES TOUGHBUILT - TB-193E PRETA",
+      "market": "Mercado Livre",
+      "indices": [
+        831
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Jf Sb Go Blonder Lightening Shamp-245Ml, John Frieda",
+      "market": "Amazon",
+      "indices": [
+        859,
+        976
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SWANSON TOOL CO., INC SWANSON TOOL PB008B PLUMB BOB 227 G (LATãO)",
+      "market": "Amazon",
+      "indices": [
+        888
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Linha Maruri Black Tamba 0,37mm 300m",
+      "market": "Mercado Livre",
+      "indices": [
+        978
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SISTEMAS DE 2 PRATELEIRAS PARA CAIXAS EMPILHÁVEIS STACKTECH® TB-B1S3",
+      "market": "Amazon",
+      "indices": [
+        988
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Professional Sebastian Dark Oil 30ml",
+      "market": "Mercado Livre",
+      "indices": [
+        1041
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Versace EAU Fraiche (200ml)",
+      "market": "Mercado Livre",
+      "indices": [
+        1047
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SUNEX TOOLS CONJUNTO DE 2 PEçAS DE MINI BARRAS MULTIPONTAS COM TAMPAS MARCANTES (PONTA RETA E CURVA)",
+      "market": "Amazon",
+      "indices": [
+        1072
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Maquininha 3 em 1 Kemei",
+      "market": "Mercado Livre",
+      "indices": [
+        1189
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Duo Lábios Rosé Glow",
+      "market": "Amazon",
+      "indices": [
+        1200
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Mondial Super Power 40cm VSP40C",
+      "market": "Mercado Livre",
+      "indices": [
+        1266
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Concha y Toro Reservado Sweet Red 750ml",
+      "market": "Amazon",
+      "indices": [
+        1304,
+        1597,
+        2008
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "NESCAFEDLCGST Nescau 10Cap 3x170g N1 BR",
+      "market": "Amazon",
+      "indices": [
+        1330
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Robô Stitch SUNNY Real FX",
+      "market": "Amazon",
+      "indices": [
+        1335
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit Siage Hair Plastia Mini",
+      "market": "Amazon",
+      "indices": [
+        1389
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Banderas Blue Seduction 200ml",
+      "market": "Mercado Livre",
+      "indices": [
+        1398
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit Fran By Franciny Ehlke Bride",
+      "market": "Amazon",
+      "indices": [
+        1450
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Lab 8 Effervescent 100ml",
+      "market": "Mercado Livre",
+      "indices": [
+        1453
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Profit Labs Anabolic Mass 28500 3kg",
+      "market": "Mercado Livre",
+      "indices": [
+        1473
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Escova de Yachtsman",
+      "market": "Amazon",
+      "indices": [
+        1551
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "KREG TOOL COMPANY KKS1070 KREG BENCH DOGS",
+      "market": "Amazon",
+      "indices": [
+        1582
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Celebração de 30 anos – Box Pokémon coleção premium Porta Retrato",
+      "market": "Amazon",
+      "indices": [
+        1595
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "KLEIN TOOLS K33850 CONJUNTO DE CHAVEIRO COM 5 PEçAS",
+      "market": "Amazon",
+      "indices": [
+        1638
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Caiu Perdeu Pro 45 Pçs",
+      "market": "Amazon",
+      "indices": [
+        1687
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "A Morte de Ivan Ilitch (2 ed.)",
+      "market": "Amazon",
+      "indices": [
+        1894
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Attracione Men Com Feromônios Ativados 25ml",
+      "market": "Mercado Livre",
+      "indices": [
+        1992
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Pais & Filhos - Caiu Perdeu, 54 Pçs, idade mínima recomendada - 6 anos",
+      "market": "Amazon",
+      "indices": [
+        1996
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit Limpa Baú 1,5L Alumax Removex Vintex",
+      "market": "Mercado Livre",
+      "indices": [
+        2133
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Amazon - Kit Birch Juice Trial Round Moisturizing Cleanser + Moisturizing Toner",
+      "market": "Amazon",
+      "indices": [
+        2187
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Maruri Black Tamba Pro Staff BG Dir./Esq.",
+      "market": "Mercado Livre",
+      "indices": [
+        2265
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Maruri Black Tamba Pro 3000",
+      "market": "Mercado Livre",
+      "indices": [
+        2270
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Marine Caster Evo 400 Esq./Dir.",
+      "market": "Mercado Livre",
+      "indices": [
+        2309
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Esplendor, 75ml",
+      "market": "Mercado Livre",
+      "indices": [
+        2339
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit L'Oréal Professionnel NutriOil Treatment (2 Produtos)",
+      "market": "Mercado Livre",
+      "indices": [
+        2386
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Al Wataniah Attar Al Wesal 100ml",
+      "market": "Mercado Livre",
+      "indices": [
+        2387
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SHIMANO SLX 150XG DIREITA",
+      "market": "Mercado Livre",
+      "indices": [
+        2388
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Marine Titan 300 Esquerda",
+      "market": "Mercado Livre",
+      "indices": [
+        2391
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Fragrance World Spectre Ghost 80ml",
+      "market": "Mercado Livre",
+      "indices": [
+        2403
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Maruri Black Tamba Pro Esquerda",
+      "market": "Mercado Livre",
+      "indices": [
+        2409
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Maruri Black Tamba Pro Direita",
+      "market": "Mercado Livre",
+      "indices": [
+        2410
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Afort Terracota 6 Ondas 242x88cm PVC laranja",
+      "market": "Mercado Livre",
+      "indices": [
+        2417
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Jean Paul Ultra male (125ml)",
+      "market": "Mercado Livre",
+      "indices": [
+        2454
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Intelbras FX 1500 Preto",
+      "market": "Mercado Livre",
+      "indices": [
+        2478
+      ],
+      "cause": "marca_modelo_sem_tipo",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Bateria De Lítio 20v 4.0 ah Powershare Wa3644 Worx",
+      "market": "Mercado Livre",
+      "indices": [
+        11
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "ALLTRADE 641504 CABO FLEXíVEL DE 9,5 MM DR. 25,4 CM",
+      "market": "Amazon",
+      "indices": [
+        128
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Mochila sem gênero, impermeável, reforçada, com capacidade ampliada de 30-42L, adequada para portátil, viagens diárias, cor preta",
+      "market": "Mercado Livre",
+      "indices": [
+        144
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Bateria Wap Li-Ion 12V 1500mAh",
+      "market": "Mercado Livre",
+      "indices": [
+        207
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Bomba Elétrica Portátil Digital",
+      "market": "Mercado Livre",
+      "indices": [
+        251
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit 2 Balanças Digitais Portáteisde 50 kg",
+      "market": "Mercado Livre",
+      "indices": [
+        256
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit 2 Cintas Catraca Retrátil 680kg",
+      "market": "Mercado Livre",
+      "indices": [
+        370
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Pulverizador Elétrico de Espuma 2L",
+      "market": "Mercado Livre",
+      "indices": [
+        399
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Tekbond Spray Metálica Cromado",
+      "market": "Magalu",
+      "indices": [
+        496
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Carregador Bivolt 12v 24w 2a",
+      "market": "Mercado Livre",
+      "indices": [
+        748
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "FITA DE AçO COLANTE ESQUERDA / DIREITA 3,5 METROS KMS7729 KREG",
+      "market": "Amazon",
+      "indices": [
+        779
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Maleta Organizadora 17 Divisórias",
+      "market": "Magalu",
+      "indices": [
+        922
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Motor Elétrico Marine Phantom 44lb Phfw44m Medidor Água Doce",
+      "market": "Mercado Livre",
+      "indices": [
+        1063
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Pulverizador Elétrico 2L",
+      "market": "Mercado Livre",
+      "indices": [
+        1485
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Caixa Estanque Vedada Emifram Amarela Resistente AM-PQ 20x15x6cm",
+      "market": "Mercado Livre",
+      "indices": [
+        1515
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Glaco Big 120ml Repelente De Água De Chuva Soft99",
+      "market": "Mercado Livre",
+      "indices": [
+        1576
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Óculos Sol Polarizado 1001 Voxxi Proteção Uv 400 Black",
+      "market": "Mercado Livre",
+      "indices": [
+        1776
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Mini Estojo Estanque Dupla Face Albatroz H437 13 Divisórias Cor Verde-limão",
+      "market": "Mercado Livre",
+      "indices": [
+        1839
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Aditivo 300 Ml Motul",
+      "market": "Mercado Livre",
+      "indices": [
+        2137
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Meia Under Armour Bx Perf Cotton 3 Pares",
+      "market": "Amazon",
+      "indices": [
+        2179
+      ],
+      "cause": "acessorio_finalidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "WIHA 28345 6 PEçAS COM ISOLAMENTO SLIMLINE POCKETMAX MULTI-DRIVER",
+      "market": "Amazon",
+      "indices": [
+        93
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "12 Unidades +Mu Chocowheyfer Proteico 300g",
+      "market": "Amazon",
+      "indices": [
+        139
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Câmera De Endoscópica KINDES 1080p C Cabo Semi-rígido",
+      "market": "Mercado Livre",
+      "indices": [
+        322
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "TESTO ESSENCIAL - Fórmula Exclusiva com Feno Grego + Boro + Arginina + ZMA + Vitamina B6 - 60 cápsulas",
+      "market": "Mercado Livre",
+      "indices": [
+        396
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "SPEC OPS FERRAMENTAS DE 20,3 CM, 25,4 CM E 27,9 CM PUXADOR DE UNHAS, BARRA DE PATA DE GATOS, AçO DE ALTO CARBONO",
+      "market": "Amazon",
+      "indices": [
+        508
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Escada de Alumínio Mor 5 Degraus",
+      "market": "Magalu",
+      "indices": [
+        518
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Colete Jetski Nylon Homologado Classe V Melhor Impacto Cor Preto Tamanho G1",
+      "market": "Mercado Livre",
+      "indices": [
+        593
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Glaco Glass Compound Limpador de Vidros Soft99 100ml",
+      "market": "Shopee",
+      "indices": [
+        606
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Jack Daniel's Gentleman Jack Tennessee Whiskey – 1 Litro",
+      "market": "Amazon",
+      "indices": [
+        678
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "TESTO Essencial Fórmula Exclusiva Com Feno Grego + Boro",
+      "market": "Mercado Livre",
+      "indices": [
+        697
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Carnaúba Hybrid Wax 120ml Vonixx",
+      "market": "Mercado Livre",
+      "indices": [
+        717
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "COMPASSO COM SUPORTE MILESCRAFT 8407 SCRIBETEC, PRETO/VERMELHO",
+      "market": "Amazon",
+      "indices": [
+        720
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Máscara Résistance Thérapiste Kérastase 200ml",
+      "market": "Mercado Livre",
+      "indices": [
+        722
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "KREG DRILL GUIDE PRO - SOLUçãO DE PERFURAçãO PORTáTIL COM âNGULO AJUSTáVEL - ADAPTADOR DE COLETA DE POEIRA EMBUTIDO - DESIGN AUTOCENTRANTE PARA FUROS CONSISTENTES - KDG6500",
+      "market": "Amazon",
+      "indices": [
+        839
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Chiclete Trident X Gamers Acid Berry - Caixa Com 6 Unid De 48,3g",
+      "market": "Amazon",
+      "indices": [
+        1043
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Testo Essencial Fórmula Exclusiva com Feno Grego + Boro + Arginina + ZMA + Vitamina B6 60 cápsulas",
+      "market": "Mercado Livre",
+      "indices": [
+        1119
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "FISKARS TESOURAS POWERARC EASY ACTION (25,4 CM)",
+      "market": "Amazon",
+      "indices": [
+        1355
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "VANQUISH 60,96 CM (24\") NíVEIS 4765-24",
+      "market": "Amazon",
+      "indices": [
+        1368
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "TESOURA DE ALTA ALAVANCAGEM KLEIN, 22000, PRATA METáLICA",
+      "market": "Amazon",
+      "indices": [
+        1394
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Piscina Inflável Fun Redonda 1400l Com Kit Reparo - Mor",
+      "market": "Mercado Livre",
+      "indices": [
+        1464
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "WD-40 Fórmula Original - Produto Multiusos Aerossol 300ml, 200g - Desengripa, lubrifica e protege contra ferrugem",
+      "market": "Amazon",
+      "indices": [
+        1573
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Bacardi, Rum 8 anos Reserva Ocho, 750 ml",
+      "market": "Amazon",
+      "indices": [
+        1596
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Hydraporin Ai Óleo De Limpeza 190ml Fragrância",
+      "market": "Mercado Livre",
+      "indices": [
+        1665
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Likluc Xô Febre - compressas refrescantes para alivio da febre, Azul Oceano, Tamanho Único",
+      "market": "Amazon",
+      "indices": [
+        1688
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "FISKARS SERRA MANUAL PRO POWER TOOTH JAB (LâMINA DE 15 CM)",
+      "market": "Amazon",
+      "indices": [
+        1985
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Silício Organico150mg 30 cápsulas - Farma Flora",
+      "market": "Amazon",
+      "indices": [
+        2063
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "KREG SUPORTE DE PAINEL - TRANSPORTE FACILMENTE PLACAS DE COMPENSADO E PAINéIS GRANDES - ADERêNCIA ERGONôMICA - FERRAMENTAS E ACESSóRIOS PARA MARCENARIA",
+      "market": "Amazon",
+      "indices": [
+        2064
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Melatonina Em Gomas Sabor Morango 60 Gomas Fini Dr Good",
+      "market": "Mercado Livre",
+      "indices": [
+        2184
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Kit 4 Rádios Baofeng BF-777S",
+      "market": "Mercado Livre",
+      "indices": [
+        2261
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Body Splashampoo Cherry, GIOVANNA BABY",
+      "market": "Amazon",
+      "indices": [
+        2543
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Impressora 3D Bambu Lab A1 Mini",
+      "market": "Mercado Livre",
+      "indices": [
+        1180
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Tinta Qualyvinil Acrílico Lata 18L",
+      "market": "Mercado Livre",
+      "indices": [
+        1225
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Piscina Inflável Mor Fun 1400L",
+      "market": "Mercado Livre",
+      "indices": [
+        1878
+      ],
+      "cause": "produto_especializado",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Biotina 45mcg 60 Doses",
+      "market": "Mercado Livre",
+      "indices": [
+        289
+      ],
+      "cause": "normalizacao",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Martelo De Prego Profissional Tipo Unha Cabeça Em Aço",
+      "market": "Mercado Livre",
+      "indices": [
+        855
+      ],
+      "cause": "normalizacao",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Vara Tambamax Albatroz 2,40mt Carbono 50lbs Pesqueiro Tamba Cinza-escuro Preto",
+      "market": "Mercado Livre",
+      "indices": [
+        904
+      ],
+      "cause": "normalizacao",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Tnis Keds Champion Core Leather feminino",
+      "market": "Amazon",
+      "indices": [
+        1165
+      ],
+      "cause": "normalizacao",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "2 PULSEIRA PRA VC IR TROCANDO",
+      "market": "Mercado Livre",
+      "indices": [
+        317
+      ],
+      "cause": "kits_identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    },
+    {
+      "title": "Melatonina Em Gomas Sabor Morango 60 Gomas - Fini Dr Good",
+      "market": "Mercado Livre",
+      "indices": [
+        331
+      ],
+      "cause": "kits_identidade_insuficiente",
+      "review": "Curadoria local pelo título exportado; autoridade externa e atributos originais ausentes.",
+      "expected": null
+    }
+  ]
+}

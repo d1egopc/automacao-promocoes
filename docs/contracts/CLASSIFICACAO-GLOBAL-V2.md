@@ -23,3 +23,21 @@ A validação CI é exclusiva da branch isolada. G78 continua sendo a referênci
 A revisão dos 325 casos iniciais chegou a 156 abstenções no replay. A triagem distingue também suspeitas pendentes de revisão; saída de Diversos ainda não equivale à confirmação de acerto. No corpus título-only a redução relativa à G78 é 255/411 (62,04%).
 Uma segunda amostra de 29 títulos, sem sobreposição com os 68 do desenvolvimento, foi rotulada após congelar as regras desta rodada e antes de avaliar suas predições. Baseline e candidata acertam 23/29. Não é revisão independente e não cobre toda a população.
 O gate legado de Ketchup Tradicional declaradamente em Limpeza foi ajustado para exigir Alimentos e Mercearia pela identidade explícita, conforme diretriz V2. Os controles de categoria oficial ancorada permanecem. Duas expectativas históricas mudaram nesta missão (ketchup e lanterna tática), de forma documentada.
+
+## Rodada de revisão dos 156 remanescentes e 255 mudanças
+
+A triagem cobre individualmente as 156 publicações, agrupadas em 151 títulos exatos. Foram registrados 14 casos sem identidade, 13 de taxonomia ou política insuficiente, 70 de marca/modelo sem tipo explícito, 20 acessórios com finalidade insuficiente, 33 produtos especializados, quatro problemas de normalização e dois kits com identidade insuficiente. As hipóteses que dependem dos atributos originais continuam assinaladas como pendentes.
+
+A revisão das 255 reclassificações expôs duas categorias principais indevidas (árvore de Natal e sacos a vácuo) e duas subcategorias indevidas (chuveiro e cadeiras). As correções passam a ser verificadas por título no teste permanente, com destinos principal/subcategoria, adesão explícita, isolamento e unicidade. Esta é curadoria local por título, não revisão independente do produto.
+
+Nova candidata tem 138 Diversos. A redução acumulada em relação aos 411 do replay é 66,42%. As 18 novas saídas se apoiam em tipos explícitos ou normalização, como rádio comunicador, martelo de prego, impressora 3D e vara com comprimento e libragem. Marcas e modelos sem identidade oficial permanecem pendentes. A revisão dos 255 permanece integral e agora também corrige subcategorias inadequadas que a métrica de Diversos não revelava.
+
+Tipos estruturados e finalidade são consumidos no mesmo avaliador para títulos genéricos limitados. Conflitos de tipos no mesmo kit são retidos. O normalizador real é testado com atributos sintéticos declarados, inclusive atributos conflitantes e título específico contraditório. Não há payloads originais completos das 2.626 publicações nas exportações; portanto, comparação real título versus atributos completos da mesma amostra ainda não está comprovada.
+
+A materialização de jogos familiares revelou que UNO voltava a ser retido ao carregar sua categoria Brinquedos, por conter o público Adultos no título. A exceção é delimitada a jogos de cartas/tabuleiro com evidência familiar; conteúdo sexual explícito continua bloqueado.
+
+Os 265 testes anteriores foram preservados e a suíte agora tem 271 testes aprovados. Frontend tem cinco testes, incluindo persistência/recarga e representação do JSX real do seletor (expansão, pai, seleção parcial e opt-in), além dos três anteriores. As expectativas antigas alteradas de ketchup e lanterna continuam explicitamente documentadas.
+
+Benchmark local alterna cinco rodadas após aquecimento, ambas versões no mesmo processo. No ensaio, CPU mediana 485→453 ms por lote de 2.337 títulos exatos e p95 0,3911→0,3918 ms por classificação. Memória final conjunta 56 MiB. As quantidades diferem dos 2.311 agrupamentos normalizados do golden porque o benchmark mantém títulos exatos. Resultados não estimam desempenho de produção. O CI repete a medição na plataforma Linux/Node24.
+
+As PRs #103 e #5 permanecem em rascunho. Publicação suspensa conforme instrução do proprietário. Pendências incluem a validação com atributos originais, ampliação da avaliação cega de todas as categorias/marketplaces e decisões de taxonomia/política para identidades ainda não representadas.

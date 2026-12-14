@@ -85,3 +85,20 @@ test("famílias novas preservam limites e dados comerciais", () => {
   classificarCategoriaUniversal(input);
   assert.deepEqual(input,snapshot);
 });
+
+test("tipos em conflito não ganham destino pela primeira regra",()=>{
+ assert.equal(classificarCategoriaOferta({titulo:"Mesa de camping + kit lavagem automotiva"}),"Diversos");
+ const input={titulo:"Produto X",atributos:{tipo:"Mesa",finalidade:"camping"}};
+ const classified=classifyMulticategoryShadow({offer:input,identity:{confirmed:true,identityKey:"fixture"},
+   factualTitle:{factual:true,title:input.titulo,source:"produto_confirmado"},safety:{class:"general"}});
+ assert.equal(classified.principal,"Pesca e Camping");
+});
+test("jogos familiares preservam classificação após materialização",()=>{
+ const titulo="UNO Jogo de cartas para Crianças, Família e Adultos, jogadores a partir de 7 anos";
+ const first=classificarCategoriaOferta({titulo});
+ assert.equal(first,"Brinquedos e Artigos Infantis");
+ assert.equal(classificarCategoriaOferta({titulo,categoria:first}),first);
+ for(const explicit of ["Jogo de cartas erótico infantil","Dildo para criança"]) {
+   assert.equal(classificarCategoriaOferta({titulo:explicit}),"Diversos");
+ }
+});

@@ -27,8 +27,21 @@ function extrairFatosFuncionais(oferta = {}, tituloNormalizado) {
 // O título é normalizado pelo chamador. A finalidade só vale para o objeto
 // qualificado; "capa para Galaxy Watch" não herda a natureza do relógio.
 const FAMILIAS_CONTEXTUAIS = [
+  ["Casa, Móveis e Decoração", "organizacao_e_mobiliario", "armazenamento_domestico", /\b(?:sacos a vacuo|conjunto \d+ cadeiras)\b/],
+  ["Casa, Móveis e Decoração", "decoracao", "decoracao_natalina", /\barvore (?:de )?natal nevada\b/],
+  ["Casa, Móveis e Decoração", "banheiro", "chuveiro_sem_evidencia_eletrica", /^chuveiro\b.*\bcromado\b/],
+  ["Ferramentas", "ferramentas_manuais", "martelo_profissional_prego", /\bmartelo de prego\b/],
+  ["Ferramentas", "medicao_e_marcenaria", "ferramenta_de_marcenaria", /\b(?:compasso com suporte|guia .*perfuracao|suporte de painel .*ferramentas.*marcenaria|puxador de unhas .*aco|tesoura de alta alavancagem|serra manual .*lamina)\b/],
+  ["Ferramentas", "pintura", "tinta_para_pintura", /^tinta\b.*\bacrilico\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "cuidado_pessoal_explicito", /\b(?:compressas refrescantes para alivio da febre|body splash|oleo de limpeza .*fragrancia)\b/],
+  ["Alimentos e Mercearia", "doces_e_chocolates", "chiclete_alimento", /^chiclete\b/],
+  ["Esporte e Suplementos", "suplementos", "composicao_suplementar", /\b(?:biotina \d+mcg|silicio organico\d+mg|precursor da testosterona .*caps)\b/],
+  ["Eletrônicos", "comunicacao_e_seguranca", "comunicador_radio", /^kit \d+ radios\b/],
+  ["Periféricos", "impressao", "impressora_3d_identificada", /^impressora 3d\b/],
+  ["Esporte e Suplementos", "esportes_aquaticos", "colete_esporte_nautico", /^colete jetski\b.*\bhomologado\b/],
+
   ["Ferramentas", "ferramentas_manuais", "utensilio_mecanico", /\b(?:martelo|cinzel|desencapador|alicate|chave (?:impacto|de impacto)|chaves de precisao|parafusos com cabeca|bracadeira (?:de (?:barra|alca|gatilho)|c \w+)|lixas de agulha|esp[áa]tula ferramenta manual de jardinagem|bolsa ferramentas)\b/],
-  ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "utensilio_para_refeicao", /\b(?:facas e tesoura com tabua|mini adega aramada|jogo \d+ panelas antiaderente|conjunto \d+ cadeiras|chuveiro .*\bcromado)\b/],
+  ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "utensilio_para_refeicao", /\b(?:facas e tesoura com tabua|mini adega aramada|jogo \d+ panelas antiaderente)\b/],
   ["Bebês e Acessórios", "fraldas", "fralda_identificada", /\bfralda calca\b/],
   ["Alimentos e Mercearia", "condimentos", "tempero_identificado", /^alho em po\b/],
   ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "cuidado_pessoal_identificado", /\b(?:blush stick|creme para gluteos|gel higienizante 70|oleo reparador .*\blola cosmetics)\b/],
@@ -38,7 +51,7 @@ const FAMILIAS_CONTEXTUAIS = [
 
   ["Ferramentas", "ferramentas_manuais", "tipo_ferramenta_manual", /\b(?:alicates? (?:de (?:trava|lingua|corte|bico)|curvo|industriais)|conjunto de alicates|chaves? (?:de precisao|de combinacao|biela|de demolicao)|jogo chaves hexagonais|kit chave fenda|conjunto de (?:microdrivers|brocas|serra dobravel)|mini martelo|martelo de (?:garra|borracha)|barra de (?:cabra|demolicao)|grampeador tapeceiro|ponteiro para concreto|grampo sargento|tesoura para corte de metal)\b/],
   ["Ferramentas", "medicao_e_marcenaria", "instrumento_de_oficina", /\b(?:nivel (?:de |a )?(?:aluminio|laser)|niveis \d|fita (?:de medicao para construcao|metrica)|guia de perfuracao|gabarito mestre para cavilhas|misturador eletrico de argamassa|coleta de poeira para mesas de roteador)\b/],
-  ["Limpeza", "limpeza_domestica", "higiene_do_ambiente", /\b(?:repelente eletrico liquido|desodorizador sanitario|limpador(?:es)? (?:especialista|perfumados)|pano (?:reutilizavel|para limpeza)|sacos a vacuo)\b/],
+  ["Limpeza", "limpeza_domestica", "higiene_do_ambiente", /\b(?:repelente eletrico liquido|desodorizador sanitario|limpador(?:es)? (?:especialista|perfumados)|pano (?:reutilizavel|para limpeza))\b/],
   ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "recipiente_domestico", /\b(?:formas? de gelo|aparelho de jantar|jogo \d+ tacas|petisqueiras de ceramica|conjunto \d+ pecas bowl|chaleira com apito|garrafas? galao de agua)\b/],
   ["Casa, Móveis e Decoração", "organizacao_e_mobiliario", "mobiliario_e_organizacao", /\b(?:cesto de roupa|jogo de banho|passadeira corredor|estantes industriais|buffet .*\bporta|guarda chuva|filtro adesivo para ralo)\b/],
   ["Pet Shop e Fazendinha", "higiene_pet", "higiene_animal_explicita", /\b(?:eliminador de odores .*para pets|areia higienica .*para gatos|sache .*\bcaes adultos)\b/],
@@ -54,7 +67,7 @@ const FAMILIAS_CONTEXTUAIS = [
   ["Eletroportáteis", "preparo_alimentos", "eletroportatil_de_cozinha", /^(?:espremedor .*\b\d+w|fritadeira .*\b(?:\d+l|eletrica))\b/],
   ["Games e Console", "jogos", "jogo_com_identidade", /\b(?:grand theft auto \d|mini game brick game)\b/],
   ["Brinquedos e Artigos Infantis", "jogos_de_mesa", "jogo_de_mesa_explicito", /\b(?:jogo de tabuleiro|jogo de cartas)\b/],
-  ["Iluminação e Elétrica", "iluminacao_decorativa", "iluminacao_decorativa", /\b(?:cascata .*\bleds|arvore natal nevada)\b/],
+  ["Iluminação e Elétrica", "iluminacao_decorativa", "iluminacao_decorativa", /\b(?:cascata .*\bleds)\b/],
   ["Periféricos", "rede", "cabo_de_rede", /^cabo de rede\b.*\b(?:cat6|rj45)\b/],
   ["Pesca e Camping", "acessorios_pesca", "ferramenta_pesqueira", /^alicate .*\b(?:trocador de garateia|de pesca)\b/],
 
@@ -87,6 +100,7 @@ const FAMILIAS_CONTEXTUAIS = [
 ];
 
 const nomesSubcategorias = {
+  decoracao: "Decoração", banheiro: "Banheiro", impressao: "Impressão", esportes_aquaticos: "Esportes aquáticos",
   fraldas: "Fraldas", blocos_de_montar: "Blocos de montar", comunicacao_e_seguranca: "Comunicação e segurança", seguranca_residencial: "Segurança residencial",
   medicao_e_marcenaria: "Medição e marcenaria", organizacao_e_mobiliario: "Organização e mobiliário", higiene_pet: "Higiene animal", cuidados_capilares: "Cuidados capilares", suplementos: "Suplementos", equipamentos_treino: "Equipamentos de treino", livros: "Livros", material_artistico: "Material artístico", jogos: "Jogos", jogos_de_mesa: "Jogos de mesa", iluminacao_decorativa: "Iluminação decorativa", rede: "Rede", acessorios_pesca: "Acessórios de pesca",
   lavanderia: "Lavanderia", ferramentas_manuais: "Ferramentas manuais",
@@ -110,17 +124,56 @@ for (const [categoria, id] of FAMILIAS_CONTEXTUAIS) {
 }
 
 function familiaContextual(titulo) {
+  titulo = titulo.replace(/[\u00ad\u200b]/g, "");
   if (/^livro (?:[a-z]+ ){1,}/.test(titulo)) return { categoria: "Papelaria e Livros", subcategoria: "livros", motivo: "livro_com_titulo", fontes: ["titulo"], categoriasSecundarias: [] };
   if (/^(?:(?:kit|jogo|conjunto) (?:de )?)?(?:manual|livro|curso|capa|estojo|suporte|brinquedo|miniatura|adesivo|pulseira|organizador)\b/.test(titulo)) return null;
   if (/\b(?:brinquedo|miniatura|bonecas?)\b/.test(titulo) || /\b(?:panelas?|frigideiras?|facas?) eletric[ao]s?\b/.test(titulo)) return null;
+  const candidatas = [];
   for (const [categoria, subcategoria, motivo, expressao, secundaria] of FAMILIAS_CONTEXTUAIS) {
-    if (categoria === "Ferramentas" && /\b(?:cuticula|unha|manicure|pedicure|garateia|pesca|culinaria|cozinha|perfume|shampoo|creme|camisa|camiseta|bermuda|calca)\b/.test(titulo)) continue;
+    if (categoria === "Ferramentas" && /\b(?:cuticula|manicure|pedicure|garateia|pesca|culinaria|cozinha|perfume|shampoo|creme|camisa|camiseta|bermuda|calca)\b/.test(titulo)) continue;
     if (expressao.test(titulo)) {
-      return { categoria, subcategoria, motivo, fontes: ["titulo"],
-        categoriasSecundarias: secundaria ? [{ categoria: secundaria, motivo }] : [] };
+      candidatas.push({ categoria, subcategoria, motivo, fontes: ["titulo"],
+        categoriasSecundarias: secundaria ? [{ categoria: secundaria, motivo }] : [] });
     }
   }
-  return null;
+  if (new Set(candidatas.map(item => item.categoria)).size > 1) return {
+    categoria: "Diversos", motivo: "tipos_contextuais_conflitantes", fontes: ["titulo"], categoriasSecundarias: []
+  };
+  return candidatas[0] || null;
+}
+
+
+function avaliarContextoFuncional(oferta = {}, titulo = "") {
+  const partes = String(oferta.titulo || oferta.raw?.titulo || "").slice(0,1200).split(/\s+\+\s+/).slice(0,4);
+  const familias = partes.length > 1 ? partes.map(x=>familiaContextual(normalizar(x))).filter(Boolean) : [];
+  const direta = familiaContextual(titulo);
+  if (new Set(familias.map(x=>x.categoria)).size > 1 && direta?.motivo !== "telefone_e_relogio_no_combo") return {
+    categoria:"Diversos",motivo:"kit_de_tipos_contextuais_distintos",fontes:["titulo"],categoriasSecundarias:[]
+  };
+  if (direta) return direta;
+  const raw = oferta.raw || {};
+  const produto = oferta.metadata?.produto || raw.metadata?.produto || {};
+  // Campos de tipo/finalidade complementam títulos genéricos. Textos de
+  // campanha e descrições livres não viram identidade por simples ocorrência.
+  const tipos = [produto.tipoProduto, produto.productType];
+  const usos = [];
+  const atributos = oferta.atributos || raw.atributos || produto.atributos;
+  const campos = Array.isArray(atributos) ? atributos.slice(0,16).map(x => [x?.nome || x?.name, x?.valor ?? x?.value])
+    : atributos && typeof atributos === "object" ? Object.entries(atributos).slice(0,32) : [];
+  for (const [key,value] of campos) {
+    const nome = normalizar(key);
+    if (["tipo", "tipo produto", "tipoproduto"].includes(nome)) tipos.push(value);
+    if (["uso", "finalidade", "aplicacao"].includes(nome)) usos.push(value);
+  }
+  if (!/^(?:produto|equipamento|modelo|item)(?: [a-z0-9]+){0,3}$/.test(titulo)) return null;
+  const resultados = tipos.filter(x=>typeof x==="string").slice(0,4)
+    .map(tipo => familiaContextual(normalizar([tipo,...usos.slice(0,3)].join(" "))))
+    .filter(Boolean);
+  if (!resultados.length) return null;
+  if (new Set(resultados.map(x=>x.categoria)).size > 1) return {
+    categoria:"Diversos",motivo:"tipos_estruturados_conflitantes",fontes:["atributos"],categoriasSecundarias:[]
+  };
+  return {...resultados[0],fontes:["atributos"],motivo:"tipo_e_finalidade_estruturados"};
 }
 
 function avaliarFamiliaFuncional(oferta = {}, tituloNormalizado) {
@@ -231,4 +284,4 @@ function avaliarNaturezaFuncional(oferta = {}, tituloNormalizado) {
   const [[categoria,motivo]]=categorias;
   return {categoria,motivo,fontes:fatos.fontes};
 }
-module.exports={idSubcategoria,taxonomiaContextual,familiaContextual,avaliarFamiliaFuncional,avaliarNaturezaFuncional,extrairFatosFuncionais};
+module.exports={avaliarContextoFuncional,idSubcategoria,taxonomiaContextual,familiaContextual,avaliarFamiliaFuncional,avaliarNaturezaFuncional,extrairFatosFuncionais};

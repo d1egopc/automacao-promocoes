@@ -1,0 +1,2325 @@
+{
+  "basis": "Curadoria local sobre cada título das 255 publicações. Não é revisão independente cega.",
+  "records": [
+    {
+      "index": 2,
+      "title": "Jack Daniel's Tennessee Apple 700mL",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 9,
+      "title": "Combo Galaxy A57 5G (128Gb) - Cinza + Galaxy Watch8 Bt 40mm - Grafite",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Celulares e Smartphones",
+      "reviewedSubcategory": "smartphones",
+      "reviewedSecondary": [
+        {
+          "categoria": "Eletrônicos",
+          "motivo": "telefone_e_relogio_no_combo"
+        }
+      ],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 10,
+      "title": "DESENCAPADOR DE FIOS AUTOMáTICO FELO, VERMELHO, PLáSTICO",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 12,
+      "title": "Cabo Extensor Strimer 168-8 Plus 16 Pinos 335mm Lian Li",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Gamer e Hardware",
+      "reviewedSubcategory": "cabos_internos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 14,
+      "title": "KNIPEX FERRAMENTAS 82 02 200 ALICATE DE JUNTA DESLIZANTE TWINGRIP, 20 CM",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 16,
+      "title": "PISTOLA DE PINTURA E PULVERIZADORA ELéTRICA PORTáTIL HVLP 1.250L C/5 BICOS E ACESSóRIOS 600W TPP150 THE BLACK TOOLS",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "pintura",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 17,
+      "title": "Samsung A57 5G (256GB) - Azul Escuro + Watch9 BT 40 mm - Grafite",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Celulares e Smartphones",
+      "reviewedSubcategory": "smartphones",
+      "reviewedSecondary": [
+        {
+          "categoria": "Eletrônicos",
+          "motivo": "telefone_e_relogio_no_combo"
+        }
+      ],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 20,
+      "title": "VANQUISH 4710 CINZEL A FRIO, 30,48 CM (12 POLEGADAS)",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 26,
+      "title": "GEARWRENCH CONJUNTO DE MICRODRIVERS DE CATRACA DE 1/10.2 CM DE 41 PEçAS | GWMBS41",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 57,
+      "title": "Esponja Scotch Brite Não Risca c/3 Azul",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 61,
+      "title": "Kit com 2 Garrafas Galão de Água Dagg Tank 2L",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 68,
+      "title": "TOUGHBUILT - MARTELO DE PERFURAçãO DE FIBRA DE VIDRO, MINI TRENó",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 75,
+      "title": "Philips Walita Multiprocessador PowerChop 600 Plus 4 em 1 600W, 220V",
+      "market": "Amazon",
+      "reviewedPrimary": "Eletroportáteis",
+      "reviewedSubcategory": "preparo_alimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 77,
+      "title": "IRWIN ALICATE DE CORTE DIAGONAL 8 POLEGADAS VISE-GRIP, COM CABO EMBORRACHADO, IWHT84001",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 84,
+      "title": "Extensão Elétrica 30 Metros Reforçada 3 Tomadas 10a 20a Bivolt",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Iluminação e Elétrica",
+      "reviewedSubcategory": "instalacao_eletrica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 98,
+      "title": "ESTWING - MARTELO DE FERREIRO SURE STRIKE MRF4OBS – FERRAMENTA DE METAL DE 1,18 L COM CABO DE FIBRA DE VIDRO E ADERêNCIA ANTIDERRAPANTE – MRF40BS AZUL",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 102,
+      "title": "POWERBUILT CHAVE DE COMBINAçãO SAE DE 1,9 CM, CAIXA DE EXTREMIDADE DUPLA DE 12 PONTOS E EXTREMIDADE ABERTA, DESLOCAMENTO DE 15 GRAUS POLIDO 644147",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 107,
+      "title": "ARRANCA PREGOS DUPLA FACE 10 POLEGADAS",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 111,
+      "title": "MTX JOGO DE CHAVE COMBINADA FOSCO 6 X 22 MM 12 PEçAS AçO VANáDIO REVESTIMENTO NíQUEL-CROMO ALTA DURABILIDADE PRECISãO PROFISSIONAL",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 114,
+      "title": "Eliminador de Odores em Spray para Pets WAP, Cereja e Avelã, 500ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Pet Shop e Fazendinha",
+      "reviewedSubcategory": "higiene_pet",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 122,
+      "title": "Lava & Seca 11 Kg Samsung SmartThings Inox Look com 12 Programas de Lavagem - 110V",
+      "market": "Amazon",
+      "reviewedPrimary": "Eletrodomésticos",
+      "reviewedSubcategory": "lavanderia",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 123,
+      "title": "Jogo de Tabuleiro Banco Imobiliário Estrela, Realidade Aumentada",
+      "market": "Amazon",
+      "reviewedPrimary": "Brinquedos e Artigos Infantis",
+      "reviewedSubcategory": "jogos_de_mesa",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 133,
+      "title": "Protetor Bucal Venum Duplo - Com Estojo",
+      "market": "Shopee",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "acessorios_treino",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 136,
+      "title": "Kit 2 Forma De Gelo Silicone 6 Cubos Quadrado Grande Excelente",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 141,
+      "title": "SUNEX 9704 CONJUNTO DE BARRA DE CABRA COM ALçAS ERGONôMICAS, 4 PEçAS",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 145,
+      "title": "Lâminas de Reposição Originais Philips OneBlade QP630/51 Aço Inoxidável - Raspa, Apara e Contorna - Pacote com 3 un",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 146,
+      "title": "Livro A Psicologia Financeira",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Papelaria e Livros",
+      "reviewedSubcategory": "livros",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 169,
+      "title": "Jogo de Tabuleiro Banco Imobiliário Estrela, Realidade Aumentada",
+      "market": "Amazon",
+      "reviewedPrimary": "Brinquedos e Artigos Infantis",
+      "reviewedSubcategory": "jogos_de_mesa",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 235,
+      "title": "Protetor Termico Capilar Spray Finalizador 200ml Leave-in",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 261,
+      "title": "ANEX MINI MARTELO Nº 9013, TIPO DE SUBSTITUIçãO DE CABEçA, INCLUI 5 CABEçAS DEDICADAS, 9,6 POLEGADAS (245 MM)",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 276,
+      "title": "Secador de Cabelos Mondial Preto 2000W SCN-01",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 279,
+      "title": "Chuveiro Luconi Jardim Cromado 9\"",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "banheiro",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 313,
+      "title": "Complexo B 60 Cápsulas Softgel",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 326,
+      "title": "Óleo De Motor Petronas Selenia Perform 5W-30 Sintetico Kit",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 327,
+      "title": "Galaxy Tab S10 Lite, 128GB, Tela 10.9\", WIFI, Cinza",
+      "market": "Amazon",
+      "reviewedPrimary": "Computadores e Notebook",
+      "reviewedSubcategory": "computadores",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 336,
+      "title": "Balança Digital Bioimpedância Bluetooth 180kg",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "equipamentos_treino",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 352,
+      "title": "Secador Taiff Tourmaline Íon",
+      "market": "Magalu",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 358,
+      "title": "LYOR - Conjunto 3 Petisqueiras de Cerâmica Com Bandeja de Bambu 31 x 14,5 x 3,5Cm",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 372,
+      "title": "Pulverizador Elétrico Automotivo 2 Litros",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 381,
+      "title": "Gin Tanqueray Sevilla 700ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 403,
+      "title": "Repelente Elétrico Líquido SBP, 45 Noites, 35ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 411,
+      "title": "CAIXA FERRAMENTAS COM RODAS EMPILHáVEL TOUGHBUILT TB-B1-B-70R",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 416,
+      "title": "BESSEY EHKL360, 15,2 CM, BRAçADEIRA DE GATILHO E ESPáTULA 360 COM ALçA ROTATIVA DE UMA MãO",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 424,
+      "title": "Medidor Universal OBD2 GPS Duplo Sistema Velocímetro HUD,Turbo, Temperatura Água, Multifuncional Com controle por gesto",
+      "market": "Shopee",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 426,
+      "title": "CHAVE COMBINADA 13MM CRV ESPELHADA SATA ST40204G",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 430,
+      "title": "Conhaque Imperador Gengibre",
+      "market": "Magalu",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 444,
+      "title": "NíVEL ALUMíNIO IMANTADO 3 BOLHAS 32' / 800MM 3425255",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 448,
+      "title": "Heinz Mostarda Tradicional 255g",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 453,
+      "title": "WIHA CONJUNTO DE MICRO BROCAS GOBOX PRECISION 75958 PEçAS",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 470,
+      "title": "Absorvente Noturno com Abas Sempre Livre, Cobertura Suave, 32 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 474,
+      "title": "Jogo De Frigideiras Francesas 3 Peças",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 485,
+      "title": "Caixa Sanfonada para Ferramentas Tramontina Master, 7 Gavetas",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 487,
+      "title": "POWERBUILT 644998 CHAVE DE TORQUE MICRôMETRO DRIVE CLICK 644998",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 492,
+      "title": "Blush em Pó Océane Blush Me Call Me Purple, Laranja, 6,5g",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 498,
+      "title": "Máscara Intensificadora com Nutri-Amino 300g | Amend Pós Progressiva",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 501,
+      "title": "Ricca Escova Raquete Flex Pink, Desembaraça sem quebrar, para todos os tipos de cabelo, 1 unidade",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 503,
+      "title": "Sachê Champ Cães Adultos Carne",
+      "market": "Magalu",
+      "reviewedPrimary": "Pet Shop e Fazendinha",
+      "reviewedSubcategory": "higiene_pet",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 510,
+      "title": "JORGENSEN SERRA JAPONESA RYOBA DE 17 CM DE BORDA DUPLA",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 515,
+      "title": "Caixa Sanfonada para Ferramentas Tramontina Master, 7 Gavetas",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 533,
+      "title": "Apple Mac Mini M6 256GB e 515GB 16GB Novo Lacrado na caixa 12x sem juros",
+      "market": "Shopee",
+      "reviewedPrimary": "Computadores e Notebook",
+      "reviewedSubcategory": "computadores",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 544,
+      "title": "Mor - Guarda-Chuva Paráguas Preto",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 572,
+      "title": "Grand Theft Auto 6 Conteudo Digital",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Games e Console",
+      "reviewedSubcategory": "jogos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 588,
+      "title": "Popozuda Cream Creme Para Glúteos Mais Firmes Uniformes 200g Fragrância Floral",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 592,
+      "title": "Galaxy A57 5G (128GB) - Cinza + Galaxy Watch8 BT 40mm - Grafite",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Celulares e Smartphones",
+      "reviewedSubcategory": "smartphones",
+      "reviewedSecondary": [
+        {
+          "categoria": "Eletrônicos",
+          "motivo": "telefone_e_relogio_no_combo"
+        }
+      ],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 599,
+      "title": "Milagre Creme para Pentear 450g , Lola Cosmetics",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 617,
+      "title": "Conjunto de Panelas Tramontina Bege",
+      "market": "Magalu",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 634,
+      "title": "Fiskars Espátula, ferramenta manual de jardinagem resistente com orifício para pendurar, para escavar e plantar, de alumínio fundido resistente à ferrugem, cabo ergonômico e pega confortável",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 635,
+      "title": "Ômega Ultra TG Nutrata 60 Cápsulas",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 641,
+      "title": "Tangle Teezer - Escova de cabelo desembaraçadora The Original Mini para Todos os tipos de cabelo, úmido e seco. Cor: Verde água",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 642,
+      "title": "Kit Para Ping Pong Com 2 Raquetes 6 bolinhas e 1 Rede Retratil Adaptável Até 1,65M",
+      "market": "Shopee",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "acessorios_treino",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 649,
+      "title": "Pistola de Pintura e Pulverizadora Elétrica Portátil 600W - The Black Tools",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "pintura",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 662,
+      "title": "CHAVE COMBINADA COM CATRACA 13MM SATA",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 667,
+      "title": "Blush em Bastão Cintilante Océane, Rosa Coral, Tenderly, 7g",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 700,
+      "title": "KIT DE BROCAS WIHA 79242, COM 11 PEçAS (T5-T30), VERDE/BRANCO",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 727,
+      "title": "Coenzima Q10 200mg Pura Alta Concentração 60 Cápsulas - Forged Nutrition",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 752,
+      "title": "ALICATE DE Lá­NGUA RETA E RANHURA DA CANELLOCK 424. 11.4 CM | CAPACIDADE DE 1.27 CM | 3 AJUSTES | AçO FORJADO DE ALTO CARBONO | ADERêNCIA DE DENTES DE 90º EM AMBAS AS DIREçõES",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 759,
+      "title": "ESQUADRO DE CARPINTEIRO EM ALUMíNIO 7 POLEGADAS",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 790,
+      "title": "Papel Toalha Kitchen Folha Dupla - Pack com 2 rolos de 60 unidades de 19x22 cm cada",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 804,
+      "title": "Molho para Chuchar de Cebola, Salsa e Limão Hellmann’s",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 805,
+      "title": "Rapunzel Acidificante Capilar 250gr - Lola From Rio",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 819,
+      "title": "Aparelho de Depilação para Área Íntima Gillette Venus, 1 Unidade",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 825,
+      "title": "KREG SML-C250-50 PARAFUSOS COM CABEçA DE ARRUELA GROSSA DE 6,35 CM, 50 UNIDADES, FBA_SML-C250 - 50, ZINC, 50 PACK",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 832,
+      "title": "Oikos - Jogo 7 Panelas Antiaderente Cerâmico em Alumínio Bege Terrara",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 841,
+      "title": "Mineral/Vitamina Bodyaction Nutri Science Magnésio E Inositol Taurina Melatonina 210g",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 842,
+      "title": "Danos Vorazes Leave-in 200ml, Lola Cosmetics",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 854,
+      "title": "Vitamina B12 Nutrify Cápsula 60 Un",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 865,
+      "title": "Arginina em Pó 500g Soldiers Nutrition",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 868,
+      "title": "Cascata Laruno 400 LEDs 10m",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Iluminação e Elétrica",
+      "reviewedSubcategory": "iluminacao_decorativa",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 869,
+      "title": "Adcos Collagen Filler Up - Creme Anti-idade - 50g",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 877,
+      "title": "Bolsa Para Ferramentas 16 Pol Fasterr Base Rigida",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 880,
+      "title": "Secador Taiff Black Ion",
+      "market": "Magalu",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 890,
+      "title": "MARTELO DE FACE PLANA DUPLA FISKARS PRO ISOCORE, 1,8KG, 35,5CM",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 910,
+      "title": "Dream Cream Máscara de Hidratação 200g , Lola Cosmetics",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 925,
+      "title": "Saponáceo Cremoso Cif, 450ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 928,
+      "title": "Galaxy S25 Ultra 5G 256GB",
+      "market": "Magalu",
+      "reviewedPrimary": "Celulares e Smartphones",
+      "reviewedSubcategory": "smartphones",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 954,
+      "title": "MILESCRAFT ROTEADOR DE POEIRA 1501 – SISTEMA COMPLETO DE COLETA DE POEIRA PARA MESAS DE ROTEADOR",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 960,
+      "title": "Adesivos Secativos para Espinhas Océane, Star, 12 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 979,
+      "title": "JOGO CHAVES HEXAGONAIS COLORIDAS ABAULADAS 9 PEçAS SATA COLORIDO 1,5 MM A 10 MM",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1007,
+      "title": "PONTEIRO PARA CONCRETO SDS PLUS MTX, 14 X 250 MM",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1016,
+      "title": "Alho em pó BR Spices 50g",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1025,
+      "title": "Heinz Mostarda Tradicional 255g",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1030,
+      "title": "Gillette Mach3 Carga para Aparelho de Barbear 16 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1055,
+      "title": "BESSEY GSCC2.536 6.35 CM X 91.44 CM BRAçADEIRA DE BARRA ESTILO EMBREAGEM ECONôMICA",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1059,
+      "title": "Jack Daniel's Tennessee Fire 700mL",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1081,
+      "title": "Kit Lavagem Automotiva Completa Vonixx Cera Automotiva Carnauba Tok Final V-Floc Revitalizador de Plasticos intense Sintra fast Pinceis Espuma Yamase",
+      "market": "Amazon",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "estetica_automotiva",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1085,
+      "title": "Philips OneBlade QP220/51 Lâminas de Reposição Masculinas em Aço Inoxidável – Pacote com 2 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1087,
+      "title": "Kit Lavagem Automotiva Completa V-floc Intense Hidracouro Higicouro Sintra Tok Final Vonixx Acessórios Yamase",
+      "market": "Amazon",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "estetica_automotiva",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1091,
+      "title": "Aditivo de Arrefecimento Zaker 5L",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1097,
+      "title": "Jorgensen Martelo de garra reto de 590 ml com suporte magnético de unhas, martelo de garra com face fresada e aderência de absorção de choque, martelo forjado de uma peça resistente",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1099,
+      "title": "Gillette Mach3 Carga para Aparelho de Barbear - 16 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1101,
+      "title": "Balança Digital Bioimpedância Bluetooth",
+      "market": "Magalu",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "equipamentos_treino",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1103,
+      "title": "Jack Daniel's Tennessee Fire 700mL",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1106,
+      "title": "Alho em pó BR Spices 50g",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1116,
+      "title": "Mochila Tatica Militar Grande 50l",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Pesca e Camping",
+      "reviewedSubcategory": "equipamentos_camping",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1138,
+      "title": "Argan Óleo Reparador 50ml Lola Cosmetics",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1143,
+      "title": "CHAVE BIELA SEXTAVADA 13MM ST47516L SATA",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1144,
+      "title": "Alho em pó BR Spices 50g",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1148,
+      "title": "Conjunto de 4 Facas e Tesoura com Tábua",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1154,
+      "title": "Revlon Profissional Uniq One - Leave-in 150ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1159,
+      "title": "BESSEY BRAçADEIRA C CM34DR FORJADA, 7,6 CM X 10,8 CM, ALCANCE PROFUNDO",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1173,
+      "title": "Conjunto Assadeiras 6 Peças Com Tampa",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1179,
+      "title": "Extratora de Sujeira Portátil WAP Spot Cleaner W3 Borrifa Esfrega e Extrai 1450W",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Eletroportáteis",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1181,
+      "title": "Jack Daniel's Tennessee Apple 700mL",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1204,
+      "title": "Mochila Tática Impermeável Militar Reforçada Grande 50 Litros Masculina",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Pesca e Camping",
+      "reviewedSubcategory": "equipamentos_camping",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1229,
+      "title": "Oral-B Escova de Dente Elétrica PRO 1+ Vitality, 1 unidade, 3 Refis",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1237,
+      "title": "Cabo de Rede Boyu Cell CAT6 30 Metros",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Periféricos",
+      "reviewedSubcategory": "rede",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1243,
+      "title": "Espremedor Premium Mondial 30W",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Eletroportáteis",
+      "reviewedSubcategory": "preparo_alimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1255,
+      "title": "Oral-B Escova de Dente Clean Indicator Color Collection - 4 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1256,
+      "title": "MamyPoko Fralda-Calça Superproteção M 34 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebês e Acessórios",
+      "reviewedSubcategory": "fraldas",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1276,
+      "title": "CHAVE DE TORQUE VANQUISH, 40-220 IN.LB, 4.5-24.8 NM, 72 DENTES",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1280,
+      "title": "WOLFF - Conjunto 7 Peças Bowl com 6 Taças para Sobremesa Geneva 1,1L/125ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1297,
+      "title": "Passadeira Corredor Fofin 2,00x0,60 Peludo",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1301,
+      "title": "Cesto de Roupa Bambu 72L com Tampa e Forro",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1317,
+      "title": "Vitamina B12 Nutrify Cápsula 60 Un",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1327,
+      "title": "Philips OneBlade QP220/51 Lâminas de Reposição Masculinas em Aço Inoxidável – Pacote com 2 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1341,
+      "title": "Leave-in Spray Rapunzel Milk Lola Cosmetics, 250ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1366,
+      "title": "Kit 4 Estantes Industriais Brv Móveis",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1374,
+      "title": "Mini Adega Aramada Metaltru 20 Garrafas",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1375,
+      "title": "Absorvente Noturno com Abas Sempre Livre, Cobertura Suave, 32 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1381,
+      "title": "Chamex - Papel Sulfite, A4, 75g, 500 folhas",
+      "market": "Amazon",
+      "reviewedPrimary": "Papelaria e Livros",
+      "reviewedSubcategory": "material_artistico",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1399,
+      "title": "Samsung A57 5G (128Gb) - Cinza + Watch9 Bt 40 mm - Grafite",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Celulares e Smartphones",
+      "reviewedSubcategory": "smartphones",
+      "reviewedSecondary": [
+        {
+          "categoria": "Eletrônicos",
+          "motivo": "telefone_e_relogio_no_combo"
+        }
+      ],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1416,
+      "title": "Scott Duramax Pano Reutilizável em Rolo, Branco, 174 Folhas (3 Unidades de 58 Folhas)",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1423,
+      "title": "Demaquilante Hada Labo Gokujyun Oil Cleansing 200ml",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1431,
+      "title": "Bisglicinato De Zinco Nutrify Em Cápsula 60ml De 60 Un.",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "suplementos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1434,
+      "title": "Milescraft 1307 Drill Block PRO – Guia de perfuração portátil todo em metal para furos retos. 25 guias de perfuração em uma! Incrementos de 1/20.3 cm a 1/5.1 cm em 1/162.6 cm. Design de ranhura em V",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1447,
+      "title": "Kit Lavagem Automotiva Vonixx 500ml",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "estetica_automotiva",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1457,
+      "title": "PERFORMANCE TOOL MARTELO DE MADEIRA W1075, 227 G",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1503,
+      "title": "Saponáceo Cremoso Cif 450ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1533,
+      "title": "Rexona Antitranspirante Masculino Aerossol Antibacterial e Invisible 250 ML, Leve Mais Pague Menos, Embalagem Pode Variar",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1536,
+      "title": "MILESCRAFT - GABARITO MESTRE PARA CAVILHAS NACIONAIS",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1539,
+      "title": "Gillette Mach3 Carbono Carga para Aparelho de Barbear com Carvão 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1550,
+      "title": "Fritadeira DiamondTech Oster 6L com Visor Transparente - 220V",
+      "market": "Amazon",
+      "reviewedPrimary": "Eletroportáteis",
+      "reviewedSubcategory": "preparo_alimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1584,
+      "title": "Kit Chave Fenda e Phillips Hongguang 6 Peças",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1586,
+      "title": "Grampo Sargento Prensas Tubo 3/4",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1590,
+      "title": "JOGO DE CHAVE COMBINADA WERA JOKER 1 - KIT 11 PEçAS - CHAVE DE BOCA E ESTRELA PROFISSIONAL",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1621,
+      "title": "Sacos A Vácuo Kit 10 Unidades",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1650,
+      "title": "TESOURA PARA CORTE DE METAL KLEIN TOOLS, 30,5 CM",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1655,
+      "title": "Samsung A57 5G (128GB) - Cinza + Watch9 BT 40 mm",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Celulares e Smartphones",
+      "reviewedSubcategory": "smartphones",
+      "reviewedSecondary": [
+        {
+          "categoria": "Eletrônicos",
+          "motivo": "telefone_e_relogio_no_combo"
+        }
+      ],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1657,
+      "title": "Porto Brasil Aparelho de Jantar 30 Peças Orgânico Petroleum (para 6 pessoas)",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1668,
+      "title": "Aparelho de Depilação Gillette Venus Suave Sensitive - 4 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1671,
+      "title": "Lip Oil Labial Mantecorp Epidrat Hyalu Berry Volumizador com Ácido Hialurônico e FPS 30 16g",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1682,
+      "title": "UNO, Jogo de cartas All Wild com 112 cartas, Presente para Crianças, Família e Noite de Jogo para Adultos, para Jogadores a Partir de 7 Anos",
+      "market": "Amazon",
+      "reviewedPrimary": "Brinquedos e Artigos Infantis",
+      "reviewedSubcategory": "jogos_de_mesa",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1697,
+      "title": "Gel Higienizante 70% Classic 500mL Giovanna Baby Rosa",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1708,
+      "title": "UNO, Jogo de cartas All Wild com 112 cartas, Presente para Crianças, Família e Noite de Jogo para Adultos, para Jogadores a Partir de 7 Anos",
+      "market": "Amazon",
+      "reviewedPrimary": "Brinquedos e Artigos Infantis",
+      "reviewedSubcategory": "jogos_de_mesa",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1714,
+      "title": "Alho em pó BR Spices 50g",
+      "market": "Amazon",
+      "reviewedPrimary": "Alimentos e Mercearia",
+      "reviewedSubcategory": "condimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1718,
+      "title": "Faber-Castell Lápis De Cor Supersoft com 50 Cores - Ecolápis super mácio com cores mais vivas, excelente cobertura",
+      "market": "Amazon",
+      "reviewedPrimary": "Papelaria e Livros",
+      "reviewedSubcategory": "material_artistico",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1723,
+      "title": "Porto Brasil Aparelho de Jantar 30 Peças Orgânico Petroleum (para 6 pessoas)",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1725,
+      "title": "Gillette Mach3, Carga para Aparelho de Barbear com 3 Lâminas 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1728,
+      "title": "Asmodee, Exploding Kittens, Jogo de Cartas para 2 a 5 Jogadores",
+      "market": "Amazon",
+      "reviewedPrimary": "Brinquedos e Artigos Infantis",
+      "reviewedSubcategory": "jogos_de_mesa",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1731,
+      "title": "Alicate Bico Trocador De Garateia Força Dupla Albatroz X54-1",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Pesca e Camping",
+      "reviewedSubcategory": "acessorios_pesca",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1744,
+      "title": "Chaleira com Apito Brinox 2,7L com Indução Roma - Vanilla",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1764,
+      "title": "Braé Hair Protein Leave-in 80g Proteína Capilar Reconstrução e Proteção Térmica",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1770,
+      "title": "CONJUNTO DE BROCAS DE INSERçãO DE IMPACTO PH, SQ, TX",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1779,
+      "title": "WIHA 32968 CONJUNTO DE ALICATES E CORTADORES INDUSTRIAIS ISOLADOS DE 3 PEçAS, VERMELHO",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1788,
+      "title": "CHAVE DE DEMOLIçãO KLEIN TOOLS, KEYSTONE 602-7DD",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1813,
+      "title": "Marcadores de ponta dupla de álcool de 80 cores, canetas marcadoras de arte com porta-canetas, conjunto de marcadores permanentes de esboço para crianças, adultos, colorir, pintar, esboçar, (80)",
+      "market": "Amazon",
+      "reviewedPrimary": "Papelaria e Livros",
+      "reviewedSubcategory": "material_artistico",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1827,
+      "title": "MISTURADOR ELéTRICO DE ARGAMASSA 1400W TINTA GESSO REJUNTE TEXTURA PROFISSIONAL MESTRI M-235",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1840,
+      "title": "Livro: A Psicologia Financeira",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Papelaria e Livros",
+      "reviewedSubcategory": "livros",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1844,
+      "title": "Pato Desodorizador Sanitário Gel Adesivo Lavanda com Aplicador, 6 Discos",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1845,
+      "title": "Jogo de Banho 4 Peças Camesa",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1852,
+      "title": "Artely Buffet Charlotte com 1 Porta, Carvalho/Menta",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1853,
+      "title": "Kit Nível A Laser Verde 16 Linhas Esquadro + Suporte + Tripé",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1867,
+      "title": "Máscara Intensificadora com Nutri-Amino 300g | Amend Pós Progressiva",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1872,
+      "title": "Jogo De Chave Boca E Estrela Combinada 12 Pçs Aço 6-22 Mm Cromada Profissional Tkch12 The Black Tools",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1882,
+      "title": "Carga para Aparelho de Depilar Gillette Venus, 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1883,
+      "title": "Viva Verde Areia Higiênica Biodegradável para Gatos Grãos Finos 4kg",
+      "market": "Amazon",
+      "reviewedPrimary": "Pet Shop e Fazendinha",
+      "reviewedSubcategory": "higiene_pet",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1899,
+      "title": "Philips OneBlade QP220/51 Lâminas de Reposição Masculinas em Aço Inoxidável – Pacote com 2 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1900,
+      "title": "FISKARS CONJUNTO DE SERRA DOBRáVEL 9564 E PODA (DESCONTINUADO PELO FABRICANTE)",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1905,
+      "title": "Absorvente Noturno com Abas Sempre Livre, Cobertura Suave, 32 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1913,
+      "title": "REAL STEEL MARTELO DE BORRACHA BRANCO DE 473 ML COM CABEçA MACIA PARA PISO, MARCENARIA, ACAMPAMENTO, AUTOMOTIVO 0319",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1916,
+      "title": "Gillette Mach3, Carga para Aparelho de Barbear com 3 Lâminas 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1918,
+      "title": "Bolsa Ferramentas Grande Reforçada",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1933,
+      "title": "Meu Cacho Minha Vida Máscara 450g , Lola Cosmetics",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1936,
+      "title": "Viva Verde Areia Higiênica Biodegradável para Gatos Grãos Finos 4kg",
+      "market": "Amazon",
+      "reviewedPrimary": "Pet Shop e Fazendinha",
+      "reviewedSubcategory": "higiene_pet",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1945,
+      "title": "Gillette Venus Pele Sensível Carga para Aparelho de Depilar, 16 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1948,
+      "title": "Grampeador Tapeceiro Com 1000 Grampos",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1966,
+      "title": "Creme Reparador Protetor Avène Cicalfate+ Pele Sensível 20ml",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1969,
+      "title": "Gillette Mach3, Carga para Aparelho de Barbear com 3 Lâminas 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1972,
+      "title": "Cif Limpador Especialista Derrete Gordura 500 Ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1981,
+      "title": "Tramontina Aparelho de Jantar Floralis em Porcelana Decorada 20 Peças",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1987,
+      "title": "Enxaguante Bucal Listerine, Sem Álcool, Melancia e Hortelã, 500ml",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 1997,
+      "title": "Cesto De Roupa De Bambu c/ Tampa E Alças 60 Litros",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2010,
+      "title": "Creme Clareador para Axilas Virilha 60g",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2033,
+      "title": "Jogo Com 8 Panelas Antiaderentes De Ceramica Terrara Bege - Oikos",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2039,
+      "title": "REAL STEEL MARTELO DE CHAPA METáLICA 325 ML MARTELO DE FERREIRO PARA MODELAGEM DE METAL, PROJETOS HVAC 0552",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2052,
+      "title": "GROSS NIVEL DE ALUMINIO MAGNETICO 16\" (40 CM) COM 3 BOLHAS",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2057,
+      "title": "12Pçs De Chave Boca E Estrela Combinada Aço",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2059,
+      "title": "Pato Desodorizador Sanitário Gel Adesivo Lavanda com Aplicador, 6 Discos",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2069,
+      "title": "Chaves de Precisão Jakemy JM-8168",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2070,
+      "title": "FITA MéTRICA TOUGHBUILT DE 10/7.5/3/5M, FITA DE MEDIçãO PARA CONSTRUçãO, FERRAMENTAS E INSTRUMENTOS DE MEDIçãO",
+      "market": "AliExpress",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "medicao_e_marcenaria",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2101,
+      "title": "Fechadura Intelbras FX 1500 Preto",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "seguranca_residencial",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2102,
+      "title": "Jogo 8 Panelas Oikos Terrara",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2123,
+      "title": "Kit Halteres 3 em 1 20kg",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Esporte e Suplementos",
+      "reviewedSubcategory": "equipamentos_treino",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2124,
+      "title": "BESSEY VAS-23+2K, BRAçADEIRA DE ALçA DE âNGULO VARIáVEL DE 7 M COM 4 CLIPES",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2148,
+      "title": "Gillette Mach3, Carga para Aparelho de Barbear com 3 Lâminas 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2152,
+      "title": "Mini Game Brick Game Azul",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Games e Console",
+      "reviewedSubcategory": "jogos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2155,
+      "title": "Jogo 6 Taças Vidro Diamond 340ml",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2162,
+      "title": "Multiprocessador 3 em 1 Britânia 1000w",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Eletroportáteis",
+      "reviewedSubcategory": "preparo_alimentos",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2168,
+      "title": "Cabo de Rede Boyu Cell CAT6 RJ45 20 Metros!",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Periféricos",
+      "reviewedSubcategory": "rede",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2182,
+      "title": "Blush Stick Cor Jeri 5g Boca Rosa",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2206,
+      "title": "Scott Duramax Pano Reutilizável em Rolo, Branco, 174 Folhas (3 Unidades de 58 Folhas)",
+      "market": "Amazon",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2221,
+      "title": "Oral-B Escova de Dente Elétrica PRO Clean, 1 Unidade",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2243,
+      "title": "Conjunto 4 Cadeiras Açomix Milla",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2248,
+      "title": "Óleo 5w40 508 509 Maxi Performance 100% Sintético 4 Litros",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2290,
+      "title": "V-mol Desincrustante De Lama E Graxa Lava Autos 5l Vonixx",
+      "market": "Shopee",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2291,
+      "title": "Mini Bloco de Montar Petit Block, Tiranossauro",
+      "market": "Amazon",
+      "reviewedPrimary": "Brinquedos e Artigos Infantis",
+      "reviewedSubcategory": "blocos_de_montar",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2297,
+      "title": "Gillette Venus Pele Sensível Carga para Aparelho de Depilar, 16 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2299,
+      "title": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2306,
+      "title": "Gillette Mach3 Sensitive Aparelho de Barbear + 9 Cargas para Pele Sensível",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2326,
+      "title": "Extensão Elétrica 30 Metros Reforçada 3 Tomadas 10a 20a Bivolt",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Iluminação e Elétrica",
+      "reviewedSubcategory": "instalacao_eletrica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2338,
+      "title": "Filtro Adesivo para Ralo 10x10cm Kit 10 Unidades – Anti Entupimento, Retém Cabelos e Resíduos, Bloqueia Insetos, Fácil Aplicação",
+      "market": "Amazon",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "organizacao_e_mobiliario",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2366,
+      "title": "Galaxy Tab S10 FE+ 128GB",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Computadores e Notebook",
+      "reviewedSubcategory": "computadores",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2383,
+      "title": "STELS JOGO DE CHAVE COMBINADA AçO CROMO VANADIO 8 PEçAS (8 9 10",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2384,
+      "title": "WORKPRO ALICATES DE TRAVA, ALICATE CURVO DE 25,4 CM, ALICATE DE TRAVAMENTO DE AçO CROMO-VANáDIO COM CORTADOR DE ARAME, PUNHOS DE TORNO AJUSTáVEIS PARA FIXAçãO DE SOLDAGEM TORCIDA",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2385,
+      "title": "Galaxy SmartTag2 (Pacote Unitário) - Preto",
+      "market": "Amazon",
+      "reviewedPrimary": "Eletrônicos",
+      "reviewedSubcategory": "comunicacao_e_seguranca",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2389,
+      "title": "Kit 3 Aditivo Combustivel Flex 250ml limpeza de bicos e sistema via tanque BraClean",
+      "market": "Shopee",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2394,
+      "title": "Óleo de Motor Sintético 5W-40 4L - Motul",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Automotivo",
+      "reviewedSubcategory": "manutencao_veicular",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2419,
+      "title": "LuvinCo Árvore Natal Nevada 2,10m",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "decoracao",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2430,
+      "title": "Galaxy Tab S10 Lite 256GB",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Computadores e Notebook",
+      "reviewedSubcategory": "computadores",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2452,
+      "title": "Kit Coala Coleção de Lançamentos - Limpadores Perfumados Coala 500ml",
+      "market": "Shopee",
+      "reviewedPrimary": "Limpeza",
+      "reviewedSubcategory": "limpeza_domestica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2457,
+      "title": "Gillette Mach3 Carbono Carga para Aparelho de Barbear com Carvão 8 Unidades",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2493,
+      "title": "GENERAL TOOLS S477 CONJUNTO DE LIXAS DE AGULHA COM PADRãO SUíçO COM ALçA, CONJUNTO DE 3 LIXAS DE AGULHA COM ALçA",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2504,
+      "title": "Kit com 2 Garrafas Galão de Água Dagg Tank 2L",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2511,
+      "title": "Aparelho de Depilação para Área Íntima Gillette Venus, 1 Unidade",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2516,
+      "title": "REAL STEEL MARTELO DE GRAFITE RIP CLAW 0502 567 G",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2521,
+      "title": "Aquarela Winsor & Newton Cotman Field Plus, 12 Cores",
+      "market": "Amazon",
+      "reviewedPrimary": "Papelaria e Livros",
+      "reviewedSubcategory": "material_artistico",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2529,
+      "title": "Gel Higienizante 70% Classic 500mL Giovanna Baby Rosa",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_pessoais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2545,
+      "title": "Jogo De Frigideiras Francesas 3 Peças (14, 18 e 24cm)",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Casa, Móveis e Decoração",
+      "reviewedSubcategory": "cozinha_e_utensilios",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2550,
+      "title": "Densidade Acidificante Capilar 250g, Lola Cosmetics",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2559,
+      "title": "Intelbras porteiro residencial ipr 1010 preto",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Eletrônicos",
+      "reviewedSubcategory": "comunicacao_e_seguranca",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2560,
+      "title": "Tangle Teezer - Escova de cabelo desembaraçadora The Wet Detangler Black para todos os tipos de cabelo, seco e úmido. Cor: Preta",
+      "market": "Amazon",
+      "reviewedPrimary": "Perfumaria, Farmácia e Beleza",
+      "reviewedSubcategory": "cuidados_capilares",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2601,
+      "title": "Extensão Elétrica Two Lef 30 Metros 3 Tomadas 20A Bivolt",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Iluminação e Elétrica",
+      "reviewedSubcategory": "instalacao_eletrica",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2603,
+      "title": "Chave Impacto Ironhoof 21V",
+      "market": "Mercado Livre",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2610,
+      "title": "ESTWING BARRA DE DEMOLIçãO PESCOçO DE GANSO – BARRA DE CABRA DE 1,27 CM X 30,48 CM COM EXTREMIDADE DE CINZEL ANGULAR E ESTRUTURA DE AçO FORJADO – EWB-12",
+      "market": "Amazon",
+      "reviewedPrimary": "Ferramentas",
+      "reviewedSubcategory": "ferramentas_manuais",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    },
+    {
+      "index": 2611,
+      "title": "Jack Daniel's Tennessee Fire 700mL",
+      "market": "Amazon",
+      "reviewedPrimary": "Bebidas",
+      "reviewedSubcategory": "destilados",
+      "reviewedSecondary": [],
+      "basis": "Revisão local do tipo explícito no título, sem confirmação externa ou metadados originais."
+    }
+  ]
+}
