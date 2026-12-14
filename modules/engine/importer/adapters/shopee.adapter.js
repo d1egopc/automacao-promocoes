@@ -251,7 +251,8 @@ function montarCandidatosLinksShopee(links = [], evento = {}) {
     if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password ||
         !(parsed.hostname === "shopee.com.br" || parsed.hostname.endsWith(".shopee.com.br"))) return;
     // Preserve the established original/expanded preference for other flows.
-    if (!/(?:^|\.)shopee\.com\.br|s\.shopee\.com\.br/i.test(valor) &&
+    const hostCapturadoDireto = campo === "url_original" && parsed.hostname === "shopee.com.br";
+    if (!hostCapturadoDireto && !/(?:^|\.)shopee\.com\.br|s\.shopee\.com\.br/i.test(valor) &&
         link?.metadata?.papelLinkMotivo !== "shopee_destino_produto_resolvido") return;
     const chave = `${campo}|${valor}`;
     if (vistos.has(chave)) return;
@@ -988,7 +989,7 @@ function candidatoOcorrenciaShopee(link = {}, evento = {}, indice = 0) {
   };
 }
 
-function montarLinksComerciaisShopee({ links = [], evento = {}, analiseLinksShopee = {}, linkEscolhido = null, linkAfiliado = "", urlOriginalEngine = "" } = {}) {
+function montarLinksComerciaisShopee({ links = [], linksCapturados = [], evento = {}, analiseLinksShopee = {}, linkEscolhido = null, linkAfiliado = "", urlOriginalEngine = "" } = {}) {
   const ocorrencias = [];
   const vistos = new Set();
   const linksEntrada = Array.isArray(links) ? links : [];
@@ -1000,7 +1001,7 @@ function montarLinksComerciaisShopee({ links = [], evento = {}, analiseLinksShop
     const papel = classificado.papel;
     if (!['produto', 'resgate'].includes(papel)) return;
 
-    const ordemCaptura = Number(link.ordemCaptura || link.ordem || link.indiceCaptura || indice + 1) || (indice + 1);
+    const ordemCaptura = Number(link.ordem_captura || link.ordemCaptura || link.ordem || link.indiceCaptura || indice + 1) || (indice + 1);
     const ocorrenciaId = texto(link.ocorrenciaId || link.idOcorrencia || link.ocorrencia_id ||
       link.id || link.link_id || `shopee:${papel}:${ordemCaptura}:${indice + 1}`);
     const chaveUrl = texto(urlOriginal).replace(/\/+$/g, "").toLowerCase();
@@ -1058,8 +1059,14 @@ function montarLinksComerciaisShopee({ links = [], evento = {}, analiseLinksShop
     }, evento, linksEntrada.length);
 
     if (classificadoPrincipal.papel === 'produto') {
-      const ordemCaptura = Number(linkEscolhido?.link?.ordemCaptura || linkEscolhido?.ordemCaptura || linksEntrada.length + 1) || (linksEntrada.length + 1);
-      const ocorrenciaId = texto(linkEscolhido?.link?.ocorrenciaId || linkEscolhido?.ocorrenciaId || `shopee:produto:principal:${ordemCaptura}`);
+      // The fallback is still the selected capture, not a new occurrence.
+      // Keep the same ID/order used by montarProvaTituloTecnico.
+      const captura = linkEscolhido?.link || {};
+      const indiceCaptura = linksCapturados.indexOf(captura);
+      const ordemFallback = indiceCaptura >= 0 ? indiceCaptura + 1 : linksEntrada.length + 1;
+      const ordemCaptura = Number(captura.ordem_captura || captura.ordemCaptura || captura.ordem || ordemFallback) || ordemFallback;
+      const ocorrenciaId = texto(captura.ocorrenciaId || captura.idOcorrencia || captura.ocorrencia_id ||
+        captura.id || captura.link_id || linkEscolhido?.ocorrenciaId || `shopee:produto:principal:${ordemCaptura}`);
       const chave = `${ocorrenciaId}|produto|${ordemCaptura}|${urlOriginalEngine}`;
       if (!vistos.has(chave)) {
         vistos.add(chave);
@@ -1613,6 +1620,7 @@ async function importarShopeeEngine({ job = {}, evento = {}, links = [], deps = 
   });
   const linksComerciaisShopee = montarLinksComerciaisShopee({
     links: linksConvertidosShopee,
+    linksCapturados: links,
     evento,
     analiseLinksShopee,
     linkEscolhido,
