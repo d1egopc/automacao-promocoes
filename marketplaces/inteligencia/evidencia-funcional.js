@@ -27,6 +27,7 @@ function extrairFatosFuncionais(oferta = {}, tituloNormalizado) {
 // O título é normalizado pelo chamador. A finalidade só vale para o objeto
 // qualificado; "capa para Galaxy Watch" não herda a natureza do relógio.
 const FAMILIAS_CONTEXTUAIS = [
+  ["Eletroportáteis", "preparo_alimentos", "panela_eletrica", /^panela (?:de )?(?:pressao )?eletrica\b/],
   ["Casa, Móveis e Decoração", "organizacao_e_mobiliario", "armazenamento_domestico", /\b(?:sacos a vacuo|conjunto \d+ cadeiras)\b/],
   ["Casa, Móveis e Decoração", "decoracao", "decoracao_natalina", /\barvore (?:de )?natal nevada\b/],
   ["Casa, Móveis e Decoração", "banheiro", "chuveiro_sem_evidencia_eletrica", /^chuveiro\b.*\bcromado\b/],
@@ -130,6 +131,8 @@ function familiaContextual(titulo) {
   if (/\b(?:brinquedo|miniatura|bonecas?)\b/.test(titulo) || /\b(?:panelas?|frigideiras?|facas?) eletric[ao]s?\b/.test(titulo)) return null;
   const candidatas = [];
   for (const [categoria, subcategoria, motivo, expressao, secundaria] of FAMILIAS_CONTEXTUAIS) {
+    if (motivo === "chuveiro_sem_evidencia_eletrica" && /\b(?:eletronic[oa]|eletric[oa]|\d+\s*w)\b/.test(titulo)) continue;
+    if (categoria === "Casa, Móveis e Decoração" && /^panela (?:de )?(?:pressao )?eletrica\b/.test(titulo)) continue;
     if (categoria === "Ferramentas" && /\b(?:cuticula|manicure|pedicure|garateia|pesca|culinaria|cozinha|perfume|shampoo|creme|camisa|camiseta|bermuda|calca)\b/.test(titulo)) continue;
     if (expressao.test(titulo)) {
       candidatas.push({ categoria, subcategoria, motivo, fontes: ["titulo"],

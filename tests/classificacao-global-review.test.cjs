@@ -95,3 +95,9 @@ test("projeção nos dez destinos atuais sanitizados preserva geral e não dupli
  assert.equal(results.length,255);
  assert.equal(snapshot.destinations.length,10);
 });
+
+test("mudanças entre categorias específicas preservam a identidade e a eletrificação",()=>{
+ const rows=require("./fixtures/classificacao-global-specific-review.json").records;
+ for(const row of rows)assert.equal(classificarCategoriaOferta({titulo:row.title,marketplace:row.market}),row.expected,row.title);
+ assert.equal(rows.length,25);
+});

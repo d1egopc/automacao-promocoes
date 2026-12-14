@@ -1,0 +1,180 @@
+{
+  "basis": "Revisão local dos títulos das 25 publicações que mudaram entre categorias específicas; eletrificação e objeto principal verificados explicitamente.",
+  "records": [
+    {
+      "index": 32,
+      "title": "CRAFTSMAN CONJUNTO DE CHAVES DE FENDA DE TORQUE COM ARMAZENAMENTO, BROCAS PHILLIPS, FENDA DE 2,54 CM, HEXAGONAL, TORX E QUADRADA, 29 PEçAS (CMHT68130)",
+      "market": "Amazon",
+      "baseline": "Periféricos",
+      "expected": "Ferramentas"
+    },
+    {
+      "index": 46,
+      "title": "Samsung Galaxy Watch 8 40mm",
+      "market": "Mercado Livre",
+      "baseline": "Celulares e Smartphones",
+      "expected": "Eletrônicos"
+    },
+    {
+      "index": 66,
+      "title": "Jogo de Panelas 19 Peças Aço Cirurgico Inox Tampa de Vidro Para Fogão Gás e Indução Premium",
+      "market": "Amazon",
+      "baseline": "Eletrodomésticos",
+      "expected": "Casa, Móveis e Decoração"
+    },
+    {
+      "index": 382,
+      "title": "STANLEY ALICATE MULTIUSO 29 FERRAMENTAS EM 1, AçO INOXIDáVEL E PUNHO ERGONôMICO, MODELO 94-806",
+      "market": "Amazon",
+      "baseline": "Limpeza",
+      "expected": "Ferramentas"
+    },
+    {
+      "index": 391,
+      "title": "Lanterna Tatica LED Mais Forte do Mundo 1000m Potente Zoom",
+      "market": "Mercado Livre",
+      "baseline": "Iluminação e Elétrica",
+      "expected": "Pesca e Camping"
+    },
+    {
+      "index": 780,
+      "title": "Jogo Serra Copo BM 11 Peças",
+      "market": "Mercado Livre",
+      "baseline": "Casa, Móveis e Decoração",
+      "expected": "Ferramentas"
+    },
+    {
+      "index": 876,
+      "title": "Chuveiro Eletrônico Fame Intense Black 7800W Preto/Cromado Parede",
+      "market": "Mercado Livre",
+      "baseline": "Iluminação e Elétrica",
+      "expected": "Iluminação e Elétrica"
+    },
+    {
+      "index": 878,
+      "title": "Jogo Serra Copo 11 Peças",
+      "market": "Mercado Livre",
+      "baseline": "Casa, Móveis e Decoração",
+      "expected": "Ferramentas"
+    },
+    {
+      "index": 1080,
+      "title": "Samsung Galaxy Tab A11 Mais",
+      "market": "Magalu",
+      "baseline": "Celulares e Smartphones",
+      "expected": "Computadores e Notebook"
+    },
+    {
+      "index": 1156,
+      "title": "Panela Pressão Elétrica Midea 5L",
+      "market": "Mercado Livre",
+      "baseline": "Eletrodomésticos",
+      "expected": "Eletroportáteis"
+    },
+    {
+      "index": 1312,
+      "title": "Chuveiro Eletrônico Lorenzetti Acqua Duo Ultra Preto/cromado Parede 7800w",
+      "market": "Mercado Livre",
+      "baseline": "Iluminação e Elétrica",
+      "expected": "Iluminação e Elétrica"
+    },
+    {
+      "index": 1475,
+      "title": "Kit Lavagem Automotiva Caraíva Shampoo Com Cera 2L + Pretinho Extra Brilho 2 L",
+      "market": "Mercado Livre",
+      "baseline": "Perfumaria, Farmácia e Beleza",
+      "expected": "Automotivo"
+    },
+    {
+      "index": 1556,
+      "title": "Kit com 5 Potes de Vidro Gato Panda, 640 ml, Retangular, com Tampa Hermética, Azul",
+      "market": "Amazon",
+      "baseline": "Pet Shop e Fazendinha",
+      "expected": "Casa, Móveis e Decoração"
+    },
+    {
+      "index": 1661,
+      "title": "Trena Laser 40m Digital Recarregável USB Medidor Distância Área Volume Profissional Nível a Laser",
+      "market": "Mercado Livre",
+      "baseline": "Periféricos",
+      "expected": "Ferramentas"
+    },
+    {
+      "index": 1884,
+      "title": "Kit Lavagem Automotiva Caraíva Shampoo Com Cera 2L + Pretinho Extra Brilho 2 L",
+      "market": "Mercado Livre",
+      "baseline": "Perfumaria, Farmácia e Beleza",
+      "expected": "Automotivo"
+    },
+    {
+      "index": 1978,
+      "title": "Frigideira Grande Em Cerâmica Cabo De Madeira Fundo Indução Fogão a Gás Elétrico e Indução Saudável Frita Sem Usar Óleo Durável",
+      "market": "Amazon",
+      "baseline": "Eletrodomésticos",
+      "expected": "Casa, Móveis e Decoração"
+    },
+    {
+      "index": 1993,
+      "title": "Jogo de Panelas 19 Peças Aço Cirurgico Inox Tampa de Vidro Para Fogão Gás e Indução Premium",
+      "market": "Amazon",
+      "baseline": "Eletrodomésticos",
+      "expected": "Casa, Móveis e Decoração"
+    },
+    {
+      "index": 2120,
+      "title": "Limpador Perfumado Veja Águas Maranhenses, Água de Coco e Melão, 2L",
+      "market": "Amazon",
+      "baseline": "Bebidas",
+      "expected": "Limpeza"
+    },
+    {
+      "index": 2204,
+      "title": "Aparelho de Jantar e Chá Ryo Maresia 20 Peças Off White",
+      "market": "Mercado Livre",
+      "baseline": "Alimentos e Mercearia",
+      "expected": "Casa, Móveis e Decoração"
+    },
+    {
+      "index": 2211,
+      "title": "Samsung Galaxy Watch8 Smartwatch 40mm LTE, Galaxy AI",
+      "market": "Amazon",
+      "baseline": "Celulares e Smartphones",
+      "expected": "Eletrônicos"
+    },
+    {
+      "index": 2227,
+      "title": "Samsung Galaxy Watch Ultra Smartwatch 47mm LTE, Galaxy AI, Titânio Aeroespacial, Titânio Cinza",
+      "market": "Amazon",
+      "baseline": "Celulares e Smartphones",
+      "expected": "Eletrônicos"
+    },
+    {
+      "index": 2376,
+      "title": "Lanterna Tática LED Recarregável USB-C",
+      "market": "Mercado Livre",
+      "baseline": "Iluminação e Elétrica",
+      "expected": "Pesca e Camping"
+    },
+    {
+      "index": 2439,
+      "title": "Kit Lavagem Automotiva Caraíva Shampoo Com Cera 2L + Pneu Pretinho Extra Brilho 2 Litros Biodegradável Caraiva",
+      "market": "Mercado Livre",
+      "baseline": "Perfumaria, Farmácia e Beleza",
+      "expected": "Automotivo"
+    },
+    {
+      "index": 2553,
+      "title": "Mochila Esportiva Olympikus Basic Cor Preto Design Liso",
+      "market": "Mercado Livre",
+      "baseline": "Tênis e Chinelos",
+      "expected": "Esporte e Suplementos"
+    },
+    {
+      "index": 2613,
+      "title": "Brilhante Lava-Roupas Líquido Perfume e Cuidado Extraordinário 5L",
+      "market": "Amazon",
+      "baseline": "Perfumaria, Farmácia e Beleza",
+      "expected": "Limpeza"
+    }
+  ]
+}
