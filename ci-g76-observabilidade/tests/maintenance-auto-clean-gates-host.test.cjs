@@ -44,3 +44,11 @@ test('auto-clean revoke keeps all commercial gates and removes only DB permissio
  const scheduler=g.desiredForStage('scheduler',enabled);a.equal(scheduler.OPTIMUS_AUTO_CLEAN_DB_DELETE_RELEASE,'approved');a.equal(scheduler.DEMAND_SCHEDULER_UNIVERSAL_MODE,'active');
 });
 for(const [name,extra] of [['media',{OPTIMUS_AUTO_CLEAN_MEDIA_DELETE_RELEASE:'approved'}],['TTL',{TTL:'1'}],['workspace',{workspace:'any'}],['arbitrary release',{OPTIMUS_AUTO_CLEAN_DB_DELETE_RELEASE:'any'}],['arbitrary scope',{OPTIMUS_AUTO_CLEAN_RECURRING_SCOPE:'any'}]])test('auto-clean rejects scope escalation '+name,()=>{a.throws(()=>g.rewriteEnv(Buffer.from('SECRET=fixture\n'),{...g.desiredForStage('auto-clean-pg-on',g.flags(g.STAGES.admission)),...extra}));});
+
+test('health registra HTTP 503 sanitizado sem modificar decisão do gate',t=>{
+ const f=fixture(t);f.fault.http=true;
+ a.throws(()=>f.host.read(),/gate_http_unhealthy/);
+ const rows=f.host.takeGateObservations();const http=rows.findLast(r=>r.esperado==='http_200');
+ a.equal(http.gate,'http_local');a.equal(http.encontrado,'http_503');a.equal(http.resultado,'falha');a.equal(http.motivo,'gate_http_unhealthy');
+ a.doesNotMatch(JSON.stringify(rows),/fixture-only|SECRET|http:\/\//);
+});
