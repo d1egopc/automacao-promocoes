@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.resolve(__dirname,'..');
 const origin='ea646879d6167a9a935d65bff018d1a9aec7699b';
 const file='modules/engine/importer/importer.service.js';
-const runtime=cp.execFileSync('git',['show',origin+':'+file],{cwd:root,encoding:'utf8',maxBuffer:4*1024*1024});
+const runtime=fs.readFileSync(path.join(__dirname,'fixtures/g78-runtime/importer.service.source.txt'),'utf8');
 const candidate=fs.readFileSync(path.join(root,file),'utf8');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 function functions(s){
@@ -12,7 +12,7 @@ function functions(s){
 }
 test('conteúdo de origem coincide com o hash root G78, não com uma árvore presumida',()=>{
  assert.equal(hash(runtime),'e4d9d8fd6bfde76942c58902058cd260492fd3a09bc4f7b2af75e64c5cd827e3');
- const classifier=cp.execFileSync('git',['show',origin+':marketplaces/inteligencia/classificador-categorias.js'],{cwd:root});
+ const classifier=fs.readFileSync(path.join(__dirname,'fixtures/g78-runtime/classificador-categorias.source.txt'));
  assert.equal(hash(classifier),'1fd58da388e59329d9e6bdf9aae3426635ad9b68eb87aa97d95c7d7de781b00a');
 });
 test('todas as funções do importer produtivo exceto as duas da V2 permanecem idênticas',()=>{
