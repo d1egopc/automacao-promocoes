@@ -51,6 +51,24 @@ test("G76 | reconstituição sanitizada da vara, 13/12 22:58:02 BRT",async t=>{
  const query=async(sql,params)=>{a.match(sql,/^SELECT /);if(sql.includes(' AS cursor'))paginas++;return {ok:true,resultado:await db.query(sql,params)};};
  const busca={texto:"Vara de molinete",contexto:{pendencia:{tipo:"produto",intencao:"interesse"}}};
  const buscar=async(workspace=w)=>comercial.buscarOfertas(workspace,()=>({}),busca,{query});
+ await t.test("transação somente leitura, tempo limitado e conexão devolvida",async()=>{
+   const anterior=(await db.query("SHOW statement_timeout")).rows[0].statement_timeout;
+   let liberado=false,confirmado=false;
+   const pool={connect:async()=>({
+     query:async(sql,params)=>{
+       if(sql.includes(" AS cursor")) {
+         a.equal((await db.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"on");
+         a.equal((await db.query("SHOW statement_timeout")).rows[0].statement_timeout,"600ms");
+         confirmado=true;
+       }
+       return db.query(sql,params);
+     },
+     release:err=>{a.ifError(err);liberado=true;}
+   })};
+   const lista=await comercial.buscarOfertas(w,()=>({}),busca,{pool});
+   a.equal(lista[0].urlProduto,url);a.ok(confirmado && liberado);
+   a.equal((await db.query("SHOW statement_timeout")).rows[0].statement_timeout,anterior);
+ });
  const itens=await buscar();a.equal(paginas,3);a.equal(itens.length,1);a.equal(itens[0].urlProduto,url);
  const r=comercial.criarResposta({...busca,itens}).respostas;
  a.equal(r.length,1);a.equal(r[0].tipo,"imagem_texto");a.equal(r[0].imagem,arte.url);

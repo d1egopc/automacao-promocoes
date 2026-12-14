@@ -192,7 +192,7 @@ const GATES = `
   JOIN engine_jobs_cliente j ON j.id=q.job_id AND j.oferta_id=o.id
     AND j.cliente_id=$2 AND j.status='oferta_criada'
   WHERE o.status IN ('importada','oferta_criada','fila')`;
-const ACK = ` AND ((q.terminal_at IS NULL AND q.status IN ('pending','partial'))
+const ACK = ` AND ((q.terminal_at IS NULL AND q.status='pending')
     OR (q.status IN ('sent','partial') AND EXISTS (
       SELECT 1 FROM engine_universal_queue_destinations d
       WHERE d.queue_item_id=q.id AND d.workspace_id=q.workspace_id
@@ -268,18 +268,38 @@ async function confirmarOfertas(workspaceId,itens,deps={}) {
 
 async function buscarOfertas(workspace,getIntegracaoCliente,busca,deps={}) {
   if (!/^[a-zA-Z0-9_-]{1,100}$/.test(workspace) || typeof getIntegracaoCliente!=="function") throw Error("workspace_invalido");
-  const inicio=Date.now(), agora=new Date(inicio).toISOString();
-  const query=deps.query||require("../engine/database").queryEngine;
+  const inicio=performance.now(), agora=new Date(Date.now()).toISOString();
+  if (deps.query) return percorrerRio(workspace,getIntegracaoCliente,busca,deps,inicio,agora);
+  const pool=deps.pool||require("../engine/database").getEnginePool();
+  const client=await pool.connect();
+  let erro;
+  try {
+    await client.query("BEGIN READ ONLY");
+    // Não elevar um teto menor já definido pelo operador.
+    await client.query(`SELECT set_config('statement_timeout',
+      LEAST(600,COALESCE(NULLIF(setting::int,0),600))::text,true)
+      FROM pg_settings WHERE name='statement_timeout'`);
+    const query=async(sql,params)=>({ok:true,resultado:await client.query(sql,params)});
+    return await percorrerRio(workspace,getIntegracaoCliente,busca,{...deps,query},inicio,agora);
+  } finally {
+    try {await client.query("ROLLBACK");} catch(e) {erro=e;}
+    client.release(erro);
+    if (erro) throw erro;
+  }
+}
+async function percorrerRio(workspace,getIntegracaoCliente,busca,deps,inicio,agora) {
+  const {query}=deps;
   const achados=new Map();
   // Achados só complementa a prova de uma oferta específica. Sua retenção nunca corta o RIO.
   const encontrados=[],vistos=new Set();
   let cursor=agora,id="9223372036854775807",lidos=false;
   function verificarTempo() {
-    if (Date.now()-inicio>=2000) throw Error("consulta_comercial_incompleta");
+    if (performance.now()-inicio>=2000) throw Error("consulta_comercial_incompleta");
   }
   do {
     verificarTempo();
     const pagina=await consultar(query,CATALOGO,[id,workspace,agora,cursor]);
+    verificarTempo();
     const candidatos=selecionar({...busca,limite:PAGINA,itens:pagina.map(r=>({
       id:r.id,marketplace:r.marketplace,titulo:r.titulo,categoria:r.categoria,precoAtual:r.preco,urlProduto:"prevalidacao"
     }))}).resultados;
@@ -292,6 +312,7 @@ async function buscarOfertas(workspace,getIntegracaoCliente,busca,deps={}) {
       }
       const itens=await confirmarOfertas(workspace,candidatos.slice(i,i+12),
         {query,agora,busca,getIntegracaoCliente,achados});
+      verificarTempo();
       for (const item of itens) {
         const key=JSON.stringify([item.marketplace,item.produtoId]);
         if (vistos.has(key)) continue;

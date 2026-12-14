@@ -878,10 +878,12 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
     if(contexto.humanPaused===true&&(!contexto.humanUntil||contexto.humanUntil>Date.now())||!texto.trim())return;
     chaveFila=chavePrivada(clienteId,sessaoId,contato);
     token=tokenAtendimento||{cancelada:false};
+    let validadePrivada=Infinity;
     const validar=async()=>{
       if(token.cancelada)throw Object.assign(new Error("human_paused"),{code:"human_paused"});
       if(controleConversa && !(await controle({action:"check",turn:contexto.turn})).allowed)
         throw Object.assign(new Error("conversation_changed"),{code:"conversation_changed"});
+      if(Date.now()>=validadePrivada)throw Error("oferta_privada_expirada");
     };
     return await (async()=>{
       await validar();await aplicarDelayAtendimento(atendimento.delaySegundos??2,token.controller?.signal);await validar();
@@ -889,13 +891,8 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
         card:"attendance",mensagem,sock,validarAtendimento:validar}):sock;
       if(!sockAtendimento)return;
       // The same final guard is used even by callers that supply their own adapter.
-      let validadePrivada=Infinity;
       const protegido=new Proxy(sockAtendimento,{get(target,key){
-        if(key==="sendMessage")return async(...args)=>{
-          await validar();
-          if(Date.now()>=validadePrivada)throw Error("oferta_privada_expirada");
-          return target.sendMessage(...args);
-        };
+        if(key==="sendMessage")return async(...args)=>{await validar();return target.sendMessage(...args);};
         const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
       }});
       const gatilhos=Array.isArray(atendimento.gatilhos)?atendimento.gatilhos:[];
@@ -936,6 +933,11 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
           if(faq){gatilho={...faq,palavrasObrigatorias:[texto],palavrasOpcionais:[],tipoCorrespondencia:"exato"};patch.pendencia=null;}}
         if(gatilho){const ctxFaq=responderLocal(texto,atendimento.inteligencia,contexto);patch={...patch,assunto:ctxFaq.assunto,produtoId:ctxFaq.produtoId,pendencia:null};}
         if(!gatilho && controleConversa){
+          const inputHash=require("node:crypto").createHash("sha256").update(String(texto).normalize("NFKC").trim().toLowerCase()).digest("hex");
+          const agora=Date.now();
+          const recentes=(Array.isArray(contexto.recentLocalInputs)?contexto.recentLocalInputs:[])
+            .filter(x=>x && /^[a-f0-9]{64}$/.test(x.hash||"") && Number.isFinite(x.at) && agora-x.at>=0 && agora-x.at<30000).slice(-7);
+          if(recentes.some(x=>x.hash===inputHash))return;
           let resposta=responderLocal(texto,atendimento.inteligencia,contexto);
           const comercial=require("./comercial-local");
           if(typeof getIntegracaoCliente==="function" && (resposta.humano || resposta.pendencia || resposta.intencao==="saudacao") && comercial.analisar(texto,contexto)) {
@@ -951,11 +953,6 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
           }
           patch={assunto:resposta.assunto,produtoId:resposta.produtoId,pendencia:resposta.pendencia||null};handoff=resposta.humano===true;
           const hash=require("node:crypto").createHash("sha256").update(JSON.stringify(resposta.respostas)).digest("hex");
-          const inputHash=require("node:crypto").createHash("sha256").update(String(texto).normalize("NFKC").trim().toLowerCase()).digest("hex");
-          const agora=Date.now();
-          const recentes=(Array.isArray(contexto.recentLocalInputs)?contexto.recentLocalInputs:[])
-            .filter(x=>x && /^[a-f0-9]{64}$/.test(x.hash||"") && Number.isFinite(x.at) && agora-x.at>=0 && agora-x.at<30000).slice(-7);
-          if(recentes.some(x=>x.hash===inputHash))return;
           patch.lastResponseHash=hash;patch.recentLocalInputs=[...recentes,{hash:inputHash,at:agora}];patch.lastResponseAt=agora;
           cooldownInteligenteMs=30000;
           gatilho=sintetico(`local_${inputHash.slice(0,24)}`,"faq",resposta.respostas);
