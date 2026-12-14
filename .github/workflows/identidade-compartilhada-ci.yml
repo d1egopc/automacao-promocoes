@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      BASE_SHA: 52cbf97088484354f851a0152ae6abed2d6891ec
+      BASE_SHA: 498f000a933e328437fae384b31adc2c20475d6e
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Reproducao contra G78 exata sem dados produtivos
+      - name: Reproducao contra base reconciliada exata sem dados produtivos
         shell: bash
         run: |
           set -euo pipefail
@@ -60,7 +60,7 @@ jobs:
         run: node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-identity.json"
       - name: Integracao com a candidata Classificacao V2 aprovada
         env:
-          CLASSIFICATION_SHA: 86150e7af488a8590a2ac953ad2c9e6af6628455
+          CLASSIFICATION_SHA: 498f000a933e328437fae384b31adc2c20475d6e
         shell: bash
         run: |
           set -euo pipefail
