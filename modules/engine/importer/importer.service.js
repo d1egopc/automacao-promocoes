@@ -3,6 +3,7 @@ const { categoriaOficialAutoritativa, categoriaGenerica: categoriaGenericaEngine
 const { queryEngine } = require("../database");
 const { sqlFiltroEpochReal, verificarCapturaIngressReal, epochIngressReal } = require("../universal-ingress-fence");
 const { normalizarNumeroMoeda } = require("../../../utils/moeda");
+const { extrairEvidenciasRadarLocal } = require("../../radar/extrator-local");
 const {
   resolverPrioridadeFinalCupom
 } = require("../../cupom/prioridade-cupom");
@@ -22,11 +23,19 @@ const {
   sqlRetryPreImporter
 } = require("../frescor-pre-importer.service");
 const { normalizarTexto, detectarMarketplaceHost, detectarMarketplaceLink } = require("../normalizers");
-const { classificarCategoriaOferta, avaliarEvidenciaCategoria } = require("../../../marketplaces/inteligencia/classificador-categorias");
+const { classificarCategoriaOferta, avaliarEvidenciaCategoria, preservarEvidenciaCategoriaMarketplace } = require("../../../marketplaces/inteligencia/classificador-categorias");
+const { camposClassificacaoProduto } = require("../../../marketplaces/inteligencia/evidencia-funcional");
 const { extrairIdsShopee } = require("../../../marketplaces/shopee/normalizacao");
 const { extrairProductIdAliExpressManual } = require("../../../marketplaces/aliexpress/importar");
 const { produtoIdPorUrl: produtoIdMagaluPorUrl } = require("../../marketplaces/magalu/magalu-parser");
-const { sanitizarUrlOneLinkMagalu } = require("../../local-worker/magalu-identity.contract");
+const {
+  sanitizarUrlOneLinkMagalu,
+  sanitizarUrlFonteMagalu,
+  sanitizarUrlProdutoMagalu,
+  produtoIdUrlMagalu,
+  chaveIdentidadeMagalu,
+  validarResultadoMagaluIdentity
+} = require("../../local-worker/magalu-identity.contract");
 const { tituloOficialMagaluVinculadoProduto } = require("./adapters/magalu.adapter");
 const {
   htmlDecode,
@@ -153,7 +162,8 @@ function resolverCategoriaEngine(resultado = {}, job = {}) {
   })) {
     const evidencia = avaliarEvidenciaCategoria(resultado, titulo);
     if (evidencia?.origem === "marketplace_oficial") return evidencia.categoria;
-    if (evidencia?.origem === "identidade_produto" && evidencia.divergencia === true &&
+    if (evidencia?.origem === "identidade_produto" &&
+        (evidencia.divergencia === true || categoriaGenericaEngine(categoria)) &&
         !(resultado.metadata?.adapter === "awin_kabum" && !categoriaGenericaEngine(categoria) &&
           !resultado.metadata.provaTituloTecnico) &&
         (evidencia.confianca === "alta" || evidencia.motivo === "natureza_nautica_sem_taxonomia")) {
@@ -234,6 +244,64 @@ function tituloFactualConfiavelEngine(titulo = "", marketplace = "") {
   if (tituloGenericoMarketplaceEngine(tituloLimpo, marketplace)) return false;
   if (tituloPareceSloganComercialEngine(tituloLimpo)) return false;
   return true;
+}
+
+function identidadeMlTemConflitoComTitulo(identidade = {}) {
+  const sinais = new Set([
+    "mlb_importador_diverge_revalidado",
+    "medida_distintiva_diverge_titulo_radar",
+    "titulo_importador_baixa_similaridade_radar",
+    "modelo_distintivo_radar_ausente_importador",
+    "termo_distintivo_radar_ausente_importador"
+  ]);
+  const analise = objetoSeguro(identidade.tituloIdentidade);
+  return (Array.isArray(identidade.sinais) && identidade.sinais.some(sinal => sinais.has(sinal))) ||
+    analise.medidaDistintivaDivergente === true ||
+    (Array.isArray(analise.modelosAusentes) && analise.modelosAusentes.length > 0) ||
+    (Array.isArray(analise.distintivosAusentes) && analise.distintivosAusentes.length > 0);
+}
+
+function limparTituloCapturadoMercadoLivre(titulo = "", textoOriginal = "") {
+  const mensagem = String(textoOriginal || (/[\r\n]/.test(String(titulo)) ? titulo : ""));
+  const tituloMensagem = mensagem ? extrairEvidenciasRadarLocal({
+    textoOriginal: mensagem, marketplaceDetectado: "mercadolivre"
+  }).titulo?.valor : "";
+  if (tituloMensagem && normalizarTexto(tituloMensagem) !== normalizarTexto(titulo)) {
+    const selecionado = limparTituloCapturadoMercadoLivre(tituloMensagem);
+    if (selecionado) return selecionado;
+  }
+  // A payment line can win the generic extractor. Recover only one factual
+  // description from the same message; never combine or invent product text.
+  if (mensagem && (!tituloMensagem || !limparTituloCapturadoMercadoLivre(tituloMensagem))) {
+    const factuais = [...new Set(mensagem.split(/\r?\n/).filter(linha => !/(?:https?:\/\/|www\.)/i.test(linha))
+      .map(linha => limparTituloCapturadoMercadoLivre(linha)).filter(Boolean))];
+    if (factuais.length === 1) return factuais[0];
+  }
+  const original = normalizarTexto(titulo);
+  if (!original) return "";
+  const semEmojis = original.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, " ").replace(/\s+/g, " ").trim();
+  const chamadaGenerica = item => /^(?:cupons?\s+(?:costumam\s+)?esgotar\b|aproveita\s+e\s+convida\s+os\s+amigos\b|todo\s+mundo\s+vai\s+perguntar\b|corre\b|corra\b|aproveite\b|confere\b|olha\b|pre[cç](?:o|inho)\b)/i.test(item);
+  const partes = semEmojis.split(/\s*(?:\||•|\u2022)\s*/u).filter(Boolean);
+  const candidatas = partes.map(parte => parte
+    .replace(/(?:^|\s+)(?:ou\s+)?(?:r\$\s*)?\d[\d.,]*\s+em\s+(?:at[eé]\s+)?\d{1,2}\s*x\s+de\s+(?:r\$\s*)?\d[\d.,]*(?:\s+sem\s+juros)?[.!]?$/i, "")
+    .replace(/^(?:(?:oferta(?:\s+imperd[ií]vel)?|promo(?:[cç][aã]o)?(?:\s+imperd[ií]vel)?|imperd[ií]vel|corre|aproveite)\b[\s:!—–-]*)+/i, "")
+    .replace(/^(?:grupo|canal|fonte)\s*[:：-]\s*[^|—–]+(?:[|—–]\s*|$)/i, "")
+    .replace(/\s*(?:[-:!—–]\s*)?(?:corre|corra|aproveite|oferta\s+imperd[ií]vel|promo[cç][aã]o|imperd[ií]vel|cupom|desconto|frete\s+gr[aá]tis|s[oó]\s+hoje|link\s+na\s+bio|por\s+tempo\s+limitado)\b[\s\S]*$/i, "")
+    .replace(/\s*(?:[-:—–]\s*)?(?:compartilhado|publicado|enviado)\s+por\s+[^|—–]+$/i, "")
+    .replace(/\s*(?:[-:—–]\s*)?(?:via|fonte)\s+(?:grupo|canal|whatsapp|telegram|radar|clonador)\b[\s\S]*$/i, "")
+    .replace(/\s*(?:[-:|]\s*)?(?:de|por)\s+r\$\s*\d[\d.,]*/i, "")
+    .replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .filter(item => !chamadaGenerica(item))
+    .filter(item => !/^(?:grupo|canal|fonte|compartilhado|publicado|enviado)\b/i.test(item))
+    .filter(item => tituloFactualConfiavelEngine(item, "mercadolivre") &&
+      tituloComercialUniversalValido(item, { marketplace: "mercadolivre" }));
+  const unicas = [...new Set(candidatas)];
+  if (unicas.length !== 1) return "";
+
+  // The selected description is copied, never rewritten. Tokens from removed
+  // coupon/source segments are not product specifications.
+  return unicas[0];
 }
 
 function tituloFactualDoSlugMercadoLivreEngine(...urls) {
@@ -659,6 +727,88 @@ function sqlConclusaoIdentidadeMl(j) {
       AND (t.result_metadata->>'collectedAt')::timestamptz < to_timestamp((${v}->>'deadline')::double precision / 1000)))`;
 }
 
+function sqlConclusaoIdentidadeMagalu(j, e) {
+  const r = `${j}.metadata->'localWorkerImageRetry'`;
+  const t = `${r}->'identidadeTask'`;
+  const frescor = sqlFrescorComercialPreImporter(j, e);
+  return `(LOWER(COALESCE(NULLIF(TRIM(${j}.marketplace), ''), NULLIF(TRIM(${j}.marketplace_detectado), ''), '')) = 'magalu'
+    AND ${j}.oferta_id IS NULL
+    AND ${r}->>'resultadoAplicadoTaskId' IS NOT NULL
+    AND ${t}->>'taskId' = ${r}->>'resultadoAplicadoTaskId'
+    AND ${t}->>'workspaceId' = ${j}.cliente_id
+    AND ${t}->>'eventoId' = ${j}.evento_id::text
+    AND NULLIF(${t}->>'expiresAt', '')::timestamptz > clock_timestamp()
+    AND ${frescor.vivo})`;
+}
+
+function validarCallbackIdentidadeMagaluParaAcordar({ task = {}, resultado = {}, agoraMs = Date.now() } = {}) {
+  if (String(task.marketplace || "").toLowerCase() !== "magalu" ||
+      task.capability !== "magalu_identity_v1" || task.type !== "identidade_oficial") {
+    return { ok: false, motivo: "task_magalu_invalida" };
+  }
+  if (task.status !== "completed") return { ok: false, motivo: "task_nao_concluida" };
+  if (resultado?.identidadeValidada !== true ||
+      String(resultado.identityKey || "") !== String(task.productId || "") ||
+      !String(resultado.observedProductId || "") ||
+      !String(resultado.canonicalUrl || resultado.finalUrl || "")) {
+    return { ok: false, motivo: "resultado_identidade_invalido" };
+  }
+  const completedAt = Date.parse(task.completedAt || "");
+  const createdAt = Date.parse(task.createdAt || "");
+  const expiresAt = Date.parse(task.expiresAt || "");
+  if (!Number.isFinite(completedAt) || !Number.isFinite(createdAt) || !Number.isFinite(expiresAt) ||
+      completedAt < createdAt || completedAt >= expiresAt || completedAt > Number(agoraMs || Date.now()) + 30_000) {
+    return { ok: false, motivo: "task_resultado_fora_da_janela" };
+  }
+  return { ok: true, completedAt, expiresAt };
+}
+
+async function acordarJobMagaluPorIdentidade({ task = {}, resultado = {}, agoraMs = Date.now(), queryFn = queryEngine } = {}) {
+  const validacao = validarCallbackIdentidadeMagaluParaAcordar({ task, resultado, agoraMs });
+  if (!validacao.ok) return { ok: false, ignorado: true, motivo: validacao.motivo };
+  const taskId = String(task.id || task.taskId || "").trim();
+  const identityKey = String(task.productId || "").trim();
+  if (!taskId || !identityKey || typeof queryFn !== "function") {
+    return { ok: false, ignorado: true, motivo: "callback_magalu_sem_vinculo" };
+  }
+  const frescor = sqlFrescorComercialPreImporter("j", "e");
+  const sql = `UPDATE engine_jobs_cliente j
+      SET metadata = COALESCE(j.metadata, '{}'::jsonb) || jsonb_build_object(
+        'localWorkerImageRetry',
+        COALESCE(j.metadata->'localWorkerImageRetry', '{}'::jsonb) || jsonb_build_object(
+          'proximaTentativaEm', clock_timestamp(),
+          'proximaTentativaEmMs', (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint,
+          'motivo', 'identidade_local_concluida',
+          'resultadoAplicadoTaskId', $1::text
+        )
+      ),
+      atualizado_em = NOW()
+    FROM engine_eventos_brutos e
+    WHERE j.id::text = (j.metadata #>> '{localWorkerImageRetry,identidadeTask,jobId}')
+      AND j.evento_id = e.id
+      AND LOWER(COALESCE(NULLIF(TRIM(j.marketplace), ''), NULLIF(TRIM(j.marketplace_detectado), ''), '')) = 'magalu'
+      AND j.status = 'pronto_para_importar'
+      AND j.oferta_id IS NULL
+      AND (j.metadata #>> '{localWorkerImageRetry,identidadeTask,taskId}') = $1::text
+      AND (j.metadata #>> '{localWorkerImageRetry,identidadeTask,identityKey}') = $2::text
+      AND (j.metadata #>> '{localWorkerImageRetry,identidadeTask,workspaceId}') = j.cliente_id
+      AND (j.metadata #>> '{localWorkerImageRetry,identidadeTask,eventoId}') = j.evento_id::text
+      AND NULLIF(j.metadata #>> '{localWorkerImageRetry,identidadeTask,expiresAt}', '')::timestamptz > clock_timestamp()
+      AND COALESCE(j.metadata #>> '{localWorkerImageRetry,resultadoAplicadoTaskId}', '') <> $1::text
+      AND ${frescor.vivo}`;
+  let resultadoQuery;
+  try {
+    resultadoQuery = await queryFn(sql, [taskId, identityKey]);
+  } catch (erro) {
+    return { ok: false, motivo: "acordar_job_magalu_query_falhou", erro: String(erro?.message || erro).slice(0, 180) };
+  }
+  if (!resultadoQuery?.ok) return { ok: false, motivo: resultadoQuery?.motivo || "acordar_job_magalu_query_falhou", erro: resultadoQuery?.erro || "" };
+  const rowCount = Number(resultadoQuery.resultado?.rowCount || 0);
+  return rowCount > 0
+    ? { ok: true, acordado: true, resultado: resultadoQuery.resultado }
+    : { ok: true, acordado: false, ignorado: true, motivo: "job_magalu_nao_elegivel_ou_ja_acordado", resultado: resultadoQuery.resultado };
+}
+
 async function buscarJobsProntos({ limite = 10, marketplace = "" } = {}) {
   const frescor = sqlFrescorComercialPreImporter("j", "e");
   const params = [];
@@ -668,8 +818,8 @@ async function buscarJobsProntos({ limite = 10, marketplace = "" } = {}) {
   const filtros = [
     "j.status = 'pronto_para_importar'",
     parametroCanario
-      ? `(${retry.vencido} OR (j.cliente_id = ANY(${parametroCanario}::text[]) AND ${sqlConclusaoIdentidadeMl("j")}))`
-      : retry.vencido,
+      ? `(${retry.vencido} OR (j.cliente_id = ANY(${parametroCanario}::text[]) AND ${sqlConclusaoIdentidadeMl("j")}) OR ${sqlConclusaoIdentidadeMagalu("j", "e")})`
+      : `(${retry.vencido} OR ${sqlConclusaoIdentidadeMagalu("j", "e")})`,
     sqlFiltroEpochReal("e")
   ];
   const marketplaceExpr = "LOWER(COALESCE(NULLIF(TRIM(marketplace), ''), NULLIF(TRIM(marketplace_detectado), ''), ''))";
@@ -1154,8 +1304,10 @@ function urlDaFonteTecnica(valor, ...marketplaces) {
     const url = new URL(valor);
     const host = url.hostname.toLowerCase();
     const marketplace = detectarMarketplaceHost(host);
+    const shortlinkMagalu = marketplaces.includes("magalu") &&
+      ["divulgador.magalu.com", "magalu.divulgador.shop"].includes(host);
     return url.protocol === "https:" && !url.username && !url.password && !url.port &&
-      marketplaces.includes(marketplace) && (marketplace !== "aliexpress" ||
+      (marketplaces.includes(marketplace) || shortlinkMagalu) && (marketplace !== "aliexpress" ||
         host === "aliexpress.com" || host.endsWith(".aliexpress.com"));
   } catch (_) {
     return false;
@@ -1256,9 +1408,12 @@ function validarProvaTituloTecnico(resultado = {}, produto = {}, job = {}, ancor
     const anchorMlb = extrairIdDaProva(anchorUrl);
     const fontesOficiais = new Set(["jsonld.name", "og:title", "twitter:title", "html.title"]);
     const apiProof = produto.provaTituloOficial || {};
-    if (source === "api_mercadolibre.items.title" && apiProof.fonte === source &&
-        apiProof.produtoIdCanonico === produtoIdCanonico &&
-        apiProof.urlApi === `https://api.mercadolibre.com/items/${produtoIdCanonico}`) {
+    const apiTitleUrls = {
+      "api_mercadolibre.items.title": `https://api.mercadolibre.com/items/${produtoIdCanonico}`,
+      "api_mercadolibre.products.title": `https://api.mercadolibre.com/products/${produtoIdCanonico}`
+    };
+    if (apiTitleUrls[source] && apiProof.fonte === source &&
+        apiProof.produtoIdCanonico === produtoIdCanonico && apiProof.urlApi === apiTitleUrls[source]) {
       fontesOficiais.add(source);
     }
     if (identidade.status !== "consistente" || identidade.mlbForteConfirmado !== true ||
@@ -1267,7 +1422,7 @@ function validarProvaTituloTecnico(resultado = {}, produto = {}, job = {}, ancor
         ([anchorMlb, extrairIdDaProva(metadataOriginal), extrairIdDaProva(resultOriginal)]
           .some(id => id && id !== produtoIdCanonico)) ||
         normalizarTexto(identidade.urlCanonicaRevalidada || "") !== canonicalUrl ||
-        canonicalMlb !== produtoIdCanonico || outputMlb !== produtoIdCanonico || identityFallbackMercadoLivre(metadata, produto) ||
+        canonicalMlb !== produtoIdCanonico || outputMlb !== produtoIdCanonico ||
         fontesOficiais.has(source) !== true || produto.tituloFonteOficial !== source ||
         produto.fallbackTituloMercadoLivre === true) return null;
   } else if (adapter === "amazon") {
@@ -1304,8 +1459,37 @@ function validarProvaTituloTecnico(resultado = {}, produto = {}, job = {}, ancor
         normalizarTexto(identidade.urlCanonica || "") !== canonicalUrl) return null;
   } else if (adapter === "magalu") {
     const id = productId.toLowerCase();
+    const work = produto.metadata?.magaluIdentityWork || null;
+    let workTitleValidado = false;
+    if (source === "jsonld.name" && work) {
+      try {
+        const workValidado = validarResultadoMagaluIdentity(work, {
+          sourceUrl: work.sourceUrl,
+          identityKey: work.identityKey
+        });
+        const workSource = sanitizarUrlFonteMagalu(workValidado.sourceUrl);
+        const anchorOneLink = sanitizarUrlOneLinkMagalu(anchorUrl);
+        const anchorProductId = produtoIdMagaluPorUrl(anchorUrl).toLowerCase();
+        const anchorShortlinkProof = metadata.provaRedirectMagalu ||
+          linksComerciais.find(link => normalizarTexto(link?.urlOriginal || link?.url_original || "") === anchorUrl)?.provaRedirectMagalu;
+        const sourceBoundToAnchor = anchorOneLink
+          ? sanitizarUrlOneLinkMagalu(workSource) === anchorOneLink
+          : anchorProductId
+            ? sanitizarUrlFonteMagalu(workSource) === sanitizarUrlFonteMagalu(anchorUrl)
+            : Boolean(anchorShortlinkProof?.confirmed === true &&
+              anchorShortlinkProof.source === "redirect_magalu_shortlink" &&
+              normalizarTexto(anchorShortlinkProof.sourceUrl) === anchorUrl &&
+              sanitizarUrlProdutoMagalu(anchorShortlinkProof.canonicalUrl) === workValidado.canonicalUrl &&
+              normalizarTexto(anchorShortlinkProof.productId).toLowerCase() === id);
+        workTitleValidado = Boolean(
+          workValidado.tituloOficial === title && workValidado.observedProductId.toLowerCase() === id &&
+          produtoIdUrlMagalu(workValidado.canonicalUrl).toLowerCase() === id &&
+          workValidado.canonicalUrl === sanitizarUrlProdutoMagalu(canonicalUrl) && sourceBoundToAnchor
+        );
+      } catch (_) { workTitleValidado = false; }
+    }
     if (![anchorUrl, metadataOriginal, resultOriginal, canonicalUrl, adapterCanonicalUrl].every(url => urlDaFonteTecnica(url, "magalu")) ||
-        tituloOficialMagaluVinculadoProduto(produto, id) !== title ||
+        (tituloOficialMagaluVinculadoProduto(produto, id) !== title && !workTitleValidado) ||
         produto.metadata?.fontes?.titulo !== source || produto.urlCanonica !== canonicalUrl ||
         ![canonicalUrl, adapterCanonicalUrl].every(url => produtoIdMagaluPorUrl(url).toLowerCase() === id) ||
         [anchorUrl, metadataOriginal, resultOriginal].map(produtoIdMagaluPorUrl).some(value => value && value.toLowerCase() !== id)) return null;
@@ -1337,11 +1521,6 @@ function validarProvaTituloTecnico(resultado = {}, produto = {}, job = {}, ancor
   };
 }
 
-function identityFallbackMercadoLivre(metadata = {}, produto = {}) {
-  return metadata.fallbackMercadoLivreClonador === true || metadata.fallbackMercadoLivreRadar === true ||
-    produto.fallbackTituloMercadoLivre === true || produto.tituloOrigem === "texto_radar" || produto.tituloOrigem === "slug_url";
-}
-
 function normalizarMlbProvaMlWork(valor = "") {
   const match = normalizarTexto(valor).match(/^MLB-?(\d{6,})$/i);
   return match ? `MLB${match[1]}`.toUpperCase() : "";
@@ -1350,23 +1529,120 @@ function normalizarMlbProvaMlWork(valor = "") {
 function montarProvaTituloMlWorkAncorada({
   job = {}, evento = {}, link = {}, oferta = {}, ofertaEntrada = {}, metadata = {}, consulta = {}, titulo = ""
 } = {}) {
-  const identity = objetoSeguro(metadata.identidadeCanonicaMl || metadata.revalidacaoMeliLa);
+  let metadataWorkBound = objetoSeguro(metadata);
+  let identity = objetoSeguro(metadataWorkBound.identidadeCanonicaMl || metadataWorkBound.revalidacaoMeliLa);
   const work = objetoSeguro(consulta.resultado);
   const workProof = objetoSeguro(work.provaTecnica);
   const workspaceId = String(job.cliente_id || job.clienteId || "");
-  const expectedMlb = normalizarMlbProvaMlWork(identity.mlbRevalidado || identity.mlbProduto || work.expectedMlb);
-  const anchorUrl = normalizarTexto(metadata.linkOriginalEngine || identity.urlOriginal ||
+  const workExpectedMlb = normalizarMlbProvaMlWork(work.expectedMlb || workProof.expectedMlb);
+  const workObservedMlb = normalizarMlbProvaMlWork(work.observedMlb || workProof.observedMlb);
+  const expectedMlb = normalizarMlbProvaMlWork(identity.mlbRevalidado || identity.mlbProduto || workExpectedMlb);
+  const anchorUrl = normalizarTexto(metadataWorkBound.linkOriginalEngine || identity.urlOriginal ||
     oferta.linkOriginal || ofertaEntrada.linkOriginal || link.url_original || link.urlOriginal || "");
-  const canonicalUrl = normalizarTexto(identity.urlCanonicaRevalidada || "");
+  const canonicalUrl = normalizarTexto(identity.urlCanonicaRevalidada || work.canonicalUrl || workProof.canonicalUrl || "");
   const workerCanonicalUrl = normalizarTexto(work.canonicalUrl || workProof.canonicalUrl || "");
   const workerFinalUrl = normalizarTexto(work.finalUrl || workProof.finalUrl || "");
   const title = normalizarTexto(titulo);
   const source = normalizarTexto(work.origemTitulo || workProof.origemTitulo || "");
   const allowedSources = new Set(["jsonld.name", "og:title", "twitter:title", "html.title"]);
+  const listingIdFromUrl = value => {
+    const normalized = normalizarTexto(value);
+    if (!normalized) return "";
+    try {
+      const selection = urlCatalogo(normalized) || urlSelecaoMlbu(normalized);
+      if (selection?.listingId) return normalizarMlbProvaMlWork(selection.listingId);
+    } catch (_) {}
+    return normalizarMlbProvaMlWork(extrairIdMercadoLivreDaUrl(normalized));
+  };
 
-  if (!workspaceId || String(job.id ?? "") !== String(metadata.jobId || job.id || "") ||
-      String(job.evento_id ?? "") !== String(metadata.eventoId || job.evento_id || "") ||
-      String(workspaceId) !== String(metadata.clienteId || workspaceId) ||
+  const produtoMetadata = objetoSeguro(metadataWorkBound.produto);
+  const variationFromInput = normalizarTexto(produtoMetadata.variationId || produtoMetadata.variantId ||
+    identity.variationId || oferta.variationId || oferta.variantId || "");
+  const variationFromWork = normalizarTexto(work.variationId || workProof.variationId || "");
+  const sourceUrlMlWork = normalizarTexto(oferta.linkExpandido || ofertaEntrada.linkExpandido ||
+    link.url_expandida || link.urlExpandida || metadataWorkBound.linkExpandidoEngine ||
+    metadataWorkBound.urlFinalImportador || anchorUrl);
+  let variationFromUrl = "";
+  try { variationFromUrl = urlCatalogo(sourceUrlMlWork)?.variationId || urlSelecaoMlbu(sourceUrlMlWork)?.variationId || ""; }
+  catch (_) {}
+  const variationExpected = variationFromInput || normalizarTexto(variationFromUrl);
+  const idsOfertaRaw = [oferta.produtoIdDetectado, oferta.produtoId, produtoMetadata.produtoId,
+    produtoMetadata.produtoIdDetectado].filter(value => value !== undefined && value !== null && String(value).trim());
+  const idsOferta = idsOfertaRaw.map(normalizarMlbProvaMlWork);
+  const linkOriginalSelecionado = normalizarTexto(link.url_original || link.urlOriginal || anchorUrl);
+  const linkEventoId = link.evento_id ?? link.eventoId;
+  const workIdentityCorrelacionada = consulta.identidadeValidada === true &&
+    work.capability === "ml_identity_v1" && work.contractVersion === 1 &&
+    workProof.provenance === "local_worker.ml_identity_v1" && workProof.sameProductObject === true &&
+    workExpectedMlb === expectedMlb && workObservedMlb === expectedMlb &&
+    idsOfertaRaw.every((_, index) => idsOferta[index] === expectedMlb) &&
+    listingIdFromUrl(workerCanonicalUrl) === expectedMlb &&
+    listingIdFromUrl(workerFinalUrl) === expectedMlb &&
+    listingIdFromUrl(sourceUrlMlWork) === expectedMlb &&
+    (!variationExpected || variationExpected === variationFromWork) &&
+    linkOriginalSelecionado === anchorUrl &&
+    (!evento.id || String(evento.id) === String(job.evento_id)) &&
+    (!linkEventoId || String(linkEventoId) === String(job.evento_id)) &&
+    (!metadataWorkBound.jobId || String(metadataWorkBound.jobId) === String(job.id)) &&
+    (!metadataWorkBound.eventoId || String(metadataWorkBound.eventoId) === String(job.evento_id)) &&
+    (!metadataWorkBound.clienteId || String(metadataWorkBound.clienteId) === workspaceId) &&
+    (!metadataWorkBound.linkOriginalEngine || normalizarTexto(metadataWorkBound.linkOriginalEngine) === anchorUrl);
+
+  const identityCanonicalUrl = normalizarTexto(identity.urlCanonicaRevalidada || "");
+  const identityId = normalizarMlbProvaMlWork(identity.mlbRevalidado || identity.mlbProduto);
+  const identityConflictsWithWork = Boolean(
+    (identityId && identityId !== expectedMlb) ||
+    (identity.urlOriginal && normalizarTexto(identity.urlOriginal) !== anchorUrl) ||
+    (identityCanonicalUrl && listingIdFromUrl(identityCanonicalUrl) !== expectedMlb)
+  );
+  if (workIdentityCorrelacionada && !identityConflictsWithWork) {
+    const mirror = objetoSeguro(objetoSeguro(evento.metadata).radarMirror || metadataWorkBound.radarMirror);
+    const linksRadar = objetoSeguro(mirror.links);
+    const linksComerciaisRadar = objetoSeguro(objetoSeguro(mirror.comercial).links);
+    const classificados = Array.isArray(metadataWorkBound.linksClassificados)
+      ? metadataWorkBound.linksClassificados
+      : Array.isArray(linksRadar.classificados) ? linksRadar.classificados
+        : Array.isArray(linksComerciaisRadar.classificados) ? linksComerciaisRadar.classificados : [];
+    const produtosClassificados = classificados.filter(item =>
+      new Set(["produto", "product", "link_produto"]).has(
+        normalizarTexto(item?.papelLink || item?.papel || item?.tipo || "").toLowerCase()));
+    const produtoCapturado = produtosClassificados.filter(item => {
+      const urlClassificada = normalizarTexto(
+        item?.urlOriginal || item?.url_original || item?.original || item?.url || item?.link || item?.produto || "");
+      return urlClassificada === anchorUrl ||
+        (urlClassificada === sourceUrlMlWork && listingIdFromUrl(urlClassificada) === expectedMlb);
+    });
+    const linkId = normalizarTexto(link.ocorrenciaId || link.idOcorrencia || link.ocorrencia_id || link.id || link.link_id || "");
+    const linkOrder = Number(link.ordemCaptura || link.ordem_captura || link.ordem || 1) || 1;
+    if (produtosClassificados.length === 1 && produtoCapturado.length === 1 && linkId &&
+        work.canonicalUrl === workerCanonicalUrl && work.finalUrl === workerFinalUrl) {
+      const selected = {
+        ...produtoCapturado[0], id: linkId, ocorrenciaId: linkId, ordem: linkOrder,
+        ordemCaptura: linkOrder, urlOriginal: anchorUrl, papelLink: "produto"
+      };
+      const selectedVariation = variationExpected || variationFromWork;
+      identity = {
+        status: "consistente", mlbForteConfirmado: true, mlbProduto: expectedMlb,
+        mlbRevalidado: expectedMlb, urlOriginal: anchorUrl,
+        urlCanonicaRevalidada: workerCanonicalUrl, variationId: selectedVariation
+      };
+      metadataWorkBound = {
+        ...metadataWorkBound, adapter: "mercadolivre", jobId: String(job.id),
+        eventoId: String(job.evento_id), clienteId: workspaceId,
+        linkOriginalEngine: anchorUrl, linkExpandidoEngine: sourceUrlMlWork,
+        urlFinalImportador: sourceUrlMlWork, identidadeCanonicaMl: identity,
+        linksComerciais: [selected], linksClassificados: [selected],
+        produto: {
+          ...produtoMetadata, produtoId: expectedMlb, produtoIdDetectado: expectedMlb,
+          ...(selectedVariation ? { variationId: selectedVariation } : {})
+        }
+      };
+    }
+  }
+
+  if (!workspaceId || String(job.id ?? "") !== String(metadataWorkBound.jobId || job.id || "") ||
+      String(job.evento_id ?? "") !== String(metadataWorkBound.eventoId || job.evento_id || "") ||
+      String(workspaceId) !== String(metadataWorkBound.clienteId || workspaceId) ||
       identity.status !== "consistente" || identity.mlbForteConfirmado !== true ||
       !expectedMlb || normalizarMlbProvaMlWork(identity.mlbProduto) !== expectedMlb ||
       normalizarMlbProvaMlWork(identity.mlbRevalidado) !== expectedMlb ||
@@ -1379,13 +1655,13 @@ function montarProvaTituloMlWorkAncorada({
       extrairIdMercadoLivreDaUrl(workerFinalUrl) !== expectedMlb ||
       !title || title !== normalizarTexto(work.tituloOficial || "") || !allowedSources.has(source)) return null;
 
-  const linksComerciais = Array.isArray(metadata.linksComerciais) ? metadata.linksComerciais : [];
+  const linksComerciais = Array.isArray(metadataWorkBound.linksComerciais) ? metadataWorkBound.linksComerciais : [];
   const candidatos = linksComerciais.filter(item => {
     const url = normalizarTexto(item?.urlOriginal || item?.url_original || item?.original || item?.url || "");
     const role = normalizarTexto(item?.papelLink || item?.papel || item?.tipo || "").toLowerCase();
     return url === anchorUrl && new Set(["produto", "product", "link_produto"]).has(role);
   });
-  const hint = objetoSeguro(metadata.provaTituloTecnico?.ocorrenciaLink);
+  const hint = objetoSeguro(metadataWorkBound.provaTituloTecnico?.ocorrenciaLink);
   const idHint = normalizarTexto(hint.id || link.ocorrenciaId || link.idOcorrencia || link.ocorrencia_id || "");
   const orderHint = Number(hint.ordem || link.ordemCaptura || link.ordem_captura || link.ordem || 0) || 0;
   let selected = null;
@@ -1416,25 +1692,26 @@ function montarProvaTituloMlWorkAncorada({
   if (!proof) return null;
 
   const produto = {
-    ...objetoSeguro(metadata.produto),
+    ...objetoSeguro(metadataWorkBound.produto),
     produtoId: expectedMlb,
     titulo: title,
     tituloFactual: title,
-    tituloFonteOficial: source
+    tituloFonteOficial: source,
+    fallbackTituloMercadoLivre: false
   };
   const resultado = {
     ...oferta,
     linkOriginal: normalizarTexto(oferta.linkOriginal || ofertaEntrada.linkOriginal || anchorUrl),
     linkExpandido: normalizarTexto(oferta.linkExpandido || ofertaEntrada.linkExpandido ||
-      metadata.linkExpandidoEngine || metadata.urlFinalImportador || canonicalUrl),
+      metadataWorkBound.linkExpandidoEngine || metadataWorkBound.urlFinalImportador || canonicalUrl),
     metadata: {
-      ...metadata,
+      ...metadataWorkBound,
       adapter: "mercadolivre",
       jobId: String(job.id),
       eventoId: String(job.evento_id),
       clienteId: workspaceId,
-      linkOriginalEngine: normalizarTexto(metadata.linkOriginalEngine || anchorUrl),
-      urlFinalImportador: normalizarTexto(metadata.urlFinalImportador || canonicalUrl),
+      linkOriginalEngine: normalizarTexto(metadataWorkBound.linkOriginalEngine || anchorUrl),
+      urlFinalImportador: normalizarTexto(metadataWorkBound.urlFinalImportador || canonicalUrl),
       linksComerciais,
       identidadeCanonicaMl: identity,
       provaTituloTecnico: proof,
@@ -1445,10 +1722,25 @@ function montarProvaTituloMlWorkAncorada({
   return validada ? { prova: proof, validada, produto, anchorUrl, canonicalUrl, expectedMlb, source } : null;
 }
 
-function comprovarTituloTecnicoDoLink(resultado, produto, provaValidada) {
+function comprovarTituloTecnicoDoLink(resultado, produto, provaValidada, job = {}) {
   const metadata = resultado.metadata || {};
   const adapter = normalizarTexto(metadata.adapter || "").toLowerCase();
   if (provaValidada) return { confirmada: true };
+  if (adapter === "shopee" && !metadata.provaTituloTecnico &&
+      ["captura_radar", "html_fallback"].includes(produto.tituloOrigem)) {
+    const identidade = produto.identidadeProdutoValidada || {};
+    const ids = extrairIdsShopee(resultado.linkExpandido || "");
+    const ancora = extrairIdsShopee(resultado.linkOriginal || "");
+    const vinculada = identidade.fonte === "api.productOfferV2" && ids.shopId && ids.itemId &&
+      String(identidade.shopId) === String(ids.shopId) && String(identidade.itemId) === String(ids.itemId) &&
+      detectarMarketplaceLink(resultado.linkOriginal || "") === "shopee" &&
+      (!ancora.itemId || (ancora.shopId === ids.shopId && ancora.itemId === ids.itemId)) &&
+      resultado.linkOriginal === metadata.linkOriginalEngine &&
+      job.id && job.evento_id && (job.cliente_id || job.clienteId) &&
+      String(metadata.jobId) === String(job.id) && String(metadata.eventoId) === String(job.evento_id) &&
+      String(metadata.clienteId) === String(job.cliente_id || job.clienteId);
+    return { confirmada: false, fallbackRadar: Boolean(vinculada) };
+  }
   if (adapter === "mercadolivre" || adapter === "amazon" || adapter === "shopee" || metadata.provaTituloTecnico) {
     return { confirmada: false, fallbackRadar: adapter === "amazon"
       ? metadata.diagnosticoAmazon?.tituloOrigem === "radar_mirror"
@@ -1489,28 +1781,44 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
   const tituloSeguro = tituloComercialUniversalValido(tituloImportado, { marketplace: marketplaceTitulo }) ? tituloImportado : "";
   const provaTituloValidada = provaAncorada || validarProvaTituloTecnico(resultado, produtoMetadata, job, ancoraAtiva);
   const capturaMlAncorada = validarCapturaFactualMercadoLivre(resultado, resultado.metadata, job);
-  const capturaMlbuComprovada = ancoraAtiva && provaAncorada &&
-    resultado.metadata?.identidadeCanonicaMl?.pageMlbu && tituloFactualMercadoLivreValido(tituloSeguro) &&
-    tituloFactualConfiavelEngine(tituloSeguro, "mercadolivre");
   const tituloMetadata = normalizarTexto(produtoMetadata.titulo || produtoMetadata.nome || produtoMetadata.title || "");
-  const identidadeTecnica = comprovarTituloTecnicoDoLink(resultado, produtoMetadata, provaTituloValidada);
+  const identidadeTecnica = comprovarTituloTecnicoDoLink(resultado, produtoMetadata, provaTituloValidada, job);
+  const tituloTecnicoCandidato = marketplaceTitulo.toLowerCase() === "mercadolivre" && provaTituloValidada
+    ? normalizarTexto(provaTituloValidada.titulo?.valor || tituloMetadata)
+    : tituloMetadata;
   const tituloTecnico = (provaAncorada || identidadeTecnica.confirmada) &&
-    tituloComercialUniversalValido(tituloMetadata, { marketplace: marketplaceTitulo })
-    ? tituloMetadata : "";
+    tituloComercialUniversalValido(tituloTecnicoCandidato, { marketplace: marketplaceTitulo })
+    ? tituloTecnicoCandidato : "";
   // Um título proveniente do Radar só serve de descrição do produto se passar
   // pelo filtro factual. Ele nunca substitui um título oficial ancorado.
-  const tituloFallback = tituloSeguro && tituloFactualConfiavelEngine(tituloSeguro, marketplaceTitulo) &&
+  const tituloRadarCandidato = marketplaceTitulo.toLowerCase() === "mercadolivre" &&
+    resultado.metadata?.adapter === "mercadolivre" &&
+    (resultado.metadata?.fallbackMercadoLivreRadar === true || resultado.metadata?.fallbackMercadoLivreClonador === true)
+    ? limparTituloCapturadoMercadoLivre(tituloSeguro) : tituloSeguro;
+  const tituloFallback = tituloRadarCandidato && tituloFactualConfiavelEngine(tituloRadarCandidato, marketplaceTitulo) &&
     (!resultado.metadata?.adapter || identidadeTecnica.fallbackRadar === true || capturaMlAncorada)
-    ? tituloSeguro : "";
+    ? tituloRadarCandidato : "";
   const categoriaOficialMl = ancoraAtiva && marketplaceTitulo.toLowerCase() === "mercadolivre" && provaTituloValidada
     ? categoriaMlOficialComprovada(produtoMetadata, provaTituloValidada.produto?.produtoIdCanonico) : "";
   const tituloParaCategoria = tituloTecnico || tituloFallback;
+  // A shortened captured name may omit the product type. Reuse only the
+  // canonical URL already bound by the existing capture/identity proof.
+  // This supplies category vocabulary; it never changes title or identity.
+  const tituloCanonicoCategoria = capturaMlAncorada && categoriaGenericaEngine(resultado.categoria || resultado.categoriaProduto)
+    ? tituloFactualDoSlugMercadoLivreEngine(resultado.metadata?.tituloCapturadoAncorado?.urlTecnica)
+    : "";
   const categoriaPadraoKabum = tituloTecnico && resultado.metadata?.adapter === "awin_kabum" &&
     produtoMetadata.categoriaOrigem === "padrao_importador_kabum";
   const categoriaForaDoCatalogo = provaTituloValidada &&
     !categoriaOficialAutoritativa(normalizarTexto(resultado.categoria || resultado.categoriaProduto || ""));
+  const camposClassificacao = provaTituloValidada && tituloTecnico
+    ? { ...camposClassificacaoProduto(resultado),
+        ...camposClassificacaoProduto(produtoMetadata) } : null;
+  const metadataClassificacao = camposClassificacao
+    ? { ...(resultado.metadata || {}), produto: { ...camposClassificacao, ...produtoMetadata } }
+    : resultado.metadata;
   const resultadoParaCategoria = tituloParaCategoria
-    ? { ...resultado, titulo: tituloParaCategoria, nome: tituloParaCategoria,
+    ? { ...resultado, metadata: metadataClassificacao, titulo: tituloCanonicoCategoria ? `${tituloParaCategoria} ${tituloCanonicoCategoria}` : tituloParaCategoria, nome: tituloParaCategoria,
         ...(categoriaPadraoKabum || categoriaForaDoCatalogo ? { categoria: "", categoriaProduto: "" } : {}) }
     : { ...resultado, titulo: "", nome: "",
         ...(resultado.metadata?.adapter ? { categoria: "", categoriaProduto: "" } : {}) };
@@ -1526,15 +1834,15 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
     linkOriginal: resultado.linkOriginal || "",
     linkExpandido: resultado.linkExpandido || resultado.urlFinal || ""
   }, resultado.metadata || {}, job) : { titulo: "" };
-  const tituloCapturado = provaTituloValidada && tituloSeguro &&
-    (marketplaceTitulo.toLowerCase() === "mercadolivre"
-      ? capturaMlbuComprovada || (capturaMlAncorada && tituloFactualConfiavelEngine(tituloSeguro, marketplaceTitulo))
-      : tituloCapturadoCompativel(tituloSeguro, provaTituloValidada.titulo?.valor)) ? tituloSeguro : "";
+  const tituloCapturado = tituloSeguro && (marketplaceTitulo.toLowerCase() === "mercadolivre"
+    ? (!provaTituloValidada && capturaMlAncorada && tituloFactualConfiavelEngine(tituloSeguro, marketplaceTitulo))
+    : provaTituloValidada && tituloCapturadoCompativel(tituloSeguro, provaTituloValidada.titulo?.valor))
+    ? tituloSeguro : "";
   const tituloFinal = tituloCapturado || tituloTecnico || tituloFallback;
   const tituloFactual = resultado.metadata?.adapter ? { titulo: tituloTecnico || tituloFinal } : tituloFactualAnterior;
   const origemFluxo = resolverOrigemFluxo(resultado, job);
 
-  return {
+  const normalizada = {
     ok: resultado.ok !== false,
     ...(origemFluxo ? { origemFluxo } : {}),
     marketplace: marketplaceTitulo,
@@ -1561,11 +1869,20 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
     cupomTipo: normalizarTexto(resultado.cupomTipo || resultado.tipoCupom || ""),
     score: normalizarNumero(resultado.score),
     metadata: {
-      ...(resultado.metadata || resultado),
+      ...(metadataClassificacao || resultado),
       ...(provaTituloValidada ? { provaTituloTecnicoValidada: provaTituloValidada, provaTituloTecnicoRejeitada: false }
         : resultado.metadata?.provaTituloTecnico ? { provaTituloTecnicoValidada: null, provaTituloTecnicoRejeitada: true } : {})
     }
   };
+  // A prova já validada vincula os atributos ao mesmo produto e ocorrência.
+  // Sem prova, os metadados originais permanecem somente como diagnóstico.
+  if (provaTituloValidada && tituloTecnico) {
+    preservarEvidenciaCategoriaMarketplace(resultado, normalizada);
+    if (normalizada.categoriaMarketplace) {
+      normalizada.metadata.produto.categoriaMarketplace = normalizada.categoriaMarketplace;
+    }
+  }
+  return normalizada;
 }
 
 async function buscarImagemAnteriorEngine(oferta = {}, job = {}) {
@@ -2310,7 +2627,8 @@ function imagemMercadoLivreDeveBuscarCanonica(oferta = {}) {
   return { deveBuscar: false, motivo: "imagem_ml_atual_suficiente" };
 }
 
-function extrairImagemOficialMercadoLivreApi(dados = {}) {
+function extrairImagemOficialMercadoLivreApi(dados = {}, recurso = "items") {
+  const prefixo = recurso === "products" ? "api_mercadolibre.products" : "api_mercadolibre.items";
   const candidatos = [];
   const adicionar = (origem, valor, metadados = {}) => {
     const imagem = normalizarImagemMercadoLivre(valor);
@@ -2328,14 +2646,14 @@ function extrairImagemOficialMercadoLivreApi(dados = {}) {
   const pictures = Array.isArray(dados.pictures) ? dados.pictures : [];
   pictures.forEach((picture, indice) => {
     if (!picture || typeof picture !== "object") return;
-    adicionar(`api_mercadolibre.items.pictures[${indice}].secure_url`, picture.secure_url, picture);
-    adicionar(`api_mercadolibre.items.pictures[${indice}].url`, picture.url, picture);
+    adicionar(`${prefixo}.pictures[${indice}].secure_url`, picture.secure_url, picture);
+    adicionar(`${prefixo}.pictures[${indice}].url`, picture.url, picture);
   });
 
-  adicionar("api_mercadolibre.items.secure_thumbnail", dados.secure_thumbnail);
-  adicionar("api_mercadolibre.items.thumbnail", dados.thumbnail);
-  adicionar("api_mercadolibre.items.thumbnailUrl", dados.thumbnailUrl || dados.thumbnail_url);
-  adicionar("api_mercadolibre.items.picture_url", dados.picture_url);
+  adicionar(`${prefixo}.secure_thumbnail`, dados.secure_thumbnail);
+  adicionar(`${prefixo}.thumbnail`, dados.thumbnail);
+  adicionar(`${prefixo}.thumbnailUrl`, dados.thumbnailUrl || dados.thumbnail_url);
+  adicionar(`${prefixo}.picture_url`, dados.picture_url);
 
   candidatos.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
@@ -2350,12 +2668,14 @@ function extrairImagemOficialMercadoLivreApi(dados = {}) {
 
 async function buscarImagemOficialMercadoLivrePorMlb(mlb = "", opcoes = {}) {
   const id = normalizarTexto(mlb).replace(/[^0-9]/g, "");
+  const recurso = opcoes.recurso === "products" ? "products" : "items";
+  const fonteTitulo = recurso === "products" ? "api_mercadolibre.products.title" : "api_mercadolibre.items.title";
   if (!id) {
     return { imagem: "", origem: "", statusHttp: null, motivo: "mlb_api_ausente" };
   }
 
   const accessToken = resolverAccessTokenMercadoLivreImagem(opcoes);
-  const urlApi = `https://api.mercadolibre.com/items/MLB${id}`;
+  const urlApi = `https://api.mercadolibre.com/${recurso}/MLB${id}`;
   if (!accessToken) {
     return {
       imagem: "",
@@ -2396,20 +2716,21 @@ async function buscarImagemOficialMercadoLivrePorMlb(mlb = "", opcoes = {}) {
     }
 
     const dados = await response.json();
-    const imagemApi = extrairImagemOficialMercadoLivreApi(dados);
+    const imagemApi = extrairImagemOficialMercadoLivreApi(dados, recurso);
     const mlbApi = normalizarTexto(dados?.id || "").replace(/[^0-9]/g, "");
     const categoria = normalizarTexto(dados?.category?.name || "");
-    const categoriaComprovada = normalizarTexto(dados?.id).match(/^MLB-?(\d+)$/i)?.[1] === id && response.status === 200 && response.url === urlApi &&
+    const categoriaComprovada = recurso === "items" && normalizarTexto(dados?.id).match(/^MLB-?(\d+)$/i)?.[1] === id && response.status === 200 && response.url === urlApi &&
       /^MLB\d+$/.test(normalizarTexto(dados?.category_id)) && dados.category_id === dados?.category?.id &&
       categoriaOficialAutoritativa(categoria);
+    const tituloOficial = normalizarTexto(recurso === "products" ? (dados?.name || dados?.family_name || dados?.title || "") : (dados?.title || dados?.name || ""));
     return {
-      mlb: mlbApi ? `MLB${mlbApi}` : `MLB${id}`,
-      tituloOficial: normalizarTexto(dados?.title || dados?.name || ""),
+      mlb: mlbApi ? `MLB${mlbApi}` : "",
+      tituloOficial,
       // Requested ID is not evidence: the official response must name the same item.
       ...(mlbApi === id && response.status === 200 &&
-        (!response.url || response.url === urlApi) && normalizarTexto(dados?.title || "")
+        (!response.url || response.url === urlApi) && tituloOficial
         ? { provaTituloOficial: { produtoIdCanonico: `MLB${mlbApi}`,
-            fonte: "api_mercadolibre.items.title", urlApi } } : {}),
+            fonte: fonteTitulo, urlApi } } : {}),
       ...(categoriaComprovada ? { provaCategoriaOficial: { categoria, produtoIdCanonico: "MLB" + id,
         fonte: "api_mercadolibre.items.category", urlApi } } : {}),
       imagem: imagemApi.imagem,
@@ -2682,6 +3003,10 @@ async function buscarImagemCanonicaMercadoLivre(oferta = {}, opcoes = {}) {
       let bloqueado = /captcha|account-verification|access denied|robot check|verifique[^<]{0,80}rob/i.test(html);
       if (mlb && extrairMlbImagem(linkResolvido) && extrairMlbImagem(linkResolvido) !== mlb) {
         motivoHtml = "html_mlb_divergente";
+        continue;
+      }
+      if (opcoes.rejeitarPaginaBloqueada === true && (bloqueado || statusHttp >= 400)) {
+        motivoHtml = bloqueado ? "html_bloqueado" : `http_${statusHttp}`;
         continue;
       }
       if (!mlb && statusHttp < 400 && !bloqueado) {
@@ -3357,9 +3682,66 @@ function aplicarImagemCanonicaFinalOferta(oferta = {}, imagemCanonica = {}) {
   };
 }
 
-function promoverImagemOficialMercadoLivreConfirmada(oferta = {}, metadata = {}) {
+function provaImagemMlBackendVinculadaAposTitulo(oferta = {}, metadata = {}, candidato = {}, contexto = {}) {
+  const identity = objetoSeguro(metadata.identidadeCanonicaMl);
+  const product = objetoSeguro(metadata.produto);
+  const titleProof = objetoSeguro(metadata.provaTituloTecnicoValidada);
+  const image = normalizarImagemMercadoLivre(oferta.imagem || oferta.imagemUrl || "");
+  const listingId = normalizarTexto(candidato.listingId).toUpperCase();
+  const variationId = normalizarTexto(candidato.variationId || "");
+  const originalUrl = normalizarTexto(candidato.urlOriginal);
+  const occurrenceId = String(candidato.ocorrenciaId || "");
+  const origin = normalizarTexto(candidato.origem);
+  const officialOrigin = /^(?:polycard\.|canonical\.)/.test(origin) ||
+    ["og:image.picture_id", "twitter:image.picture_id"].includes(origin);
+  const links = Array.isArray(metadata.linksClassificados) ? metadata.linksClassificados : [];
+  const selectedLinks = links.filter(item =>
+    String(item?.ocorrenciaId ?? item?.id ?? "") === occurrenceId &&
+    normalizarTexto(item?.urlOriginal || item?.url_original) === originalUrl &&
+    normalizarTexto(item?.papelLink || item?.papel) === "produto");
+  const workspaceId = normalizarTexto(contexto.workspaceId || "");
+  const productVariation = normalizarTexto(product.variationId || product.variantId || identity.variationId || "");
+  return candidato.verificadaAposTitulo === true && candidato.provenance === "backend_public_mlb_page" &&
+    officialOrigin && image && image === normalizarImagemMercadoLivre(candidato.imagem || "") &&
+    listingId && listingId === normalizarTexto(identity.mlbProduto).toUpperCase() &&
+    listingId === normalizarTexto(identity.mlbRevalidado).toUpperCase() &&
+    listingId === normalizarTexto(titleProof.produto?.produtoIdCanonico).toUpperCase() &&
+    identity.status === "consistente" && identity.mlbForteConfirmado === true &&
+    normalizarTexto(metadata.adapter).toLowerCase() === "mercadolivre" &&
+    originalUrl && originalUrl === normalizarTexto(identity.urlOriginal) &&
+    originalUrl === normalizarTexto(oferta.linkOriginal || oferta.link_original) &&
+    originalUrl === normalizarTexto(metadata.linkOriginalEngine) &&
+    normalizarTexto(candidato.urlTecnica) === normalizarTexto(identity.urlCanonicaRevalidada) &&
+    String(candidato.jobId || "") === String(contexto.jobId || "") &&
+    String(metadata.jobId || "") === String(contexto.jobId || "") &&
+    String(candidato.eventoId || "") === String(contexto.eventId || "") &&
+    String(metadata.eventoId || "") === String(contexto.eventId || "") &&
+    normalizarTexto(candidato.workspaceId) === workspaceId &&
+    normalizarTexto(metadata.clienteId) === workspaceId &&
+    String(titleProof.jobId || "") === String(contexto.jobId || "") &&
+    String(titleProof.eventoId || "") === String(contexto.eventId || "") &&
+    normalizarTexto(titleProof.workspaceId) === workspaceId &&
+    titleProof.validacao === "confirmada_pelo_importador" &&
+    titleProof.marketplace === "mercadolivre" &&
+    tituloFactualConfiavelEngine(normalizarTexto(titleProof.titulo?.valor), "mercadolivre") &&
+    String(titleProof.ocorrenciaLink?.id || "") === occurrenceId && selectedLinks.length === 1 &&
+    (!variationId || productVariation === variationId && normalizarTexto(identity.variationId) === variationId) &&
+    (!candidato.pictureId || image.includes(String(candidato.pictureId)));
+}
+
+function promoverImagemOficialMercadoLivreConfirmada(oferta = {}, metadata = {}, contexto = {}) {
   const dados = objetoSeguro(metadata);
-  if (!temProvaImagemOficialMercadoLivre({ ...oferta, metadata: dados })) {
+  const ofertaComContextoVerificado = {
+    ...oferta,
+    job_id: oferta.job_id ?? oferta.jobId ?? contexto.jobId,
+    evento_id: oferta.evento_id ?? oferta.eventId ?? contexto.eventId,
+    cliente_id: oferta.cliente_id ?? oferta.clienteId ?? contexto.workspaceId,
+    metadata: dados
+  };
+  const provaImagemBackend = provaImagemMlBackendVinculadaAposTitulo(
+    ofertaComContextoVerificado, dados, contexto.imagemCandidataOficial || {}, contexto
+  );
+  if (!temProvaImagemOficialMercadoLivre({ ...oferta, metadata: dados }) && !provaImagemBackend) {
     return { oferta, metadata: dados, promovida: false };
   }
 
@@ -3379,7 +3761,9 @@ function promoverImagemOficialMercadoLivreConfirmada(oferta = {}, metadata = {})
         imagemOficial: true,
         imagemLimpa: true,
         possuiMarcaFonte: false,
-        motivoSelecao: "imagem_oficial_ml_og_image_confirmada"
+        motivoSelecao: provaImagemBackend
+          ? "imagem_oficial_backend_ml_vinculada_apos_titulo"
+          : "imagem_oficial_ml_og_image_confirmada"
       }
     }
   };
@@ -4189,36 +4573,78 @@ function avaliarGateQualidadeAliExpressImagem(oferta = {}, metadata = {}) {
   };
 }
 
+// Reuse the resolved product identity for captured titles; a listing does not
+// need to be converted to a catalog or obtain a second official title.
+function selecaoTituloCapturadoMercadoLivre(valor = "") {
+  if (!urlDaFonteTecnica(valor, "mercadolivre")) return null;
+  const catalogId = urlCatalogoTecnicoMercadoLivre(valor);
+  if (catalogId) return { url: valor, catalogId, listingId: "" };
+  try {
+    const catalogo = urlCatalogo(valor) || urlSelecaoMlbu(valor);
+    if (catalogo) return catalogo;
+    const url = new URL(valor);
+    const id = url.pathname.match(/(?:^|\/)MLB-?(\d{6,})(?:-|\/|$)/i)?.[1];
+    if (!id || url.searchParams.has("variation_id") || url.searchParams.has("variation")) return null;
+    return { url: valor, catalogId: "", listingId: `MLB${id}` };
+  } catch (_) { return null; }
+}
+
 function validarCapturaFactualMercadoLivre(oferta = {}, metadata = {}, job = null) {
   const prova = objetoSeguro(metadata.tituloCapturadoAncorado);
   const identidade = objetoSeguro(metadata.identidadeCanonicaMl);
   let selecao;
-  try { selecao = urlCatalogo(prova.urlTecnica); } catch (_) { return false; }
-  const vinculo = Array.isArray(metadata.linksClassificados) && metadata.linksClassificados.some(item =>
+  selecao = selecaoTituloCapturadoMercadoLivre(prova.urlTecnica);
+  const radar = objetoSeguro(metadata.resolucaoRadar);
+  const transporte = objetoSeguro(radar.provaTransporteShowProduct);
+  const origemConfere = metadata.transporteTecnicoMl?.linkOriginalRadar === prova.urlOriginal;
+  const redirectConfirmado = identidade.transporteRedirectConfirmado === true && origemConfere &&
+    radar.ok === true && radar.urlCapturada === prova.urlOriginal && radar.linkOriginalRadar === prova.urlOriginal &&
+    radar.urlResolvida === prova.urlTecnica && radar.tipoLinkRadar === "shortlink_meli" &&
+    !radar.metodoResolucaoMeli && Number(radar.statusHttp) === 200;
+  const ctaConfirmado = identidade.transporteShowProductConfirmado === true && origemConfere &&
+    transporte.ok === true && transporte.actionId === "show_product" && transporte.ctaPrincipalUnico === true &&
+    transporte.linkResolvidoTecnico === prova.urlTecnica &&
+    String(transporte.imagemCandidataAnchor?.eventoId || "") === String(prova.eventoId || "") &&
+    transporte.imagemCandidataAnchor?.linkOriginalRadar === prova.urlOriginal;
+  const diretaConfirmada = origemConfere && prova.urlOriginal === prova.urlTecnica;
+  const transporteConfirmado = identidade.status === "transporte_confirmado" &&
+    (diretaConfirmada || redirectConfirmado || ctaConfirmado) && Boolean(identidade.mlbRevalidado) &&
+    identidade.mlbProduto === identidade.mlbRevalidado &&
+    [selecao?.catalogId, selecao?.listingId].includes(identidade.mlbRevalidado);
+  const produtosDaOcorrencia = Array.isArray(metadata.linksClassificados) ? metadata.linksClassificados.filter(item => {
+    const papel = normalizarTexto(item?.papelLink || item?.papel || "");
+    return papel === "produto" || (["", "desconhecido"].includes(papel) &&
+      detectarMarketplaceLink(item?.urlOriginal || item?.url_original || "") === "mercadolivre");
+  }) : [];
+  const vinculos = produtosDaOcorrencia.filter(item =>
     String(item?.id || item?.ocorrenciaId || "") === String(prova.ocorrenciaId || "") &&
     normalizarTexto(item?.urlOriginal || item?.url_original || "") === prova.urlOriginal);
   return prova.versao === 1 && prova.validacao === "captura_factual_vinculada" &&
     Boolean(prova.jobId && prova.eventoId && prova.workspaceId && prova.ocorrenciaId) &&
     String(prova.jobId) === String(metadata.jobId || "") &&
     String(prova.eventoId) === String(metadata.eventoId || "") &&
-    String(prova.workspaceId) === String(metadata.clienteId || "") && vinculo &&
+    String(prova.workspaceId) === String(metadata.clienteId || "") && vinculos.length === 1 &&
+    produtosDaOcorrencia.length === 1 &&
+    !identidadeMlTemConflitoComTitulo(identidade) &&
     (!job || (String(prova.jobId) === String(job.id || "") &&
       String(prova.eventoId) === String(job.evento_id || "") &&
       String(prova.workspaceId) === String(job.cliente_id || ""))) &&
-    (metadata.fallbackMercadoLivreRadar === true || metadata.fallbackMercadoLivreClonador === true) &&
     metadata.aguardaTituloMl === false &&
     prova.urlOriginal === normalizarTexto(metadata.linkOriginalEngine || "") &&
+    prova.urlOriginal === normalizarTexto(oferta.linkOriginal || "") &&
     prova.urlTecnica === normalizarTexto(metadata.linkExpandidoEngine || "") &&
     prova.urlTecnica === normalizarTexto(oferta.linkExpandido || "") &&
     prova.titulo === normalizarTexto(oferta.titulo || oferta.nome || "") &&
     !prova.variationId && !metadata.produto?.variationId && !metadata.produto?.variantId &&
-    !identidade.variationId && Boolean(selecao) &&
+    !identidade.variationId && Boolean(selecao) && !selecao.pageMlbu &&
     selecao.catalogId === prova.catalogId && selecao.listingId === prova.listingId &&
-    identidade.status === "consistente" && identidade.mlbForteConfirmado === true &&
-    identidade.catalogId === prova.catalogId &&
-    identidade.mlbProduto === prova.listingId && identidade.mlbRevalidado === prova.listingId &&
+    ((identidade.status === "consistente" && identidade.mlbForteConfirmado === true && Boolean(prova.listingId) &&
+      identidade.mlbProduto === prova.listingId && identidade.mlbRevalidado === prova.listingId) || transporteConfirmado) &&
     identidade.urlOriginal === prova.urlOriginal &&
     identidade.urlCanonicaRevalidada === prova.urlTecnica &&
+    [oferta.produtoId, oferta.produtoIdDetectado, metadata.produto?.produtoId,
+      metadata.produto?.produtoIdDetectado, metadata.produto?.itemId].filter(Boolean).every(id =>
+        [selecao.catalogId, selecao.listingId].includes(normalizarTexto(id).toUpperCase().replace(/^MLB-/, "MLB"))) &&
     tituloFactualConfiavelEngine(prova.titulo, "mercadolivre") &&
     tituloComercialUniversalValido(prova.titulo, { marketplace: "mercadolivre" });
 }
@@ -4260,7 +4686,14 @@ function avaliarGateIdentidadeMercadoLivre(oferta = {}, metadata = {}, ancoraAti
     normalizarTexto(provaTitulo.produto?.produtoIdCanonico || "").toUpperCase() ===
       normalizarTexto(identidade.mlbRevalidado || identidade.mlbProduto || "").toUpperCase() &&
     tituloFactualConfiavelEngine(provaTitulo.titulo?.valor || "", "mercadolivre");
-  const tituloFactualAncorado = ancoraAtiva && validarCapturaFactualMercadoLivre(oferta, metadata, job);
+  const tituloFactualAncorado = validarCapturaFactualMercadoLivre(oferta, metadata, job);
+  const capturaMlUsadaComoFallback = metadata.fallbackMercadoLivreRadar === true ||
+    metadata.fallbackMercadoLivreClonador === true;
+  const identidadeMlForte = identidade.status === "consistente" && identidade.mlbForteConfirmado === true &&
+    /^MLB\d+$/i.test(normalizarTexto(identidade.mlbRevalidado || identidade.mlbProduto || ""));
+  if (capturaMlUsadaComoFallback && !provaOficialCorrespondente && !identidadeMlForte && !tituloFactualAncorado) {
+    return { retida: true, status: "retida_v2", motivo: "mercadolivre_identidade_nao_confirmada", reprocessavel: true };
+  }
   let catalogo = false;
   if (ancoraAtiva) try {
     catalogo = Boolean(urlCatalogo(identidade.urlCanonicaRevalidada) || urlSelecaoMlbu(oferta.linkExpandido));
@@ -4739,13 +5172,49 @@ async function aplicarSombraInteligenciaUniversalV2(oferta = {}, ofertaEntrada =
 
 async function enriquecerTituloMlPorOcorrencia({ job, evento, link, oferta, deps, agoraMs = Date.now() }) {
   const metadata = oferta.metadata || {};
-  if (metadata.adapter !== "mercadolivre" || !ancoraMlAtiva({ clienteId: job.cliente_id, deps }) ||
+  const workAtivoParaWorkspace = ancoraMlAtiva({ clienteId: job.cliente_id || job.clienteId, deps });
+  if (metadata.adapter !== "mercadolivre" ||
       validarProvaTituloTecnico(oferta, metadata.produto, job, true)) return null;
   const ancora = vincularOcorrenciaProduto({ job, evento, link, marketplace: "mercadolivre", urlOriginal: metadata.linkOriginalEngine });
   if (!ancora || !Array.isArray(deps.linksEventoPersistidos) ||
       deps.linksEventoPersistidos.filter(item => item.url_original === ancora.urlOriginal).length !== 1 ||
       !deps.linksEventoPersistidos.some(item => item === link && String(item.evento_id) === ancora.eventoId) ||
       !verificarCapturaIngressReal(evento.capturado_em).ok) return null;
+  const frescorCaptura = avaliarFrescorPreImporter({ ...job, evento_capturado_em: evento.capturado_em }, { agoraMs });
+  const mirrorTituloCaptura = objetoSeguro(objetoSeguro(evento.metadata).radarMirror || metadata.radarMirror);
+  const tituloCapturaOriginal = normalizarTexto(metadata.tituloCaptura?.valor ||
+    mirrorTituloCaptura.produto?.tituloCapturado || oferta.titulo || oferta.nome || "");
+  const tituloCapturado = limparTituloCapturadoMercadoLivre(tituloCapturaOriginal, evento.texto_original || evento.textoOriginal || "");
+  const identidadeCaptura = objetoSeguro(metadata.identidadeCanonicaMl);
+  const selecaoCaptura = selecaoTituloCapturadoMercadoLivre(identidadeCaptura.urlCanonicaRevalidada);
+  if (!frescorCaptura.expirada && Date.parse(frescorCaptura.expiraEmComercial) > agoraMs && selecaoCaptura && tituloCapturado &&
+      (!metadata.clienteId || String(metadata.clienteId) === ancora.workspaceId) &&
+      [oferta.produtoId, oferta.produtoIdDetectado].filter(Boolean).every(id =>
+        [selecaoCaptura.catalogId, selecaoCaptura.listingId].includes(normalizarTexto(id).toUpperCase().replace(/^MLB-/, "MLB")))) {
+    const candidata = { ...oferta, titulo: tituloCapturado, nome: tituloCapturado,
+      produtoId: selecaoCaptura.listingId || selecaoCaptura.catalogId,
+      produtoIdDetectado: selecaoCaptura.listingId || selecaoCaptura.catalogId,
+      metadata: { ...metadata, clienteId: ancora.workspaceId, aguardaTituloMl: false,
+        tituloCaptura: { valor: tituloCapturaOriginal, fonte: "captura_radar" },
+        tituloLimpo: { valor: tituloCapturado, fonte: "limpeza_conservadora" },
+        tituloCapturadoAncorado: { versao: 1, validacao: "captura_factual_vinculada", ...ancora,
+          catalogId: selecaoCaptura.catalogId, listingId: selecaoCaptura.listingId,
+          urlTecnica: identidadeCaptura.urlCanonicaRevalidada, variationId: "",
+          titulo: tituloCapturado, fonteTitulo: "captura_radar_limpa" } } };
+    if (validarCapturaFactualMercadoLivre(candidata, candidata.metadata, job)) {
+      return { capturadoAncorado: true, oferta: candidata };
+    }
+  }
+  const linksProdutoOcorrencia = Array.isArray(metadata.linksClassificados)
+    ? metadata.linksClassificados.filter(item => {
+      const papel = normalizarTexto(item?.papelLink || item?.papel || "").toLowerCase();
+      return papel === "produto" || (["", "desconhecido"].includes(papel) &&
+        detectarMarketplaceLink(item?.urlOriginal || item?.url_original || "") === "mercadolivre");
+    })
+    : [];
+  const urlsProdutoOcorrencia = new Set(linksProdutoOcorrencia.map(item =>
+    normalizarTexto(item?.urlOriginal || item?.url_original || "")).filter(Boolean));
+  if (urlsProdutoOcorrencia.size > 1) return null;
   const resolucao = objetoSeguro(metadata.resolucaoProduto || metadata.resolucaoRadar);
   const provaResolver = resolucao.provaTransporteShowProduct;
   const ancoraResolver = provaResolver?.imagemCandidataAnchor;
@@ -4811,38 +5280,14 @@ async function enriquecerTituloMlPorOcorrencia({ job, evento, link, oferta, deps
   }
   if ([identidade.mlbProduto, identidade.mlbRevalidado].some(id =>
       id && ![selecao.catalogId, selecao.listingId].includes(id))) return null;
-  const variationId = normalizarTexto(metadata.produto?.variationId || metadata.produto?.variantId || selecao.variationId || "");
+  const variationId = normalizarTexto(metadata.produto?.variationId || metadata.produto?.variantId ||
+    identidade.variationId || selecao.variationId || "");
   if (variationId && !/^\d{1,30}$/.test(variationId)) return null;
   if (selecao.variationId && selecao.variationId !== variationId) return null;
   const frescor = avaliarFrescorPreImporter({ ...job, evento_capturado_em: evento.capturado_em }, { agoraMs });
   const deadline = Date.parse(frescor.expiraEmComercial);
   if (frescor.expirada || !Number.isFinite(deadline) || deadline <= agoraMs) return null;
-  const tituloCapturado = normalizarTexto(oferta.titulo || oferta.nome || "");
-  if (!selecao.pageMlbu && metadata.aguardaTituloMl === false &&
-      (metadata.fallbackMercadoLivreRadar === true || metadata.fallbackMercadoLivreClonador === true) &&
-      !variationId && tituloFactualConfiavelEngine(tituloCapturado, "mercadolivre") &&
-      tituloComercialUniversalValido(tituloCapturado, { marketplace: "mercadolivre" })) {
-    const provaCaptura = {
-      versao: 1, validacao: "captura_factual_vinculada", ...ancora,
-      catalogId: selecao.catalogId, listingId: selecao.listingId,
-      urlTecnica: selecao.url, variationId: "", titulo: tituloCapturado
-    };
-    const identidadeAncorada = {
-      ...identidade, status: "consistente", mlbForteConfirmado: true,
-      catalogId: selecao.catalogId, mlbProduto: selecao.listingId,
-      mlbRevalidado: selecao.listingId, urlOriginal: ancora.urlOriginal,
-      urlCanonicaRevalidada: selecao.url
-    };
-    return { capturadoAncorado: true, oferta: {
-      ...oferta, produtoId: selecao.listingId, produtoIdDetectado: selecao.listingId,
-      metadata: {
-        ...metadata, clienteId: ancora.workspaceId, aguardaTituloMl: false,
-        tituloCapturadoAncorado: provaCaptura, identidadeCanonicaMl: identidadeAncorada,
-        produto: { ...objetoSeguro(metadata.produto), produtoId: selecao.listingId,
-          produtoIdDetectado: selecao.listingId }
-      }
-    } };
-  }
+  if (!workAtivoParaWorkspace) return null;
   if (typeof deps.garantirIdentidadeMercadoLivreLocalWorker !== "function") return null;
   const epoch = epochIngressReal();
   const chave = createHash("sha256").update(JSON.stringify([ancora, selecao.url, variationId, deadline, epoch])).digest("hex");
@@ -4899,15 +5344,216 @@ async function enriquecerTituloMlPorOcorrencia({ job, evento, link, oferta, deps
   } };
 }
 
+function vinculoSeguroParaImagemMlPendente({ job = {}, link = {}, oferta = {}, vinculo = {}, agoraMs = Date.now() } = {}) {
+  const metadata = objetoSeguro(oferta.metadata);
+  const produto = objetoSeguro(metadata.produto);
+  const clienteId = normalizarTexto(job.cliente_id || job.clienteId || "");
+  const jobId = String(job.id ?? "");
+  const eventoId = String(job.evento_id ?? "");
+  const urlOriginal = normalizarTexto(link.url_original || link.urlOriginal || "");
+  const variationId = normalizarTexto(produto.variationId || produto.variantId || "");
+  const listingId = normalizarTexto(vinculo.listingId || "").toUpperCase();
+  const deadline = Number(vinculo.deadline || 0);
+  if (normalizarTexto(metadata.adapter).toLowerCase() !== "mercadolivre" ||
+      !clienteId || !jobId || !eventoId || !urlOriginal ||
+      vinculo.marketplace !== "mercadolivre" || vinculo.workspaceId !== clienteId ||
+      vinculo.jobId !== jobId || vinculo.eventoId !== eventoId ||
+      vinculo.urlOriginal !== urlOriginal || metadata.linkOriginalEngine !== urlOriginal ||
+      !/^MLB\d{6,}$/.test(listingId) || !normalizarTexto(vinculo.urlTecnica) ||
+      !vinculo.chave || !vinculo.epoch || !Number.isFinite(deadline) || deadline <= Number(agoraMs) ||
+      (variationId && variationId !== normalizarTexto(vinculo.variationId || "")) ||
+      (oferta.linkOriginal && normalizarTexto(oferta.linkOriginal) !== urlOriginal)) return null;
+  return { clienteId, jobId, eventoId, urlOriginal, listingId,
+    urlTecnica: normalizarTexto(vinculo.urlTecnica), variationId: normalizarTexto(vinculo.variationId || ""),
+    chave: String(vinculo.chave), epoch: String(vinculo.epoch), deadline, ocorrenciaId: String(vinculo.ocorrenciaId || "") };
+}
+
+function candidatoImagemOficialMlCorrespondeVinculo(candidato = {}, vinculo = {}, agoraMs = Date.now()) {
+  const imageUrl = normalizarImagemMercadoLivre(candidato.imagem || "");
+  let parsed;
+  try { parsed = new URL(imageUrl); } catch (_) { return false; }
+  let lookup;
+  try { lookup = new URL(normalizarTexto(candidato.urlConsulta)); } catch (_) { return false; }
+  const host = parsed.hostname.toLowerCase();
+  const lookupMlbDigits = normalizarTexto(lookup.pathname).match(/MLB-?(\d{6,})/i)?.[1] || "";
+  const lookupMlb = lookupMlbDigits ? `MLB${lookupMlbDigits}` : "";
+  const lookupVariations = ["variation_id", "variationId", "searchVariation", "variant_id"]
+    .flatMap(key => lookup.searchParams.getAll(key)).map(value => normalizarTexto(value)).filter(Boolean);
+  const lookupHost = lookup.hostname.toLowerCase();
+  const origemOficial = /^(?:polycard\.|canonical\.)/.test(normalizarTexto(candidato.origem)) ||
+    ["og:image.picture_id", "twitter:image.picture_id"].includes(normalizarTexto(candidato.origem));
+  return candidato.versao === 1 && candidato.provenance === "backend_public_mlb_page" &&
+    origemOficial && parsed.protocol === "https:" &&
+    (host === "mlstatic.com" || host.endsWith(".mlstatic.com") || host.endsWith(".mercadolivre.com.br")) &&
+    lookup.protocol === "https:" && !lookup.username && !lookup.password && !lookup.hash &&
+    (lookupHost === "mercadolivre.com.br" || lookupHost.endsWith(".mercadolivre.com.br")) &&
+    normalizarTexto(lookupMlb).toUpperCase() === normalizarTexto(vinculo.listingId).toUpperCase() &&
+    (!normalizarTexto(vinculo.variationId || "") || lookupVariations.length === 1 &&
+      lookupVariations[0] === normalizarTexto(vinculo.variationId)) &&
+    normalizarTexto(candidato.listingId).toUpperCase() === normalizarTexto(vinculo.listingId).toUpperCase() &&
+    normalizarTexto(candidato.workspaceId) === normalizarTexto(vinculo.workspaceId) &&
+    String(candidato.jobId || "") === String(vinculo.jobId || "") &&
+    String(candidato.eventoId || "") === String(vinculo.eventoId || "") &&
+    String(candidato.ocorrenciaId || "") === String(vinculo.ocorrenciaId || "") &&
+    normalizarTexto(candidato.urlOriginal) === normalizarTexto(vinculo.urlOriginal) &&
+    normalizarTexto(candidato.urlTecnica) === normalizarTexto(vinculo.urlTecnica) &&
+    normalizarTexto(candidato.variationId || "") === normalizarTexto(vinculo.variationId || "") &&
+    String(candidato.vinculoChave || "") === String(vinculo.chave || "") &&
+    String(candidato.epoch || "") === String(vinculo.epoch || "") &&
+    Number(candidato.deadline) === Number(vinculo.deadline) &&
+    Number(candidato.deadline) > Number(agoraMs) &&
+    Number.isFinite(Date.parse(candidato.recuperadaEm)) &&
+    Date.parse(candidato.recuperadaEm) <= Number(agoraMs) &&
+    Date.parse(candidato.recuperadaEm) < Number(candidato.deadline) &&
+    (!candidato.pictureId || imageUrl.includes(String(candidato.pictureId)));
+}
+
+async function buscarCandidatoImagemOficialMlPendente({ job = {}, evento = {}, link = {}, oferta = {}, vinculo = {}, deps = {} } = {}) {
+  const binding = vinculoSeguroParaImagemMlPendente({ job, link, oferta, vinculo });
+  if (!binding || (link.evento_id != null && String(link.evento_id) !== binding.eventoId) ||
+      (evento.id != null && String(evento.id) !== binding.eventoId)) return null;
+  const metadata = objetoSeguro(oferta.metadata);
+  const identidade = objetoSeguro(metadata.identidadeCanonicaMl || metadata.revalidacaoMeliLa);
+  const idsVinculados = new Set([binding.listingId, normalizarTexto(vinculo.catalogId || "").toUpperCase()].filter(Boolean));
+  if ([identidade.mlbProduto, identidade.mlbRevalidado].some(id =>
+      id && !idsVinculados.has(normalizarTexto(id).toUpperCase()))) return null;
+  const listingDigits = binding.listingId.replace(/^MLB/, "");
+  const urlLookup = `https://produto.mercadolivre.com.br/MLB-${listingDigits}` +
+    (binding.variationId ? `?variation_id=${encodeURIComponent(binding.variationId)}` : "");
+
+  // A lookup receives only the verified listing and technical anchor. Captured
+  // group media, user supplied OG images, and workspace OAuth are intentionally
+  // not forwarded to this pre-title image attempt.
+  const ofertaBusca = {
+    marketplace: "mercadolivre",
+    produtoId: binding.listingId,
+    produtoIdDetectado: binding.listingId,
+    itemId: binding.listingId,
+    // The original short link stays bound in the job candidate; image lookup
+    // itself must start at the already-verified listing, never re-resolve it.
+    linkOriginal: urlLookup,
+    linkExpandido: urlLookup,
+    metadata: {
+      adapter: "mercadolivre",
+      linkOriginalEngine: urlLookup,
+      linkExpandidoEngine: urlLookup,
+      produto: { produtoId: binding.listingId, variationId: binding.variationId }
+    }
+  };
+  let resultado;
+  try {
+    resultado = await buscarImagemCanonicaMercadoLivre(ofertaBusca, {
+      ...(typeof deps.fetchImpl === "function" ? { fetchImpl: deps.fetchImpl } : {}),
+      timeoutMs: 6500,
+      rejeitarPaginaBloqueada: true
+    });
+  } catch (_) { return null; }
+  const imagem = normalizarImagemMercadoLivre(resultado?.imagem || "");
+  if (!imagem) return null;
+  const candidato = {
+    versao: 1,
+    provenance: "backend_public_mlb_page",
+    listingId: binding.listingId,
+    workspaceId: binding.clienteId,
+    jobId: binding.jobId,
+    eventoId: binding.eventoId,
+    ocorrenciaId: binding.ocorrenciaId,
+    urlOriginal: binding.urlOriginal,
+    urlTecnica: binding.urlTecnica,
+    urlConsulta: urlLookup,
+    variationId: binding.variationId,
+    vinculoChave: binding.chave,
+    epoch: binding.epoch,
+    deadline: binding.deadline,
+    imagem,
+    origem: normalizarTexto(resultado.origem || ""),
+    pictureId: normalizarTexto(resultado.pictureId || ""),
+    recuperadaEm: new Date().toISOString()
+  };
+  return candidatoImagemOficialMlCorrespondeVinculo(candidato, vinculo) ? candidato : null;
+}
+
+function candidatoImagemMlElegivelAposTitulo({ candidato = {}, job = {}, evento = {}, link = {}, oferta = {}, agoraMs = Date.now() } = {}) {
+  const retry = objetoSeguro(job.metadata?.localWorkerImageRetry);
+  const vinculo = objetoSeguro(retry.vinculo);
+  if (!candidatoImagemOficialMlCorrespondeVinculo(candidato, vinculo, agoraMs)) return false;
+  const metadata = objetoSeguro(oferta.metadata);
+  const proof = objetoSeguro(metadata.provaTituloTecnicoValidada);
+  const identity = objetoSeguro(metadata.identidadeCanonicaMl);
+  const product = objetoSeguro(metadata.produto);
+  const currentVariationId = normalizarTexto(product.variationId || product.variantId || identity.variationId || "");
+  const originalUrl = normalizarTexto(link.url_original || link.urlOriginal || "");
+  const listingId = normalizarTexto(candidato.listingId).toUpperCase();
+  const title = normalizarTexto(proof.titulo?.valor || "");
+  return proof.validacao === "confirmada_pelo_importador" && proof.marketplace === "mercadolivre" &&
+    String(proof.jobId || "") === String(job.id || "") &&
+    String(proof.eventoId || "") === String(job.evento_id || "") &&
+    String(proof.workspaceId || "") === normalizarTexto(job.cliente_id || job.clienteId || "") &&
+    normalizarTexto(proof.ocorrenciaLink?.urlOriginal || "") === originalUrl &&
+    normalizarTexto(proof.produto?.produtoIdCanonico || "").toUpperCase() === listingId &&
+    tituloFactualConfiavelEngine(title, "mercadolivre") &&
+    normalizarTexto(metadata.adapter).toLowerCase() === "mercadolivre" &&
+    identity.status === "consistente" && identity.mlbForteConfirmado === true &&
+    normalizarTexto(identity.mlbProduto).toUpperCase() === listingId &&
+    normalizarTexto(identity.mlbRevalidado).toUpperCase() === listingId &&
+    normalizarTexto(identity.urlOriginal) === originalUrl &&
+    currentVariationId === normalizarTexto(candidato.variationId || "") &&
+    (evento.id == null || String(evento.id) === String(candidato.eventoId)) &&
+    (link.evento_id == null || String(link.evento_id) === String(candidato.eventoId)) &&
+    String(job.id || "") === String(candidato.jobId) &&
+    String(job.evento_id || "") === String(candidato.eventoId) &&
+    normalizarTexto(job.cliente_id || job.clienteId || "") === normalizarTexto(candidato.workspaceId) &&
+    originalUrl === normalizarTexto(candidato.urlOriginal) &&
+    (!oferta.linkOriginal || normalizarTexto(oferta.linkOriginal) === originalUrl);
+}
+
+async function revalidarCandidatoImagemMlAposTitulo({ candidato = {}, job = {}, evento = {}, link = {}, oferta = {}, deps = {} } = {}) {
+  if (!candidatoImagemMlElegivelAposTitulo({ candidato, job, evento, link, oferta })) return null;
+  try {
+    const validada = await validarImagemPolycardMercadoLivre({
+      imagem: candidato.imagem,
+      origem: candidato.origem,
+      pictureId: candidato.pictureId,
+      motivo: "imagem_oficial_recuperada_antes_do_titulo"
+    }, {
+      ...(typeof deps.fetchImpl === "function" ? { fetchImpl: deps.fetchImpl } : {})
+    });
+    if (!validada.imagem) return null;
+    return {
+      ...candidato,
+      imagem: validada.imagem,
+      origem: validada.origem || candidato.origem,
+      linkResolvido: candidato.urlTecnica,
+      statusHttp: validada.statusHttp ?? null,
+      contentType: validada.contentType || "",
+      motivo: "imagem_oficial_pre_titulo_revalidada",
+      pictureId: candidato.pictureId || "",
+      dimensoes: validada.dimensoes || null,
+      variante: validada.variante || null,
+      produtoId: candidato.listingId,
+      verificadaAposTitulo: true,
+      verificadaEm: new Date().toISOString()
+    };
+  } catch (_) { return null; }
+}
+
 async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrada = {}, deps = {}) {
   const entradaSeguranca = { ...ofertaEntrada, evento_metadata: evento.metadata, job_metadata: job.metadata };
   const enriquecimento = await enriquecerTituloMlPorOcorrencia({ job, evento, link, oferta: ofertaEntrada, deps });
-  if (enriquecimento?.pendente) return { ok: false, retriavel: true,
-    motivo: "mercadolivre_titulo_tecnico_nao_confirmado", motivoDetalhe: "aguardando_enriquecimento_local",
-    localWorker: { capability: "ml_identity_v1", vinculo: enriquecimento.vinculo } };
-  if (ofertaEntrada.metadata?.aguardaTituloMl && !enriquecimento?.provaValidada && !enriquecimento?.capturadoAncorado) {
-    return { ok: false, motivo: "mercadolivre_titulo_tecnico_nao_confirmado" };
+  if (enriquecimento?.pendente) {
+    const candidatoAnterior = job.metadata?.localWorkerImageRetry?.imagemCandidataOficial;
+    const imagemCandidataOficial = candidatoImagemOficialMlCorrespondeVinculo(candidatoAnterior, enriquecimento.vinculo)
+      ? candidatoAnterior
+      : await buscarCandidatoImagemOficialMlPendente({
+        job, evento, link, oferta: ofertaEntrada, vinculo: enriquecimento.vinculo, deps
+      });
+    return { ok: false, retriavel: true,
+      motivo: "mercadolivre_titulo_tecnico_nao_confirmado", motivoDetalhe: "aguardando_enriquecimento_local",
+      localWorker: { capability: "ml_identity_v1", vinculo: enriquecimento.vinculo,
+        ...(imagemCandidataOficial ? { imagemCandidataOficial } : {}) } };
   }
+  // Keep the title gate at the final decision point: an unconfirmed title must
+  // not short-circuit the official-image resolver or its bounded Work fallback.
   if (enriquecimento?.oferta) ofertaEntrada = enriquecimento.oferta;
   const contextoMemoriaHistoricaJob = {};
   const origemFluxo = resolverOrigemFluxo(ofertaEntrada, job, evento);
@@ -5127,9 +5773,67 @@ async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrad
   };
   const mercadoLivrePrecisaImagem = normalizarMarketplaceMemoria(oferta.marketplace) === "mercadolivre"
     && decisaoImagemCanonicaMl.deveBuscar;
+  const imagemCandidataMlRevalidada = mercadoLivrePrecisaImagem
+    ? await revalidarCandidatoImagemMlAposTitulo({
+      candidato: job.metadata?.localWorkerImageRetry?.imagemCandidataOficial,
+      job, evento, link, oferta, deps
+    })
+    : null;
+  if (imagemCandidataMlRevalidada) {
+    imagemCanonica = {
+      imagem: imagemCandidataMlRevalidada.imagem,
+      origem: imagemCandidataMlRevalidada.origem,
+      linkResolvido: imagemCandidataMlRevalidada.linkResolvido,
+      statusHttp: imagemCandidataMlRevalidada.statusHttp,
+      motivo: imagemCandidataMlRevalidada.motivo,
+      pictureId: imagemCandidataMlRevalidada.pictureId
+    };
+  }
   let imagemCanonicaFinal = mercadoLivrePrecisaImagem
-    ? { imagem: "", imagemCanonicaDuravel: "", imagemOrigem: "", imagemStatus: "nao_resolvida" }
+    ? (imagemCandidataMlRevalidada
+      ? {
+        ...imagemCandidataMlRevalidada,
+        imagemCanonicaDuravel: imagemCandidataMlRevalidada.imagem,
+        imagemOrigem: imagemCandidataMlRevalidada.origem,
+        imagemStatus: "imagem_oficial_pre_titulo_confirmada"
+      }
+      : { imagem: "", imagemCanonicaDuravel: "", imagemOrigem: "", imagemStatus: "nao_resolvida" })
     : await resolverImagemCanonicaFinalEvento(entradaImagemCanonicaFinal);
+  if (mercadoLivrePrecisaImagem && !imagemCanonicaFinal.imagemCanonicaDuravel) {
+    const getIntegracaoCliente = typeof deps.getIntegracaoCliente === "function"
+      ? deps.getIntegracaoCliente
+      : null;
+    const candidataSocialMl = objetoSeguro(objetoSeguro(oferta.metadata).imagemCandidataSocial);
+    const ofertaBuscaCanonicaMl = candidataSocialMl.imagem
+      ? { ...oferta, imagem: candidataSocialMl.imagem, imagemOrigem: candidataSocialMl.origem }
+      : oferta;
+    imagemCanonica = await buscarImagemCanonicaMercadoLivre(ofertaBuscaCanonicaMl, {
+      clienteId: job.cliente_id || job.clienteId || "",
+      job,
+      motivoBuscaCanonica: decisaoImagemCanonicaMl.motivo,
+      ...(typeof deps.fetchImpl === "function" ? { fetchImpl: deps.fetchImpl } : {}),
+      ...(getIntegracaoCliente ? { getIntegracaoCliente } : {})
+    });
+    if (imagemCanonica.imagem) {
+      oferta.imagem = imagemCanonica.imagem;
+      oferta.imagemOrigem = imagemCanonica.origem;
+      oferta.linkResolvidoImagem = imagemCanonica.linkResolvido || "";
+      imagemResolucaoEngine = {
+        imagem: imagemCanonica.imagem,
+        origem: imagemCanonica.origem,
+        tipo: "fallback_canonico_ml",
+        fallbackUsado: true,
+        motivo: imagemCanonica.motivo || ""
+      };
+    }
+    imagemCanonicaFinal = await resolverImagemCanonicaFinalEvento({
+      ...entradaImagemCanonicaFinal,
+      ofertaEnriquecida: oferta
+    }, {
+      imagemCanonicaMlConsultada: imagemCanonica,
+      buscarImagemOficialMl: async () => imagemCanonica
+    });
+  }
   let taskMlWorkerPendente = null;
   let mlWorkIdentityShadowConsulta = null;
   let mlWorkPromocaoAtiva = null;
@@ -5319,52 +6023,30 @@ async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrad
       }
     }
   }
-  if (mercadoLivrePrecisaImagem && !imagemCanonicaFinal.imagemCanonicaDuravel) {
-    const getIntegracaoCliente = typeof deps.getIntegracaoCliente === "function"
-      ? deps.getIntegracaoCliente
-      : null;
-    const candidataSocialMl = objetoSeguro(objetoSeguro(oferta.metadata).imagemCandidataSocial);
-    const ofertaBuscaCanonicaMl = candidataSocialMl.imagem
-      ? { ...oferta, imagem: candidataSocialMl.imagem, imagemOrigem: candidataSocialMl.origem }
-      : oferta;
-    imagemCanonica = await buscarImagemCanonicaMercadoLivre(ofertaBuscaCanonicaMl, {
-      clienteId: job.cliente_id || job.clienteId || "",
-      job,
-      motivoBuscaCanonica: decisaoImagemCanonicaMl.motivo,
-      ...(typeof deps.fetchImpl === "function" ? { fetchImpl: deps.fetchImpl } : {}),
-      ...(getIntegracaoCliente ? { getIntegracaoCliente } : {})
-    });
-    if (imagemCanonica.imagem) {
-      oferta.imagem = imagemCanonica.imagem;
-      oferta.imagemOrigem = imagemCanonica.origem;
-      oferta.linkResolvidoImagem = imagemCanonica.linkResolvido || "";
-      imagemResolucaoEngine = {
-        imagem: imagemCanonica.imagem,
-        origem: imagemCanonica.origem,
-        tipo: "fallback_canonico_ml",
-        fallbackUsado: true,
-        motivo: imagemCanonica.motivo || ""
-      };
-    }
-    imagemCanonicaFinal = await resolverImagemCanonicaFinalEvento({
-      ...entradaImagemCanonicaFinal,
-      ofertaEnriquecida: oferta
-    }, {
-      imagemCanonicaMlConsultada: imagemCanonica,
-      buscarImagemOficialMl: async () => imagemCanonica
-    });
-    if (!imagemCanonicaFinal.imagemCanonicaDuravel && taskMlWorkerPendente) {
-      return {
-        ok: false,
-        retriavel: true,
-        motivo: "sem_imagem",
-        motivoDetalhe: "aguardando_enriquecimento_local",
-        localWorker: taskMlWorkerPendente,
-        metadata: { localWorkerImageRetry: true, productId: taskMlWorkerPendente.productId }
-      };
-    }
+  if (mercadoLivrePrecisaImagem && !imagemCanonicaFinal.imagemCanonicaDuravel && taskMlWorkerPendente) {
+    return {
+      ok: false,
+      retriavel: true,
+      motivo: "sem_imagem",
+      motivoDetalhe: "aguardando_enriquecimento_local",
+      localWorker: taskMlWorkerPendente,
+      metadata: { localWorkerImageRetry: true, productId: taskMlWorkerPendente.productId }
+    };
   }
   oferta = aplicarImagemCanonicaFinalOferta(oferta, imagemCanonicaFinal);
+  if (imagemCandidataMlRevalidada) {
+    const metadataImagemMl = objetoSeguro(oferta.metadata);
+    oferta = {
+      ...oferta,
+      imagemAusenteMotivo: "",
+      motivoImagemNaoPublicavel: "",
+      metadata: {
+        ...metadataImagemMl,
+        imagemAusenteMotivo: "",
+        motivoImagemNaoPublicavel: ""
+      }
+    };
+  }
   if (imagemCanonicaFinal.imagemOrigem === "local_worker.ml_image_v1") {
     oferta = {
       ...oferta,
@@ -5546,24 +6228,16 @@ async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrad
       metadataFinal: categoriaBaselineMlWork.metadataFinal || metadataFinal
     };
   }
+  let provaTituloMlWorkFinal = null;
   if (mlWorkPromocaoAtiva?.tituloWork) {
     const provaMlWork = montarProvaTituloMlWorkAncorada({
       job, evento, link, oferta, ofertaEntrada, metadata: metadataFinal,
       consulta: mlWorkIdentityShadowConsulta, titulo: mlWorkPromocaoAtiva.tituloWork
     });
     if (provaMlWork) {
+      provaTituloMlWorkFinal = provaMlWork;
       const tituloMlWork = aplicarTituloMlWork({ oferta, metadataFinal, promocao: mlWorkPromocaoAtiva });
       oferta = tituloMlWork.oferta;
-      const tituloCapturado = normalizarTexto(radarMirrorComparado?.produto?.tituloCapturado || "");
-      const capturaFactualAncorada = validarCapturaFactualMercadoLivre({
-        ...oferta,
-        titulo: tituloCapturado,
-        nome: tituloCapturado
-      }, metadataFinal, job);
-      if (tituloComercialUniversalValido(tituloCapturado, { marketplace: oferta.marketplace }) &&
-          tituloFactualConfiavelEngine(tituloCapturado, "mercadolivre") && capturaFactualAncorada) {
-        oferta = { ...oferta, titulo: tituloCapturado, nome: tituloCapturado };
-      }
       metadataFinal = {
         ...tituloMlWork.metadataFinal,
         provaTituloTecnico: provaMlWork.prova,
@@ -5596,6 +6270,7 @@ async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrad
     }));
     const telemetriaAtivaMlWork = montarTelemetriaMlWorkAtivo({
       promocao: mlWorkPromocaoAtiva || {},
+      consulta: mlWorkIdentityShadowConsulta || {},
       categoriaAntes: categoriaAntesMlWork,
       categoriaDepois: oferta.categoria || ""
     });
@@ -5618,6 +6293,19 @@ async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrad
       ...metadataFinal,
       ...objetoSeguro(sombraV2.metadata || {})
     };
+  }
+  if (provaTituloMlWorkFinal && mlWorkPromocaoAtiva?.tituloWork) {
+    const tituloWorkFinal = aplicarTituloMlWork({ oferta, metadataFinal, promocao: mlWorkPromocaoAtiva });
+    oferta = tituloWorkFinal.oferta;
+    metadataFinal = {
+      ...tituloWorkFinal.metadataFinal,
+      provaTituloTecnico: provaTituloMlWorkFinal.prova,
+      provaTituloTecnicoValidada: provaTituloMlWorkFinal.validada,
+      produto: { ...objetoSeguro(tituloWorkFinal.metadataFinal.produto), ...provaTituloMlWorkFinal.produto }
+    };
+    const categoriaWorkFinal = reclassificarCategoriaFinalEngine(oferta, metadataFinal, job);
+    oferta = categoriaWorkFinal.oferta || oferta;
+    metadataFinal = categoriaWorkFinal.metadataFinal || metadataFinal;
   }
   const inteligenciaV2 = objetoSeguro(metadataFinal.inteligenciaUniversalV2);
   const gateQualidadeAliExpressImagem = avaliarGateQualidadeAliExpressImagem(oferta, metadataFinal);
@@ -5731,7 +6419,13 @@ async function gravarOfertaEngine(job = {}, evento = {}, link = {}, ofertaEntrad
       fonte: "normalizador_comercial_shadow"
     }
   };
-  const promocaoImagemMl = promoverImagemOficialMercadoLivreConfirmada(oferta, metadataFinal);
+  const contextoProvaImagemMl = imagemCandidataMlRevalidada ? {
+    jobId: job.id,
+    eventId: job.evento_id,
+    workspaceId: job.cliente_id || job.clienteId,
+    imagemCandidataOficial: imagemCandidataMlRevalidada
+  } : {};
+  const promocaoImagemMl = promoverImagemOficialMercadoLivreConfirmada(oferta, metadataFinal, contextoProvaImagemMl);
   oferta = promocaoImagemMl.oferta;
   metadataFinal = promocaoImagemMl.metadata;
   if (promocaoImagemMl.promovida) {
@@ -6385,6 +7079,12 @@ async function agendarRetryImagemMercadoLivreLocal(job = {}, detalhes = {}, opco
     plano.proximaTentativaEm = new Date(vinculo.deadline).toISOString();
     plano.atrasoMs = vinculo.deadline - agora.getTime();
   }
+  const candidatoInformado = detalhes.imagemCandidataOficial;
+  const candidatoAnterior = job.metadata?.localWorkerImageRetry?.imagemCandidataOficial;
+  const imagemCandidataOficial = vinculo && candidatoImagemOficialMlCorrespondeVinculo(candidatoInformado, vinculo, agora.getTime())
+    ? candidatoInformado
+    : (vinculo && candidatoImagemOficialMlCorrespondeVinculo(candidatoAnterior, vinculo, agora.getTime())
+      ? candidatoAnterior : null);
   const estadoRetry = {
     tentativas: plano.tentativa,
     ...(aguardarConclusao ? { aguardandoConclusao: true } : {}),
@@ -6393,6 +7093,7 @@ async function agendarRetryImagemMercadoLivreLocal(job = {}, detalhes = {}, opco
     proximaTentativaEm: plano.proximaTentativaEm,
     proximaTentativaEmMs: plano.proximaTentativaEmMs,
     ...(vinculo ? { vinculo } : {}),
+    ...(imagemCandidataOficial ? { imagemCandidataOficial } : {}),
     ...(detalhes.productId ? { productId: detalhes.productId } : {}),
     ...(detalhes.capability ? { capability: detalhes.capability } : {})
   };
@@ -6447,10 +7148,13 @@ module.exports = {
   agendarRetryAfiliacaoShopee,
   planoRetryImagemMagaluLocal,
   agendarRetryImagemMagaluLocal,
+  validarCallbackIdentidadeMagaluParaAcordar,
+  acordarJobMagaluPorIdentidade,
   planoRetryImagemMercadoLivreLocal,
   agendarRetryImagemMercadoLivreLocal,
   normalizarOfertaImportada,
   enriquecerTituloMlPorOcorrencia,
+  limparTituloCapturadoMercadoLivre,
   avaliarGateQualidadeAliExpressImagem,
   avaliarGateIdentidadeMercadoLivre,
   validarCapturaFactualMercadoLivre,

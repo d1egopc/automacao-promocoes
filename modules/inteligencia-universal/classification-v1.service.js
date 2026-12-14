@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { avaliarContextoFuncional } = require("../../marketplaces/inteligencia/evidencia-funcional");
 
 const {
   CATEGORIAS_OPTIMUS,
@@ -85,7 +86,9 @@ function productFacts(offer = {}, factualTitle = {}) {
   };
 }
 
-function matchedRule(facts = {}) {
+function matchedRule(facts = {}, offer = {}) {
+  const familia = avaliarContextoFuncional(offer, facts.title);
+  if (familia) return { primary: familia.categoria, affinities: (familia.categoriasSecundarias || []).map(item => item.categoria), subcategory: familia.subcategoria, reason: familia.motivo };
   const value = [facts.title, facts.productType].filter(Boolean).join(" ");
   if (/\bperfume\b|\beau de (?:toilette|parfum)\b|\bbody splash\b/.test(value)) {
     return { primary: "Perfumaria, Farmácia e Beleza", affinities: [], reason: "perfume_product_nature" };
@@ -149,7 +152,10 @@ function classifyMulticategoryShadow({ offer = {}, identity = {}, factualTitle =
   }
 
   const facts = productFacts(safeOffer, factualTitle);
-  const rule = TRUSTED_FACTUAL_TITLE_SOURCES.has(facts.source) ? matchedRule(facts) : null;
+  const rule = TRUSTED_FACTUAL_TITLE_SOURCES.has(facts.source) ? matchedRule(facts, safeOffer) : null;
+  if (rule?.primary === "Diversos") return Object.freeze({
+    ...base, principal: "Diversos", status: "uncertain", reason: rule.reason, confidence: "low"
+  });
   if (rule) {
     const primary = canonicalCategoryId(rule.primary) || legacyCategory;
     const affinities = uniqueAffinities(primary, rule.affinities);
@@ -171,6 +177,7 @@ function classifyMulticategoryShadow({ offer = {}, identity = {}, factualTitle =
       ...base,
       status: "resolved",
       principal: primary,
+      ...(rule.subcategory ? { subcategory: rule.subcategory } : {}),
       affinities: Object.freeze(affinities),
       evidence: Object.freeze(evidence),
       reason: rule.reason,

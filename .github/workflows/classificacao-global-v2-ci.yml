@@ -1,0 +1,52 @@
+name: Classificacao Global V2 CI-only
+on:
+  push:
+    branches: [feat/classificacao-global-v2, fix/classificacao-g78-runtime-reconciliation]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Conteudo produtivo preservado e gate de hashes real
+        run: |
+          node --test tests/g78-runtime-preservation.test.cjs
+          python3 -B tests/g78-builder-reconciliation.test.py
+      - name: Categorias, finalidade e roteamento
+        run: |
+          node --test tests/classificacao-global-producao.test.cjs tests/universal-identidade-titulo-categoria-p0.test.cjs tests/classificacao-global-review.test.cjs tests/classificacao-global-v2.test.cjs tests/diversos-v4.test.cjs tests/diversos-integracao.test.cjs tests/classificador-diversos-20261028.test.cjs tests/classificador-universal-v3.test.cjs tests/classificador-copy-focal.test.cjs tests/classificador-v3-evidencia-marketplace.test.cjs tests/classificador-v3-magalu-evidencia.test.cjs tests/classificador-v3-legacy-parity.test.cjs tests/intelligence-v1-phase-d.test.cjs
+          node tests/classificacao-global-amostra.cjs --out "$RUNNER_TEMP/classificacao-amostra-real.json"
+          node tests/classificacao-global-benchmark.cjs --out "$RUNNER_TEMP/classificacao-performance.json"
+          node tests/classificacao-global-golden.cjs --out "$RUNNER_TEMP/classificacao-global.json"
+          node tests/diversos-v4-replay.cjs --out "$RUNNER_TEMP/diversos-regressao.json"
+      - name: Contratos comerciais e distribuicao
+        run: |
+          node tests/destino-geral-distributor.test.js
+          node tests/destinos-compatibilidade-kabum-awin.test.js
+          node tests/engine-distributor-origem-fairness.test.js
+          node tests/engine-fanout-universal-v2.test.js
+          node tests/radar-commercial-fidelity.test.cjs
+          node tests/contrato-comercial-final-universal.test.js
+          node --test tests/mensageiro-g77-vanquish.test.cjs
+      - name: Guardiao da base G78
+        run: node scripts/guardian-v1.cjs validate --base 52cbf97088484354f851a0152ae6abed2d6891ec --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: classificacao-global-evidencias
+          path: |
+            ${{ runner.temp }}/classificacao-amostra-real.json
+            ${{ runner.temp }}/classificacao-performance.json
+            ${{ runner.temp }}/classificacao-global.json
+            ${{ runner.temp }}/diversos-regressao.json
+            ${{ runner.temp }}/guardian.json

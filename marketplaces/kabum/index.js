@@ -1125,24 +1125,7 @@ function normalizarTexto(valor = "") {
 }
 
 function detectarCategoriaGlobal(oferta = {}) {
-  const texto = normalizarTexto(
-    `${oferta.titulo || oferta.nome || ""} ${oferta.categoria || ""}`
-  );
-
-  for (const [categoria, buscas] of Object.entries(BUSCAS_GLOBAIS || {})) {
-    const bate = buscas.some(termo => {
-      const termoLimpo = normalizarTexto(termo)
-        .replace("promocao", "")
-        .replace("oferta", "")
-        .trim();
-
-      return termoLimpo && texto.includes(termoLimpo.split(" ")[0]);
-    });
-
-    if (bate) return categoria;
-  }
-
-  return oferta.categoria || "geral";
+  return classificarCategoriaOferta(oferta);
 }
 
 //================= FUNCAO REGISTRA CUPOM =======================
@@ -1548,27 +1531,7 @@ games: {
   }
 };
 
-function classificarCategoriaOferta(oferta = {}, termo = "") {
-  const texto = normalizarTexto(`
-    ${termo}
-    ${oferta.titulo || ""}
-    ${oferta.nome || ""}
-    ${oferta.descricao || ""}
-    ${oferta.categoria || ""}
-  `);
-
-  for (const categoria of Object.values(CATEGORIAS_GLOBAIS)) {
-    const bateu = categoria.palavras.some(palavra =>
-      texto.includes(normalizarTexto(palavra))
-    );
-
-    if (bateu) {
-      return categoria.nome;
-    }
-  }
-
-  return "Alimentos e Mercearia";
-}
+const { classificarCategoriaOferta } = require("../inteligencia/classificador-categorias");
 
 // ================= HELPERS DESTINOS INTELIGENTES =================
 

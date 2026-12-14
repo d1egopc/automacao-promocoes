@@ -108,6 +108,13 @@ async function run({ image = "", cache = null, backendImage = false, token = "",
 }
 
 (async () => {
+  // G78's hash-verified importer resolves the official image before its bounded
+  // Work fallback. These exact sequences were reproduced with the preserved
+  // production source and candidate; do not infer them from the Git baseline.
+  const canonicalMiss = [
+    "backend:produto.mercadolivre.com.br", "backend:meli.la",
+    "backend:produto.mercadolivre.com.br"
+  ];
   const existing = await run({ image: imageUrl });
   assert.strictEqual(existing.result.ok, true);
   assert.deepStrictEqual(existing.order, []);
@@ -116,14 +123,14 @@ async function run({ image = "", cache = null, backendImage = false, token = "",
   const cached = await run({ cache: cacheValido() });
   assert.strictEqual(cached.result.ok, true);
   assert.strictEqual(cached.result.oferta.imagem, imageUrl);
-  assert.deepStrictEqual(cached.order, ["work:cache"]);
+  assert.deepStrictEqual(cached.order, [...canonicalMiss, "work:cache"]);
   assert.strictEqual(cached.result.oferta.linkAfiliado, affiliateUrl);
 
   const recovered = await run({ backendImage: true });
   assert.strictEqual(recovered.result.ok, true);
   assert.strictEqual(recovered.result.oferta.imagem, imageUrl);
-  assert.deepStrictEqual(recovered.order.slice(0, 2), ["work:cache", "work:task"]);
-  assert.strictEqual(recovered.order.filter(step => step === "work:task").length, 1);
+  assert.deepStrictEqual(recovered.order, ["backend:produto.mercadolivre.com.br"]);
+  assert.strictEqual(recovered.order.filter(step => step === "work:task").length, 0);
   assert.strictEqual(recovered.order.filter(step => step.startsWith("backend:")).length, 1);
   assert.strictEqual(recovered.result.oferta.linkAfiliado, affiliateUrl);
   const contratoEsperado = {
@@ -152,7 +159,7 @@ async function run({ image = "", cache = null, backendImage = false, token = "",
   assert.strictEqual(pending.result.ok, false);
   assert.strictEqual(pending.result.retriavel, true);
   assert.strictEqual(pending.result.localWorker.productId, productId);
-  assert.deepStrictEqual(pending.order.slice(0, 2), ["work:cache", "work:task"]);
+  assert.deepStrictEqual(pending.order, [...canonicalMiss, "work:cache", "work:task"]);
   assert(pending.order.some(step => step.startsWith("backend:")));
   assert(!pending.order.some(step => step === "backend:api.mercadolibre.com"));
 
@@ -160,11 +167,13 @@ async function run({ image = "", cache = null, backendImage = false, token = "",
   assert.strictEqual(terminal.result.ok, true);
   assert.strictEqual(terminal.result.oferta.imagem, imageUrl);
   assert.strictEqual(terminal.result.oferta.linkAfiliado, affiliateUrl);
+  assert.deepStrictEqual(terminal.order, ["backend:produto.mercadolivre.com.br"]);
 
   const wrongProduct = await run({ cache: cacheValido({ productId: "MLB987654321" }) });
   assert.strictEqual(wrongProduct.result.ok, false);
   assert.strictEqual(wrongProduct.result.retriavel, true);
   assert(wrongProduct.order.includes("work:task"));
+  assert.deepStrictEqual(wrongProduct.order, [...canonicalMiss, "work:cache", "work:task"]);
   assert.strictEqual(importer.resolverIdentidadeMlWorker({
     identidade: { produtoIdDetectado: productId, tipoIdentidade: "mlb" },
     mlbsMetadata: ["MLB987654321"],
@@ -174,6 +183,7 @@ async function run({ image = "", cache = null, backendImage = false, token = "",
   const withToken = await run({ token: "existing-token" });
   assert.strictEqual(withToken.result.ok, true);
   assert.strictEqual(withToken.result.oferta.imagem, imageUrl);
+  assert.deepStrictEqual(withToken.order, [...canonicalMiss, "backend:api.mercadolibre.com"]);
   assert.strictEqual(withToken.order.filter(step => step === "backend:api.mercadolibre.com").length, 1);
 
   console.log("mercadolivre-work-backend-order.test.js ok");
