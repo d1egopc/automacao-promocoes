@@ -16,7 +16,7 @@ source_dir="$TEST_ROOT"
 guardian_runtime='''+files+'''
 git() {
  if [[ "$*" == *ls-tree* ]]; then printf '%s\\n' "${@: -1}";
- elif [[ "${@: -1}" == fixture-source:* ]]; then cat "$source_dir/${@: -1:1}" 2>/dev/null || cat "$source_dir/${*: -1}"; 
+ elif [[ "${@: -1}" == fixture-source:* ]]; then cat "$source_dir/${@: -1:1}" 2>/dev/null || cat "$source_dir/${*: -1}";
  else command git "$@"; fi
 }
 '''
