@@ -429,7 +429,7 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
       if (!entries.length) return;
       const current = journal.read();
       if (!current || current.id !== id) return;
-      journal.write({ ...current, gateDiagnostics: { entries: entries.slice(-32),
+      journal.write({ ...current, gateDiagnostics: { entries: entries.slice(-256), omitted: Number.isSafeInteger(entries.omitted) ? entries.omitted : 0,
         recoveryEligible: eligibility, rollbackDecision: rollback } });
     } catch (_) {
       try { audit({ outcome: "gate_diagnostics_unavailable", operation: id }); } catch (_) {}
