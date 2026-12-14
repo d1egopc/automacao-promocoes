@@ -33,7 +33,7 @@ const FAMILIAS_CONTEXTUAIS = [
   ["Ferramentas", "ferramentas_manuais", "martelo_profissional_prego", /\bmartelo de prego\b/],
   ["Ferramentas", "medicao_e_marcenaria", "ferramenta_de_marcenaria", /\b(?:compasso com suporte|guia .*perfuracao|suporte de painel .*ferramentas.*marcenaria|puxador de unhas .*aco|tesoura de alta alavancagem|serra manual .*lamina)\b/],
   ["Ferramentas", "pintura", "tinta_para_pintura", /^tinta\b.*\bacrilico\b/],
-  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "cuidado_pessoal_explicito", /\b(?:compressas refrescantes para alivio da febre|body splash|oleo de limpeza .*fragrancia)\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "cuidado_pessoal_explicito", /\b(?:compressas refrescantes para alivio da febre|body splash)\b/],
   ["Alimentos e Mercearia", "doces_e_chocolates", "chiclete_alimento", /^chiclete\b/],
   ["Esporte e Suplementos", "suplementos", "composicao_suplementar", /\b(?:biotina \d+mcg|silicio organico\d+mg|precursor da testosterona .*caps)\b/],
   ["Eletrônicos", "comunicacao_e_seguranca", "comunicador_radio", /^kit \d+ radios\b/],

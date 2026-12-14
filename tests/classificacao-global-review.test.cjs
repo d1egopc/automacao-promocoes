@@ -38,7 +38,11 @@ test("triagem individual cobre os 156 casos sem perder recorrências",()=>{
  const indices=pending.flatMap(x=>x.indices);
  assert.equal(indices.length,156);
  assert.equal(new Set(indices).size,156);
- for(const row of pending)for(const index of row.indices)assert.equal(corpus[index].title,row.title);
+ for(const row of pending){
+  for(const index of row.indices)assert.equal(corpus[index].title,row.title);
+  if(row.expected)assert.equal(classificarCategoriaOferta({titulo:row.title,marketplace:row.market}),row.expected,row.title);
+  if(row.abstentionJustified)assert.equal(classificarCategoriaOferta({titulo:row.title,marketplace:row.market}),"Diversos",row.title);
+ }
 });
 
 test("atributos existentes complementam títulos genéricos, com contradições retidas",()=>{
@@ -67,4 +71,27 @@ test("normalização não cria identidade por marca ou cifra",()=>{
  assert.equal(classificarCategoriaOferta({titulo:"R$ 473 no PIX"}),"Diversos");
  const {familiaContextual}=require("../marketplaces/inteligencia/evidencia-funcional");
  assert.equal(familiaContextual("marine master ex60"),null);
+});
+
+test("projeção nos dez destinos atuais sanitizados preserva geral e não duplica",()=>{
+ const snapshot=require("./fixtures/classificacao-global-destinos-audit.json");
+ const origem=snapshot.workspace;
+ const results=[];
+ const old=console.log;
+ try{console.log=()=>{};
+ for(const row of changed){
+  const source=corpus[row.index];
+  assert.equal(source.title,row.title);
+  const base={titulo:row.title,marketplace:row.market,categoria:source.baselineCategory};
+  const current={...base,categoria:classificarCategoriaOferta(base)};
+  const context={destinosPorCliente:{[origem]:snapshot.destinations}};
+  const project=offer=>analisarDestinosOferta(origem,offer,context).compativeis.map(x=>x.destino.id);
+  const before=project(base),after=project(current);
+  const geral=snapshot.destinations.filter(x=>x.ativo&&x.categorias.includes("geral")).map(x=>x.id);
+  assert.deepEqual(before.filter(x=>geral.includes(x)),after.filter(x=>geral.includes(x)),row.title);
+  assert.equal(new Set(after).size,after.length,row.title);
+  results.push({index:row.index,before,after});
+ }}finally{console.log=old}
+ assert.equal(results.length,255);
+ assert.equal(snapshot.destinations.length,10);
 });

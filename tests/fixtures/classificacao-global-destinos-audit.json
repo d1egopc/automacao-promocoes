@@ -1,0 +1,194 @@
+{
+  "observedUTC": "2026-12-14T18:26:00Z",
+  "workspace": "user_pss60lus",
+  "source": "Audit config readOnly",
+  "scope": "Categorias e marketplaces. Horários, grupos, limites, origem e estado runtime não são expostos nesta projeção.",
+  "destinations": [
+    {
+      "id": "630a5220d837fb7d8127",
+      "ativo": true,
+      "categorias": [
+        "geral"
+      ],
+      "marketplaces": [
+        "aliexpress",
+        "amazon",
+        "shopee",
+        "mercadolivre",
+        "awin",
+        "magalu"
+      ]
+    },
+    {
+      "id": "7a0ee3e43acdd6d5e4c3",
+      "ativo": true,
+      "categorias": [
+        "geral"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "awin",
+        "amazon",
+        "shopee",
+        "magalu"
+      ]
+    },
+    {
+      "id": "87bc61c9b9edaec50f9b",
+      "ativo": true,
+      "categorias": [
+        "geral"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "amazon",
+        "shopee",
+        "awin"
+      ]
+    },
+    {
+      "id": "67aed05430c09043e9de",
+      "ativo": true,
+      "categorias": [
+        "audio_tv",
+        "computadores_e_notebook",
+        "eletrodomesticos",
+        "gamer_e_hardware",
+        "games_e_console",
+        "perifericos",
+        "celulares_e_smartphones"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "awin",
+        "amazon",
+        "shopee",
+        "aliexpress",
+        "magalu"
+      ]
+    },
+    {
+      "id": "39def6e6a6dad18490cc",
+      "ativo": true,
+      "categorias": [
+        "geral"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "awin",
+        "amazon",
+        "shopee",
+        "magalu"
+      ]
+    },
+    {
+      "id": "7d6154b617be6dc7c2c6",
+      "ativo": true,
+      "categorias": [
+        "alimentos_e_mercearia",
+        "audio_tv",
+        "automotivo",
+        "climatizacao_e_ventilacao",
+        "bebes_e_acessorios",
+        "bebidas",
+        "celulares_e_smartphones",
+        "brinquedos_e_artigos_infantis",
+        "casa_moveis_e_decoracao",
+        "eletrodomesticos",
+        "eletroportateis",
+        "ferramentas",
+        "limpeza",
+        "eletronicos",
+        "perifericos",
+        "roupas_e_moda_feminina",
+        "roupas_e_moda_masculina",
+        "tenis_e_chinelos",
+        "roupas_e_calcados_infantil",
+        "pet_shop_e_fazendinha",
+        "perfumaria_farmacia_e_beleza",
+        "esporte_e_suplementos",
+        "iluminacao_e_eletrica",
+        "papelaria_e_livros",
+        "games_e_console",
+        "pesca_e_camping"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "amazon",
+        "awin",
+        "shopee",
+        "magalu",
+        "aliexpress"
+      ]
+    },
+    {
+      "id": "082e95b143ef967c2735",
+      "ativo": true,
+      "categorias": [
+        "pet_shop_e_fazendinha",
+        "pesca_e_camping"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "awin",
+        "amazon",
+        "magalu",
+        "shopee"
+      ]
+    },
+    {
+      "id": "23e5ca0d0af2cc20a804",
+      "ativo": true,
+      "categorias": [
+        "computadores_e_notebook",
+        "gamer_e_hardware",
+        "games_e_console",
+        "perifericos",
+        "celulares_e_smartphones"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "amazon",
+        "awin",
+        "magalu",
+        "shopee"
+      ]
+    },
+    {
+      "id": "9a7ec7df622db02e398e",
+      "ativo": true,
+      "categorias": [
+        "perfumaria_farmacia_e_beleza",
+        "esporte_e_suplementos"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "awin",
+        "amazon",
+        "magalu",
+        "shopee"
+      ]
+    },
+    {
+      "id": "45743484bdd70a9293c6",
+      "ativo": true,
+      "categorias": [
+        "ferramentas"
+      ],
+      "marketplaces": [
+        "mercadolivre",
+        "aliexpress",
+        "amazon",
+        "awin",
+        "magalu",
+        "shopee"
+      ]
+    }
+  ]
+}
