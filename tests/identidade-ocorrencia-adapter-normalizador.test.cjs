@@ -104,7 +104,7 @@ for (const [name, change] of [
   assert.equal(n.titulo, "");
 });
 
-async function ali(order) {
+async function ali(order, { titulo = "Teclado Akko 5087 V3 HE", idTextual = false } = {}) {
   const id = "1005011819697704", original = "https://a.aliexpress.com/_fixturePc";
   const url = `https://www.aliexpress.com/item/${id}.html`;
   const target = "https://s.click.aliexpress.com/e/_fixtureWorkspace";
@@ -115,8 +115,8 @@ async function ali(order) {
     links: [{ id: 305, ordem_captura: order, url_original: original, url_expandida: url,
       metadata: { papelLink: "link_pc", papelLinkMotivo: "fixture" } }],
     deps: { getIntegracaoCliente: () => ({ credenciais: creds }),
-      importarAliExpress: async (source, config) => ({ ok: true, titulo: "Teclado Akko 5087 V3 HE",
-        productId: Number(id), precoAtual: "99.90", precoOriginal: "149.90", imagem: "https://ae01.alicdn.com/kf/fixture.jpg",
+      importarAliExpress: async (source, config) => ({ ok: true, titulo,
+        productId: idTextual ? id : Number(id), precoAtual: "99.90", precoOriginal: "149.90", imagem: "https://ae01.alicdn.com/kf/fixture.jpg",
         linkOriginal: original, linkExpandido: url, linkAfiliado: target, categoria: "Computador e escritório",
         metadata: { tituloFonteOficial: "aliexpress_api.produto", papelLink: config.contextoEngine.papelLink,
           afiliacaoWorkspace: { workspaceId: j.cliente_id, appKey: creds.appKey, trackingIdEnviado: creds.trackingId,
@@ -134,6 +134,26 @@ for (const order of [1, 5]) test("AliExpress adapter → normalizador conserva c
   assert.equal(n.titulo, "Teclado Akko 5087 V3 HE");
   assert.equal(n.linkAfiliado, raw.linkAfiliado);
   assert.equal(n.preco, raw.preco);
+});
+
+for (const titulo of ["Teclado Mecânico Gamer Akko TAC75 HE", "Controle Sem Fio 8BitDo Ultimate 2 Efeito Hall"])
+test("AliExpress conserva título API com ordem não contígua: " + titulo, async () => {
+  const { raw, j } = await ali(5, { titulo });
+  const n = normalizarOfertaImportada(raw, j);
+  assert.equal(n.titulo, titulo);
+  assert.equal(n.metadata.provaTituloTecnicoValidada?.ocorrenciaLink.ordem, 5);
+});
+
+test("AliExpress controle Cusu com ordem original preserva prova já aceita na G78", async () => {
+  const titulo = "Cusu memória RAM DDR4 16GB 3200MHz";
+  const { raw, j } = await ali(1, { titulo });
+  assert.equal(normalizarOfertaImportada(raw, j).metadata.provaTituloTecnicoValidada?.titulo.valor, titulo);
+});
+
+test("AliExpress IDs numérico seguro e textual produzem a mesma identidade", async () => {
+  const a = await ali(1), b = await ali(1, { idTextual: true });
+  assert.deepEqual(normalizarOfertaImportada(a.raw, a.j).metadata.provaTituloTecnicoValidada,
+    normalizarOfertaImportada(b.raw, b.j).metadata.provaTituloTecnicoValidada);
 });
 
 for (const [name, change] of [

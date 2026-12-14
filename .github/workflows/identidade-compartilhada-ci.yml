@@ -34,17 +34,18 @@ jobs:
           if OPTIMUS_TEST_ROOT="$RUNNER_TEMP/identity-base" node --test --test-reporter=tap tests/identidade-ocorrencia-adapter-normalizador.test.cjs > "$RUNNER_TEMP/identity-base.tap" 2>&1; then
             echo 'Reproducao inesperadamente passou na base'; exit 1
           fi
-          grep -Eq '^# tests 27$' "$RUNNER_TEMP/identity-base.tap"
-          grep -Eq '^# fail 8$' "$RUNNER_TEMP/identity-base.tap"
+          grep -Eq '^# tests 31$' "$RUNNER_TEMP/identity-base.tap"
+          grep -Eq '^# fail 10$' "$RUNNER_TEMP/identity-base.tap"
           node - "$RUNNER_TEMP/identity-base.tap" <<'JS'
           const assert=require('node:assert/strict'),fs=require('node:fs');
           const failed=[...fs.readFileSync(process.argv[2],'utf8').matchAll(/^not ok \d+ - (.+)$/gm)].map(x=>x[1]);
-          assert.equal(failed.length,8);
+          assert.equal(failed.length,10);
           assert(failed.every(x=>x.startsWith('Shopee adapter → normalizador conserva título API e captura:')||
             x==='Shopee ocorrência classificada conserva ordem_captura não contígua'||
             x==='Shopee conserva ID textual da captura e alias de ordem'||
             x.startsWith('Shopee mantém índice original quando ordem está ausente: ID ')||
-            x==='AliExpress adapter → normalizador conserva captura ordem 5'));
+            x==='AliExpress adapter → normalizador conserva captura ordem 5'||
+            x.startsWith('AliExpress conserva título API com ordem não contígua:')));
           JS
       - name: Provas, isolamento e contratos existentes dos adapters
         shell: bash
@@ -57,6 +58,20 @@ jobs:
           node --test tests/link-conversao-ocorrencia-marketplaces.test.js tests/contrato-comercial-final-universal.test.js tests/imagem-link-contrato-universal.test.js tests/dynamic-link-resolvers.test.js tests/redirect-resolver-shortlinks-seguros.test.js
       - name: Guardiao preservando fingerprints da base
         run: node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-identity.json"
+      - name: Integracao com a candidata Classificacao V2 aprovada
+        env:
+          CLASSIFICATION_SHA: 86150e7af488a8590a2ac953ad2c9e6af6628455
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASE_SHA" "$CLASSIFICATION_SHA"
+          git worktree add --detach "$RUNNER_TEMP/identity-classification" "$CLASSIFICATION_SHA"
+          git diff "$BASE_SHA" "$GITHUB_SHA" -- modules/engine/importer/adapters/shopee.adapter.js modules/engine/importer/adapters/aliexpress.adapter.js > "$RUNNER_TEMP/identity.patch"
+          git -C "$RUNNER_TEMP/identity-classification" apply --index "$RUNNER_TEMP/identity.patch"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/identity-classification/node_modules"
+          cp tests/identidade-ocorrencia-adapter-normalizador.test.cjs "$RUNNER_TEMP/identity-classification/tests/"
+          cd "$RUNNER_TEMP/identity-classification"
+          node --test --test-reporter=tap tests/identidade-ocorrencia-adapter-normalizador.test.cjs tests/classificacao-global-producao.test.cjs tests/universal-identidade-titulo-categoria-p0.test.cjs | tee "$RUNNER_TEMP/identity-classification.tap"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,3 +80,4 @@ jobs:
             ${{ runner.temp }}/identity-base.tap
             ${{ runner.temp }}/identity-candidate.tap
             ${{ runner.temp }}/guardian-identity.json
+            ${{ runner.temp }}/identity-classification.tap
