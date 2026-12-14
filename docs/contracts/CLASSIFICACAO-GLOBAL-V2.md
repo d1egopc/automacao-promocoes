@@ -47,3 +47,40 @@ A configuração atual sanitizada dos dez destinos DiegoPC foi obtida pelo Audit
 Os dois débitos preexistentes foram confirmados pelo relatório CI 49359811122, ambos com fingerprints idênticos aos da base e ao CI anterior, sem novas falhas. O frontend passou no CI 49359863405. A rodada final inclui mais um teste de projeção nos destinos atuais, totalizando 272 no backend e cinco no frontend.
 
 A revisão global também cobriu as 25 publicações que mudaram entre categorias específicas. Corrigiu chuveiros eletrônicos desviados por cromado e panela de pressão elétrica confundida com utensílio passivo. A nova referência exige tratamento por eletrificação e conserva cada decisão revisada. Esta verificação é adicional ao conjunto de 255 saídas de Diversos. Total da suíte backend 273 testes.
+
+## Amostra produtiva de 25 registros e alimentação dos atributos — 14/12/2026
+
+Tarefa: validação integrada da Classificação Global V2 com os campos produtivos disponíveis.
+Área: classificação e normalização do importador.
+Risco: nível 3, transformação compartilhada no pipeline.
+Reversibilidade: delta Git isolado; não há mutação de dados produtivos.
+Contratos tocados: taxonomia, proveniência, isolamento, destinos e performance.
+Persistência/dados: preservação de atributos técnicos no metadata já existente, sem SQL ou migração.
+Performance: projeção de até 32 atributos, valores limitados; sem I/O ou consultas novas.
+Superfícies: helper funcional, normalizador existente, testes, documentação e CI-only.
+Capacidade mínima segura: revisão integrada de backend/frontend e invariantes comerciais.
+Justificativa: a normalização descartava campos técnicos do DTO antes da classificação/materialização.
+Condição para escalar: alteração de prova de identidade, elegibilidade, afiliação ou contrato comercial.
+Modo inicial: leitura e reprodução isolada, seguidas de correção focal.
+Rollback: nenhum deploy autorizado nesta rodada; G78 preservada.
+Arquivos permitidos: classificadores, normalizador, testes/fixtures e workflow CI existente.
+Áreas congeladas: Mensageiro G78, fila, TTL, fairness, ACK, preços, cupons, imagem, conversores e Maintenance.
+Decisão humana necessária: publicação coordenada continua pendente, sem merge das PRs #103 e #5.
+
+O proprietário forneceu uma leitura sanitizada de 25 registros, em seis IDs de marketplace. AWIN e KaBuM pertencem à mesma família comercial; não há amostra Magalu. Esta coleta contém somente os caminhos selecionados, não os payloads completos. Os 25 valores null em categoriaMarketplace não demonstram ausência de hierarquia em todos os caminhos.
+
+Consultas oficiais posteriores de jobs/ofertas, limitadas por ID, encontraram 13 retenções V2, duas retenções por expiração e dez ofertas em fila. Uma leitura de oferta falhou; a retenção correspondente foi comprovada pelo job, sem inventar o resultado ausente. Os oito títulos persistidos vazios estão retidos. Fila não comprova publicação ou ACK e o estado posterior não reconstrói o horário original.
+
+A sequência de código observada é adapter -> validação da prova de título/produto/ocorrência -> normalizarOfertaImportada -> gravarOfertaEngine -> Oferta Universal. Título do importador e ID isolado não substituem uma prova válida. Sem identidade suficiente, a normalização pode esvaziar o título e a categoria genérica antes de persistir a retenção. A Oferta Universal usa o título dessa oferta, portanto o vazio correspondente não demonstra corrupção de banco nem publicação sem identidade.
+
+A categoria bruta Amazon/Shopee/Mercado Livre é um placeholder no retorno dos importadores HTML atuais. O contrato já documenta essa limitação. Não é hierarquia oficial. AliExpress já extrai categoria/hierarquia em respostas oficiais aceitas e a transporta no produto e no campo categoriaMarketplace. A evidência em memória é selada; JSON persistido não recupera esse selo automaticamente.
+
+A reprodução na base G78 demonstrou perda de tipo/atributos fornecidos no nível superior do DTO mesmo com prova técnica válida. A candidata projeta somente campos técnicos limitados para metadata.produto antes da classificação, mantém marca/modelo como dados, normaliza atributos já disponíveis e conserva a evidência oficial validada no transporte e no metadata. Não cria prova ausente, não revalida JSON de cliente, não altera preço/cupom/imagem/link/âncora e não libera retenções.
+
+A materialização inicial também descartava o resultado funcional quando a categoria anterior era genérica e não havia divergência com categoria específica. O caminho passa a reutilizar a mesma decisão de alta confiança para categoria genérica. As proteções de título, segurança e categoria ancorada permanecem.
+
+Os dez casos pedidos pelo proprietário têm regressão permanente sanitizada. Chave para tubos e bits com encaixe/ponta são ferramentas por tipo; aparador de pelos é higiene pessoal; toalha de banho é utilidade doméstica. Marca ou modelo isolado não basta. Dolce Gabbana Light Blue sem tipo/hierarquia comprovada continua em Diversos. A candidata não infere perfume apenas por reconhecer o nome comercial. Os casos de pesca, Rexona, vestido, controle e teclados exercitam o diagnóstico do título do importador separadamente, sem promovê-lo a título autorizado.
+
+G78 e V2 recebem os mesmos campos em três modos explicitamente separados. No modo persistido disponível, Diversos passa de 12 para 9, com quatro mudanças. Por título persistido, 13 para 9. No diagnóstico isolado do importador, 11 para 8. Os oito títulos ausentes e o nome comercial sem tipo explicam as nove abstenções do modo persistido V2. Não são métricas de precisão populacional nem prova de elegibilidade.
+
+A revisão histórica continua com 139 Diversos entre 2.626 publicações, redução de 66,18% sobre 411. Os 255 casos retirados de Diversos e as 25 mudanças entre categorias específicas continuam passando. A validação visual em navegador usou o JSX e componentes reais do seletor em laboratório local isolado, com seleção total/limpeza, expansão, subcategoria sem pai, opt-in de secundárias, salvar e recarregar. A persistência visual foi local de laboratório; o contrato de configuração/API continua coberto pelos cinco testes frontend já aprovados. Não houve alteração de configuração produtiva.

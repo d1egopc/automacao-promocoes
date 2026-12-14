@@ -3,6 +3,26 @@
 const normalizar = value => typeof value === "string" || typeof value === "number"
   ? String(value).slice(0, 2400).replace(/([a-zà-ÿ])([A-ZÀ-Ý])/g,"$1 $2").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim() : "";
 const CAMPOS = new Set(["tipo", "tipo produto", "tipoproduto", "funcao", "finalidade", "material", "uso", "publico", "publico alvo", "genero", "conectividade", "padrao wifi", "padraowifi", "padrao wireless", "protocolo", "frequencia", "potencia rms", "potenciarms", "potencia", "portas", "tecnologia", "aplicacao"]);
+
+function camposClassificacaoProduto(produto = {}) {
+  const resultado = {};
+  for (const campo of ["marca","modelo","tipoProduto","descricao"]) {
+    if (typeof produto[campo] === "string" && produto[campo].trim()) {
+      resultado[campo] = produto[campo].trim().slice(0,campo==="descricao"?2400:240);
+    }
+  }
+  const entrada = produto.atributos || produto.attributes;
+  const itens = Array.isArray(entrada)
+    ? entrada.slice(0,32).map(item=>[item?.nome || item?.name || item?.id,item?.valor ?? item?.value_name ?? item?.value])
+    : entrada && typeof entrada==="object" ? Object.entries(entrada).slice(0,32) : [];
+  const atributos = itens.filter(([nome,valor])=>CAMPOS.has(normalizar(nome)) &&
+    (typeof valor==="string" || typeof valor==="number")).map(([nome,valor])=>({
+      nome:String(nome).slice(0,80),valor:String(valor).slice(0,240)
+    }));
+  if (atributos.length) resultado.atributos=atributos;
+  return resultado;
+}
+
 function extrairFatosFuncionais(oferta = {}, tituloNormalizado) {
   const produto = oferta.metadata?.produto || oferta.raw?.metadata?.produto || {};
   const titulo = normalizar(oferta.titulo || oferta.nome || oferta.raw?.titulo || tituloNormalizado || "").slice(0,1200);
@@ -27,6 +47,10 @@ function extrairFatosFuncionais(oferta = {}, tituloNormalizado) {
 // O título é normalizado pelo chamador. A finalidade só vale para o objeto
 // qualificado; "capa para Galaxy Watch" não herda a natureza do relógio.
 const FAMILIAS_CONTEXTUAIS = [
+  ["Ferramentas", "ferramentas_manuais", "ferramenta_de_aperto_tubos", /\bchaves? para tubos?\b/],
+  ["Ferramentas", "ferramentas_manuais", "ponta_de_aperto_identificada", /\bbits? phillips\b.*\b(?:encaixe|ponta|ph[0-9])\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "aparador_higiene_pessoal", /\baparador(?:es)? de (?:pelos|barba)\b/],
+  ["Casa, Móveis e Decoração", "cama_mesa_e_banho", "toalhas_de_banho", /^(?:(?:kit|jogo|conjunto) (?:de )?\d*\s*)?toalhas? de banho\b/],
   ["Eletroportáteis", "preparo_alimentos", "panela_eletrica", /^panela (?:de )?(?:pressao )?eletrica\b/],
   ["Casa, Móveis e Decoração", "organizacao_e_mobiliario", "armazenamento_domestico", /\b(?:sacos a vacuo|conjunto \d+ cadeiras)\b/],
   ["Casa, Móveis e Decoração", "decoracao", "decoracao_natalina", /\barvore (?:de )?natal nevada\b/],
@@ -101,6 +125,7 @@ const FAMILIAS_CONTEXTUAIS = [
 ];
 
 const nomesSubcategorias = {
+  cama_mesa_e_banho: "Cama, mesa e banho",
   decoracao: "Decoração", banheiro: "Banheiro", impressao: "Impressão", esportes_aquaticos: "Esportes aquáticos",
   fraldas: "Fraldas", blocos_de_montar: "Blocos de montar", comunicacao_e_seguranca: "Comunicação e segurança", seguranca_residencial: "Segurança residencial",
   medicao_e_marcenaria: "Medição e marcenaria", organizacao_e_mobiliario: "Organização e mobiliário", higiene_pet: "Higiene animal", cuidados_capilares: "Cuidados capilares", suplementos: "Suplementos", equipamentos_treino: "Equipamentos de treino", livros: "Livros", material_artistico: "Material artístico", jogos: "Jogos", jogos_de_mesa: "Jogos de mesa", iluminacao_decorativa: "Iluminação decorativa", rede: "Rede", acessorios_pesca: "Acessórios de pesca",
@@ -290,4 +315,4 @@ function avaliarNaturezaFuncional(oferta = {}, tituloNormalizado) {
   const [[categoria,motivo]]=categorias;
   return {categoria,motivo,fontes:fatos.fontes};
 }
-module.exports={avaliarContextoFuncional,idSubcategoria,taxonomiaContextual,familiaContextual,avaliarFamiliaFuncional,avaliarNaturezaFuncional,extrairFatosFuncionais};
+module.exports={camposClassificacaoProduto,avaliarContextoFuncional,idSubcategoria,taxonomiaContextual,familiaContextual,avaliarFamiliaFuncional,avaliarNaturezaFuncional,extrairFatosFuncionais};

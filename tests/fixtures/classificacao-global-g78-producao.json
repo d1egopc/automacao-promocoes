@@ -1,0 +1,808 @@
+{
+  "source": "Consulta root fornecida pelo proprietário, READ ONLY DiegoPC, 2026-12-14T20:59:01.307Z",
+  "limitations": [
+    "A coleta não inclui status, motivos, provas completas de identidade nem atributos fora dos caminhos consultados.",
+    "Ausência de fila não comprova retenção ou inelegibilidade.",
+    "Oficial null em um caminho não comprova ausência global de categoria.",
+    "Estados consultados posteriormente por Audit oficial, não reconstrução temporal do momento original. Fila não equivale a ACK."
+  ],
+  "rows": [
+    {
+      "marketplace": "amazon",
+      "job": "1584423",
+      "offer": "349131",
+      "title": "Óleo Capilar Oil Reflections Wella Professionals 100ml",
+      "storedCategory": "Perfumaria, Farmácia e Beleza",
+      "importer": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "universal": {
+        "titulo": "Óleo Capilar Oil Reflections Wella Professionals 100ml",
+        "idExterno": "B07Y1T5YZ2"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "sem_melhoria_financeira_janela_2h"
+        },
+        "offers": {
+          "unavailable": true
+        }
+      }
+    },
+    {
+      "marketplace": "amazon",
+      "job": "1584385",
+      "offer": "349087",
+      "title": "Payot Sabonete Higienizante Acnederm 210ml",
+      "storedCategory": "Perfumaria, Farmácia e Beleza",
+      "importer": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "universal": {
+        "titulo": "Payot Sabonete Higienizante Acnederm 210ml",
+        "idExterno": "B07KJPYCN3"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "queueUniversal": {
+        "titulo": "Payot Sabonete Higienizante Acnederm 210ml",
+        "idExterno": "B07KJPYCN3"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "amazon",
+      "job": "1584295",
+      "offer": "349056",
+      "title": "Hemmer Maionese 930g",
+      "storedCategory": "Alimentos e Mercearia",
+      "importer": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "universal": {
+        "titulo": "Hemmer Maionese 930g",
+        "idExterno": "B08KHR5B5Y"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "queueUniversal": {
+        "titulo": "Hemmer Maionese 930g",
+        "idExterno": "B08KHR5B5Y"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "amazon",
+      "job": "1583482",
+      "offer": "348654",
+      "title": "CHAVE PARA TUBOS DE ALUMíNIO 10 POLEGADAS",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "universal": {
+        "titulo": "CHAVE PARA TUBOS DE ALUMíNIO 10 POLEGADAS",
+        "idExterno": "B0B7RR2XVH"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "queueUniversal": {
+        "titulo": "CHAVE PARA TUBOS DE ALUMíNIO 10 POLEGADAS",
+        "idExterno": "B0B7RR2XVH"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "amazon",
+      "job": "1581931",
+      "offer": "348055",
+      "title": null,
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "universal": {},
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "amazon",
+      "job": "1581502",
+      "offer": "348210",
+      "title": "Livro: O Pequeno Príncipe - Edição de Luxo Almofadada Capa Dura",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Produto Amazon",
+        "categoria": "Amazon"
+      },
+      "universal": {
+        "titulo": "Livro: O Pequeno Príncipe - Edição de Luxo Almofadada Capa Dura",
+        "idExterno": "[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "retida",
+          "reason": "captura_expirada_pos_classificacao"
+        }
+      }
+    },
+    {
+      "marketplace": "mercadolivre",
+      "job": "1584453",
+      "offer": "349103",
+      "title": "Aparador De Pelos Multigroom 8 em 1 Philips",
+      "storedCategory": "Casa, Móveis e Decoração",
+      "importer": {
+        "titulo": "Aparador De Pelos Multigroom 8 em 1 Philips",
+        "nome": "Aparador De Pelos Multigroom 8 em 1 Philips",
+        "categoria": "Casa, Móveis e Decoração"
+      },
+      "universal": {
+        "titulo": "Aparador De Pelos Multigroom 8 em 1 Philips"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "mercadolivre_identidade_nao_confirmada"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "mercadolivre_identidade_nao_confirmada"
+        }
+      }
+    },
+    {
+      "marketplace": "mercadolivre",
+      "job": "1584452",
+      "offer": "349108",
+      "title": "Kit 4 Toalhas de Banho Gigante",
+      "storedCategory": "Casa, Móveis e Decoração",
+      "importer": {
+        "titulo": "Kit 4 Toalhas de Banho Gigante",
+        "nome": "Kit 4 Toalhas de Banho Gigante",
+        "categoria": "Diversos"
+      },
+      "universal": {
+        "titulo": "Kit 4 Toalhas de Banho Gigante",
+        "idExterno": "MLB8012747624"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "sem_melhoria_financeira_janela_2h"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "sem_melhoria_financeira_janela_2h"
+        }
+      }
+    },
+    {
+      "marketplace": "mercadolivre",
+      "job": "1584445",
+      "offer": "349113",
+      "title": "Bermuda Trifil Original Lupo",
+      "storedCategory": "Roupas e Moda Masculina",
+      "importer": {
+        "titulo": "Bermuda Trifil Original Lupo",
+        "nome": "Bermuda Trifil Original Lupo",
+        "categoria": "Roupas e Moda Masculina"
+      },
+      "universal": {
+        "titulo": "Bermuda Trifil Original Lupo"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "radar_preco_original_nao_comprovado"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "radar_preco_original_nao_comprovado"
+        }
+      }
+    },
+    {
+      "marketplace": "mercadolivre",
+      "job": "1584444",
+      "offer": "349116",
+      "title": "",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Linha De Pesca Multifilamento 300m Pe 8 Fios Sougayilang",
+        "nome": "Linha De Pesca Multifilamento 300m Pe 8 Fios Sougayilang",
+        "categoria": "Pesca e Camping",
+        "produtoId": "MLB4187200409"
+      },
+      "universal": {
+        "idExterno": "MLB4187200409"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "mercadolivre_identidade_nao_confirmada"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "mercadolivre_identidade_nao_confirmada"
+        }
+      }
+    },
+    {
+      "marketplace": "mercadolivre",
+      "job": "1584399",
+      "offer": "349065",
+      "title": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+        "nome": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+        "categoria": "Diversos"
+      },
+      "universal": {
+        "titulo": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+        "idExterno": "MLB4471900581"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+        "nome": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+        "categoria": "Diversos"
+      },
+      "queueUniversal": {
+        "titulo": "Pano para limpeza Kers 90X60 flanela cinza pacote x 2",
+        "idExterno": "MLB4471900581"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "mercadolivre",
+      "job": "1584302",
+      "offer": "349039",
+      "title": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+        "nome": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+        "categoria": "Diversos"
+      },
+      "universal": {
+        "titulo": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+        "idExterno": "MLB18095954"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+        "nome": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+        "categoria": "Diversos"
+      },
+      "queueUniversal": {
+        "titulo": "Dolce Gabbana Light Blue Masc 40ml Volume da unidade 40 mL",
+        "idExterno": "MLB18095954"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "shopee",
+      "job": "1584378",
+      "offer": "349091",
+      "title": null,
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Bits Phillips, Encaixe 1/4 Pol, Comprimento 25 Mm, Ponta 3/16 Pol. Ph1, Aco S2, 10 Pcs//gross",
+        "categoria": "Shopee",
+        "produtoId": "353039989/[id]"
+      },
+      "universal": {
+        "idExterno": "353039989/[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "shopee",
+      "job": "1584371",
+      "offer": "349095",
+      "title": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+      "storedCategory": "Periféricos",
+      "importer": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "categoria": "Shopee",
+        "produtoId": "564780452/[id]"
+      },
+      "universal": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "idExterno": "564780452/[id]"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "categoria": "Shopee",
+        "produtoId": "564780452/[id]"
+      },
+      "queueUniversal": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "idExterno": "564780452/[id]"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "shopee",
+      "job": "1584349",
+      "offer": "349096",
+      "title": "",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Kit 2 Desodorante Rexona Feminino Clinical 58Gr Creme Classic",
+        "categoria": "Shopee",
+        "produtoId": "[id]/[id]"
+      },
+      "universal": {
+        "idExterno": "[id]/[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "titulo_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "titulo_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "shopee",
+      "job": "1584348",
+      "offer": "349138",
+      "title": "",
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Vestido Dress Liso Macaquinho  Curto  Festa Rodeio Feminino Shot Saia  Noite Balada",
+        "categoria": "Shopee",
+        "produtoId": "[id]/[id]"
+      },
+      "universal": {
+        "idExterno": "[id]/[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "titulo_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "titulo_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "shopee",
+      "job": "1584288",
+      "offer": "349060",
+      "title": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+      "storedCategory": "Periféricos",
+      "importer": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "categoria": "Shopee",
+        "produtoId": "564780452/[id]"
+      },
+      "universal": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "idExterno": "564780452/[id]"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "categoria": "Shopee",
+        "produtoId": "564780452/[id]"
+      },
+      "queueUniversal": {
+        "titulo": "Monitor Gamer Curvo AOC AGON QUAD 34\" Ultrawide WQHD 180Hz 0,5ms Base Ajustável U34G4C",
+        "idExterno": "564780452/[id]"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "shopee",
+      "job": "1584132",
+      "offer": "348981",
+      "title": "Jogo 4 Pneus 175/75 R13 Compasal Blazer HP 84T Aro 13 Novos",
+      "storedCategory": "Automotivo",
+      "importer": {
+        "titulo": "Jogo 4 Pneus 175/75 R13 Compasal Blazer HP 84T Aro 13 Novos",
+        "categoria": "Shopee",
+        "produtoId": "234345625/[id]"
+      },
+      "universal": {
+        "titulo": "Jogo 4 Pneus 175/75 R13 Compasal Blazer HP 84T Aro 13 Novos",
+        "idExterno": "234345625/[id]"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Jogo 4 Pneus 175/75 R13 Compasal Blazer HP 84T Aro 13 Novos",
+        "categoria": "Shopee",
+        "produtoId": "234345625/[id]"
+      },
+      "queueUniversal": {
+        "titulo": "Jogo 4 Pneus 175/75 R13 Compasal Blazer HP 84T Aro 13 Novos",
+        "idExterno": "234345625/[id]"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "aliexpress",
+      "job": "1564894",
+      "offer": "343456",
+      "title": null,
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Controle Sem Fio 8BitDo 2.4G Ultimate 2 com Joystick de Efeito Hall para PC Windows 10/11 e Jogos Android Verde",
+        "categoria": "Eletrônicos",
+        "produtoId": 1005012402759390
+      },
+      "universal": {
+        "idExterno": "[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "aliexpress",
+      "job": "1564873",
+      "offer": "343450",
+      "title": null,
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Teclado Mecânico Gamer Akko TAC75 HE com Switches Magnéticos 75% com Fio 8K RT0.005mm RGB",
+        "categoria": "Computador e escritório",
+        "produtoId": 1005012078317441
+      },
+      "universal": {
+        "idExterno": "[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "aliexpress",
+      "job": "1564823",
+      "offer": "343439",
+      "title": "Monitor Portátil ARZOPA Z1FC 16.1\" Full HD 144Hz IPS 100% sRGB Tipo C",
+      "storedCategory": "Computadores e Notebook",
+      "importer": {
+        "titulo": "Produto AliExpress",
+        "categoria": "AliExpress"
+      },
+      "universal": {
+        "titulo": "Monitor Portátil ARZOPA Z1FC 16.1\" Full HD 144Hz IPS 100% sRGB Tipo C"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "aliexpress_imagem_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "aliexpress_imagem_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "aliexpress",
+      "job": "1564816",
+      "offer": "343427",
+      "title": null,
+      "storedCategory": "Diversos",
+      "importer": {
+        "titulo": "Teclado Akko 5087 V3 HE com Interruptor Magnético, Acionamento Rápido de 0,005mm, 8K ARGB, USB Tipo-C/2.4g/BT Sem Fio, Teclado Gamer Personalizado com 88 Teclas",
+        "categoria": "Computador e escritório",
+        "produtoId": 1005011819697704
+      },
+      "universal": {
+        "idExterno": "[id]"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        },
+        "offers": {
+          "status": "retida_v2",
+          "reason": "radar_titulo_operacional_ou_ausente"
+        }
+      }
+    },
+    {
+      "marketplace": "aliexpress",
+      "job": "1564271",
+      "offer": "343129",
+      "title": "Cusu ram ddr4 8gb 16gb de memória 3200mhz 3600mhz ddr5 5600mhz 6400mhz desktop ram 288pin udimm para placa-mãe intel amd",
+      "storedCategory": "Gamer e Hardware",
+      "importer": {
+        "titulo": "Cusu ram ddr4 8gb 16gb de memória 3200mhz 3600mhz ddr5 5600mhz 6400mhz desktop ram 288pin udimm para placa-mãe intel amd",
+        "categoria": "Computador e escritório",
+        "produtoId": 1005007871648778
+      },
+      "universal": {
+        "titulo": "Cusu ram ddr4 8gb 16gb de memória 3200mhz 3600mhz ddr5 5600mhz 6400mhz desktop ram 288pin udimm para placa-mãe intel amd",
+        "idExterno": "[id]"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Cusu ram ddr4 8gb 16gb de memória 3200mhz 3600mhz ddr5 5600mhz 6400mhz desktop ram 288pin udimm para placa-mãe intel amd",
+        "categoria": "Computador e escritório",
+        "produtoId": 1005007871648778
+      },
+      "queueUniversal": {
+        "titulo": "Cusu ram ddr4 8gb 16gb de memória 3200mhz 3600mhz ddr5 5600mhz 6400mhz desktop ram 288pin udimm para placa-mãe intel amd",
+        "idExterno": "[id]"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    },
+    {
+      "marketplace": "kabum",
+      "job": "1583971",
+      "offer": "349139",
+      "title": "Monitor Gamer ASUS ROG Strix XG27ACS",
+      "storedCategory": "Periféricos",
+      "importer": {
+        "titulo": "Monitor Gamer ASUS ROG Strix XG27ACS",
+        "categoria": "Gamer e Hardware",
+        "produtoId": "626864"
+      },
+      "universal": {
+        "titulo": "Monitor Gamer ASUS ROG Strix XG27ACS",
+        "idExterno": "626864"
+      },
+      "official": null,
+      "queueProduct": null,
+      "queueUniversal": null,
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "retida",
+          "reason": "captura_expirada_pos_classificacao"
+        }
+      }
+    },
+    {
+      "marketplace": "awin",
+      "job": "1583985",
+      "offer": "348871",
+      "title": "Monitor ASUS TUF 27&quot; QHD 255Hz",
+      "storedCategory": "Gamer e Hardware",
+      "importer": {
+        "titulo": "Monitor ASUS TUF 27&quot; QHD 255Hz",
+        "categoria": "Gamer e Hardware",
+        "produtoId": "1017203"
+      },
+      "universal": {
+        "titulo": "Monitor ASUS TUF 27&quot; QHD 255Hz",
+        "idExterno": "1017203"
+      },
+      "official": null,
+      "queueProduct": {
+        "titulo": "Monitor ASUS TUF 27&quot; QHD 255Hz",
+        "categoria": "Gamer e Hardware",
+        "produtoId": "1017203"
+      },
+      "queueUniversal": {
+        "titulo": "Monitor ASUS TUF 27&quot; QHD 255Hz",
+        "idExterno": "1017203"
+      },
+      "queueOfficial": null,
+      "observed": {
+        "jobs": {
+          "status": "oferta_criada",
+          "reason": "oferta_criada"
+        },
+        "offers": {
+          "status": "fila",
+          "reason": "adicionada_fila"
+        }
+      }
+    }
+  ]
+}
