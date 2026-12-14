@@ -361,9 +361,9 @@ function cupomFinal(oferta = {}, textoOriginal = "") {
     oferta.cupom
   ];
   const candidatos = normalizarCuponsSemanticos(fontes);
-  return candidatos.find(cupom =>
+  return candidatos.filter(cupom =>
     cupomTemProvenienciaExplicita(cupom, oferta, textoOriginal)
-  ) || "";
+  ).join(" ou ");
 }
 
 function beneficioSeguro(valor = "", cupom = "", instrucao = "") {
