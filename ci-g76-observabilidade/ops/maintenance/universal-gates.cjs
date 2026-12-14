@@ -179,7 +179,13 @@ function createGateHost(config,baseHost=createDockerHost(config),invoke=cp.spawn
    else {ok(allowNoChange||fingerprint(current)!==fingerprint(desired),'gate_no_change');healthy(ctx,before,current,integrityOnly);}
    return {before,raw,next};
   },
-  health(op,desired,integrityOnly=false){managedKeys=keysFor(desired);ok(fingerprint(hashes())===fingerprint(op.before.composeHashes),'gate_compose_bytes_changed');healthy(context(),op.before,desired,integrityOnly);},
+  health(op,desired,integrityOnly=false){
+   const start=process.hrtime.bigint();
+   const allowed=['gate_compose_bytes_changed','gate_backend_not_unique','gate_backend_unhealthy','gate_postgres_unhealthy','gate_protected_drift','gate_env_not_applied','gate_running_compose_drift','gate_running_image_changed','gate_image_unpinned','gate_container_image_ref_changed','gate_image_inspect_mismatch','gate_image_label_drift','gate_compose_selection_changed','gate_host_failed','gate_host_timeout','gate_http_unhealthy'];
+   const record=(result,reason)=>{observations.push({gate:'continuidade',esperado:'aprovado',encontrado:result==='aprovado'?'aprovado':reason,resultado:result,duracaoMs:Number((process.hrtime.bigint()-start)/1000000n),motivo:result==='falha'?reason:null});if(observations.length>32)observations.shift();};
+   try{managedKeys=keysFor(desired);ok(fingerprint(hashes())===fingerprint(op.before.composeHashes),'gate_compose_bytes_changed');healthy(context(),op.before,desired,integrityOnly);record('aprovado',null);}
+   catch(e){record('falha',allowed.includes(e.maintenanceReason)?e.maintenanceReason:'falha_nao_identificada');throw e;}
+  },
   recoveryCheck(op){
    managedKeys=keysFor(op.before.flags);
    ok(envFile()===op.before.envFile&&fingerprint(hashes())===fingerprint(op.before.composeHashes),'gate_compose_or_path_changed');

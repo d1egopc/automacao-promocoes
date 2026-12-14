@@ -52,3 +52,9 @@ test('health registra HTTP 503 sanitizado sem modificar decisão do gate',t=>{
  a.equal(http.gate,'http_local');a.equal(http.encontrado,'http_503');a.equal(http.resultado,'falha');a.equal(http.motivo,'gate_http_unhealthy');
  a.doesNotMatch(JSON.stringify(rows),/fixture-only|SECRET|http:\/\//);
 });
+test('gate de continuidade identifica falha sem alterar decisão operacional',t=>{
+ const f=fixture(t),before=f.host.read(),op={id:crypto.randomUUID(),generation:53,epoch:g.EPOCH,before};f.setOp(op);f.host.takeGateObservations();f.fault.http=true;
+ a.throws(()=>f.host.health(op,before.flags),/gate_http_unhealthy/);
+ const events=f.host.takeGateObservations(),end=events.at(-1);
+ a.equal(end.gate,'continuidade');a.equal(end.esperado,'aprovado');a.equal(end.encontrado,'gate_http_unhealthy');a.equal(end.resultado,'falha');a.ok(end.duracaoMs>=0);
+});
