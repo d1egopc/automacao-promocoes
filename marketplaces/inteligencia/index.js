@@ -1700,24 +1700,7 @@ function normalizarTexto(valor = "") {
 }
 
 function detectarCategoriaGlobal(oferta = {}) {
-  const texto = normalizarTexto(
-    `${oferta.titulo || oferta.nome || ""} ${oferta.categoria || ""}`
-  );
-
-  for (const [categoria, buscas] of Object.entries(BUSCAS_GLOBAIS || {})) {
-    const bate = buscas.some(termo => {
-      const termoLimpo = normalizarTexto(termo)
-        .replace("promocao", "")
-        .replace("oferta", "")
-        .trim();
-
-      return termoLimpo && texto.includes(termoLimpo.split(" ")[0]);
-    });
-
-    if (bate) return categoria;
-  }
-
-  return oferta.categoria || "geral";
+  return classificarCategoriaOferta(oferta);
 }
 
 //================= FUNCAO REGISTRA CUPOM =======================

@@ -10,7 +10,7 @@
     "151":"Casa, Móveis e Decoração", "171":"Casa, Móveis e Decoração"
   },
   "excluded": {"164":"Instrução de interface, não identidade de produto; não contar como erro de classificação."},
-  "additionalSpecific": {"18":"Iluminação e Elétrica", "24":"Iluminação e Elétrica", "36":"Roupas e Moda Feminina"},
+  "additionalSpecific": {"18":"Iluminação e Elétrica", "24":"Pesca e Camping", "36":"Roupas e Moda Feminina"},
   "pending": {
     "6":"Alvo sem modalidade comprovada na taxonomia; não inferir pesca.",
     "8":"Alvo sem modalidade comprovada; não classificar pela marca.",

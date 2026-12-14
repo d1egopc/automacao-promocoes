@@ -250,8 +250,8 @@ try {
   );
   assert.strictEqual(
     classificarCategoriaOferta({ titulo: "Ketchup Tradicional", categoria: "Limpeza" }),
-    "Limpeza",
-    "categoria declarada válida deve vencer identidade quando não há termo explícito"
+    "Alimentos e Mercearia",
+    "identidade culinária explícita corrige categoria declarada contraditória na V2"
   );
 
   assert.strictEqual(

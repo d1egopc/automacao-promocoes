@@ -1,7 +1,7 @@
 let categoriasDestinos = {};
 const { removerMencoesVibradorIndustrial, avaliarSegurancaPublicacao } =
   require("../../modules/inteligencia-universal/foundation-v1.service");
-const { avaliarFamiliaFuncional, avaliarNaturezaFuncional } = require("./evidencia-funcional");
+const { avaliarContextoFuncional, avaliarFamiliaFuncional, avaliarNaturezaFuncional } = require("./evidencia-funcional");
 
 try {
   ({ CATEGORIAS_DESTINOS: categoriasDestinos = {} } = require("./categorias-destinos"));
@@ -844,7 +844,7 @@ function finalidadePesqueiraExplicita(titulo) {
   // Identidade e finalidade no produto; origem, loja e workspace não são prova.
   // Vara técnica exige comprimento E libragem, sem depender de marca/modelo.
   if (/\bvaras?\b/.test(titulo) &&
-      /\b\d+(?: \d+)? ?(?:m|mts|metros|cm)\b/.test(titulo) && /\b\d+ ?lbs?\b/.test(titulo) &&
+      /\b\d+(?: \d+)? ?(?:m|mt|mts|metros|cm)\b/.test(titulo) && /\b\d+ ?lbs?\b/.test(titulo) &&
       !/\b(?:cortina|rosqueada|roscada|rosca|aterramento|solda|academia|musculacao|capa|suporte|camisa|camiseta|brinquedo|manual)\b/.test(titulo)) return "vara_tecnica_comprimento_libragem";
   // Ração para nutrição/criação continua Pet. Pesqueiro sozinho não prova isca.
   if (/\bracao\b/.test(titulo) && /\bpesca\b/.test(titulo) &&
@@ -874,11 +874,12 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
   const oficial = categoriaMarketplaceComprovada(oferta);
   const declarada = categoriaDeclaradaValida(oferta);
   let categoria = "", motivo = "natureza_produto_explicita", finalidadePesca = "", funcional = null;
+  const jogoFamiliar = /\bjogo de (?:cartas|tabuleiro)\b/.test(titulo) && /\b(?:familia|jogadores|anos)\b/.test(titulo);
   const mencaoIndustrial = removerMencoesVibradorIndustrial(titulo) !== titulo;
   const conflitoIndustrial = mencaoIndustrial && !avaliarSegurancaPublicacao({ ...oferta, titulo }).ok;
   if (oficial?.adulto || conflitoIndustrial ||
       /\b(?:sex shop|vibrador(?:es)?|dildos?|masturbador(?:es)?|estimulador sexual|eroticos?|eroticas?)\b/.test(removerMencoesVibradorIndustrial(titulo)) ||
-      (/\badultos?\b/.test(titulo) && (/\b(?:infantil|bebe|juvenil|crianca|meninos?|meninas?)\b/.test(titulo) ||
+      (!jogoFamiliar && /\badultos?\b/.test(titulo) && (/\b(?:infantil|bebe|juvenil|crianca|meninos?|meninas?)\b/.test(titulo) ||
         [CATEGORIA.bebes, CATEGORIA.infantil, CATEGORIA.brinquedos].includes(oficial?.categoria || declarada)))) {
     categoria = CATEGORIA.diversos;
     motivo = "conteudo_adulto_sem_categoria_habilitada";
@@ -909,7 +910,7 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
       /\b(?:feminina|feminino|mulher)\b/.test(textoVestuario)) {
     categoria = CATEGORIA.modaFeminina;
     motivo = "vestuario_com_publico_feminino_explicito";
-  } else if ((funcional = avaliarNaturezaFuncional(oferta, titulo))) {
+  } else if ((funcional = avaliarContextoFuncional(oferta, titulo) || avaliarNaturezaFuncional(oferta, titulo))) {
     categoria = funcional.categoria;
     motivo = funcional.motivo;
   } else if (/\b(?:calcas?|camisas?|camisetas?|bermudas?|shorts?)\b/.test(titulo) && /\bpesca\b/.test(titulo)) {
@@ -977,7 +978,7 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
     return { categoria: final, origem: categoria && !oficial?.adulto ? "identidade_produto" : "marketplace_oficial",
       fonteEvidencia: categoria && !oficial?.adulto ? funcional ? "campos_funcionais_disponiveis" : "titulo_tipo_modelo" : oficial.fonte,
       motivo: categoria ? motivo : oficial.conflito ? "tipo_hierarquia_divergentes" : "hierarquia_oficial_mapeada", confianca: final === CATEGORIA.diversos ? "baixa" : "alta",
-      divergencia, baixaConfianca: final === CATEGORIA.diversos,
+      divergencia, ...(funcional?.subcategoria && funcional.categoria === final ? { subcategoria: funcional.subcategoria, categoriasSecundarias: funcional.categoriasSecundarias, fontes: funcional.fontes } : {}), baixaConfianca: final === CATEGORIA.diversos,
       ...(funcional || finalidadePesca ||
         ["finalidade_pesqueira_explicita_no_vestuario", "vestuario_com_publico_infantil_explicito",
           "vestuario_com_publico_masculino_explicito", "vestuario_com_publico_feminino_explicito"].includes(motivo) ||

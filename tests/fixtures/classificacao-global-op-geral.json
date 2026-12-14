@@ -1,0 +1,478 @@
+[
+  {
+    "id": "0006db992731b00aed205f57bf3d722d373bde6c391a5262f03647775287b6c5",
+    "market": "Mercado Livre",
+    "title": "Vara Para Molinete Maruri Venera (1,91m) 5-10lbs Inteiriça",
+    "expected": "Pesca e Camping",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0021f031164ce301b03ee28aeaf70cee17c8f3ab44418e4d6c48bd4d163accae",
+    "market": "Mercado Livre",
+    "title": "Serra Mármore Makita 1300W",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "00313e5e93c0c2aea365d42098962c0298241b245f7b72b515a6fd1c5c796e51",
+    "market": "Mercado Livre",
+    "title": "Versace EAU Fraiche (200ml)",
+    "expected": "Perfumaria, Farmácia e Beleza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "008c613ff0e1777d3af9529e6051bd2a1fdedb8a72a13cb7162a76b199451077",
+    "market": "Mercado Livre",
+    "title": "MARTELETE PERFURADOR ROMPEDOR PROFESSIONAL 1300W 2.8J 26MM SDS PLUS 60HZ HANABI",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "00a0e959f664f3e470a40bb0516a292cae36e16b932722647b7ac8eaa9a2e21e",
+    "market": "Shopee",
+    "title": "NESCAFÉ DOLCE GUSTO Espresso 10 cápsulas",
+    "expected": "Alimentos e Mercearia",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "00a5a29d1cb9f1b78c9520442f7d102e609ed31b38489331ea44032cfa89bbac",
+    "market": "Amazon",
+    "title": "Máscara de Tratamento Elseve L'Oréal Paris Colágeno Encorpador 300g",
+    "expected": "Perfumaria, Farmácia e Beleza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "00e0feb2a5ca761591470f468c886d516315b9ced4e97de0a5929291507d2c54",
+    "market": "Amazon",
+    "title": "Caixa de Som Bluetooth Portátil JBL Go Essential 2, Preto",
+    "expected": "Audio TV",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "00e33fb431fbb172068706cc585da1b6607ae5fd5cefb0938f3b3ef475cb8b21",
+    "market": "Shopee",
+    "title": "Smart TV LG 65\" 4K UHD HDR10 NanoCell AI 65UN85CBPSA.BWZ",
+    "expected": "Audio TV",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "010e5b5a76b5cc600efa8256d127ec451bde97e0129a9a7e1663b5d83a3286e3",
+    "market": "Mercado Livre",
+    "title": "Kit 2 Refletor Holofote Super Led Smd 300w Preto Ip67 Bivolt 6500k Cor",
+    "expected": "Iluminação e Elétrica",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0112d45fff3bca285c544be0c5a9bb96200db8f95f9c610a0d77ebfe1d567fff",
+    "market": "Mercado Livre",
+    "title": "Fechadura Intelbras FX 1500 Preto",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "019ef792ba806e4b5377dfc3d5a2a99fcb07bc82c264054234a0f9ae0963d0c8",
+    "market": "Mercado Livre",
+    "title": "Carretilha Marine Sports Liger Ac Drag 7kg - Esquerda",
+    "expected": "Pesca e Camping",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "01af9508b6470d122ca92f39033b83007b4e7e70cd675d8b5e2dd99f9d0879e0",
+    "market": "Amazon",
+    "title": "Limpador Perfumado Veja Águas Maranhenses, Água de Coco e Melão, 2L",
+    "expected": "Limpeza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "02618652cf061bf023b59eb648eb372f6c993a23d06414f7b6ba6e515d057bd2",
+    "market": "Mercado Livre",
+    "title": "Balança Digital Precisão 10kg Cozinha",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0299daa4712582ed8f5e263c643594b34ea8fcec416ca569c239586c8ab190dc",
+    "market": "Mercado Livre",
+    "title": "Celular Samsung Galaxy A17 5G Com IA, 128GB, 4GB Ram, Câm De 50mp, Tela De 6.7\", Nfc, Ip54 - Preto",
+    "expected": "Celulares e Smartphones",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "02bf2b31084cabe114d991c0beda6bdb0dfbe51fb9f212baccb7ffe5fef1a694",
+    "market": "Shopee",
+    "title": "Kit 3 Aditivo Combustivel Flex 250ml limpeza de bicos e sistema via tanque BraClean",
+    "expected": "Automotivo",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "030a0ef65b6a4d9117dc12f2abe27fea323376993239a603cf2c4449ba9ddcb7",
+    "market": "Mercado Livre",
+    "title": "Ar-condicionado Split 24.000 Btus Eos Frio",
+    "expected": "Climatização e Ventilação",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0399b6b43a69651a92e86c73709fd9e7f3e10360730a1d26febbae2f86ef58e8",
+    "market": "Mercado Livre",
+    "title": "Intelbras porteiro residencial ipr 1010 preto",
+    "expected": "Eletrônicos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "03bbaba2d3294fa521b19b45275f751622b9ef8fd621f56f4a2dc6d59f8514d9",
+    "market": "Amazon",
+    "title": "LYOR - Conjunto 3 Petisqueiras de Cerâmica Com Bandeja de Bambu 31 x 14,5 x 3,5Cm",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0402222264a98c13adbe9f706b620786a04216259d5b3b87f04f363bff176549",
+    "market": "Amazon",
+    "title": "Philco Mixer PMX1000 4 Lâminas Pro Maxx 2 e 1 500W 127V",
+    "expected": "Eletroportáteis",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "042313b0a50c5216b93436b84c37fdeabaf91595e4e9a080a456cbafda482fad",
+    "market": "Mercado Livre",
+    "title": "iPhone 17 AIR 5G 256GB - Loja Oficial",
+    "expected": "Celulares e Smartphones",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "049564908bf8f7c2ccd7d00d77328a5220a3775ca9e5b2a7f638a1868e6668b3",
+    "market": "Amazon",
+    "title": "Whisky Ballantine's Finest Blended Escocês - 1 Litro",
+    "expected": "Bebidas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "04f247e96b580ca616101a0e4fcb1af1e0eb715ae057d854a1986a6281fba6b7",
+    "market": "KaBuM",
+    "title": "Robô Aspirador e Passa Pano KABUM! smart K800 Pro",
+    "expected": "Eletroportáteis",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0506c80bf5609e99276b343ba0362dc913a4879604b556f9b8875cc454aa4d0d",
+    "market": "Amazon",
+    "title": "Duo Lábios Rosé Glow",
+    "expected": "Perfumaria, Farmácia e Beleza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "052a8ef662738f99a9951f854a3b0e4e0b7e80451c98813f462012ad0db9176a",
+    "market": "Mercado Livre",
+    "title": "12Pçs De Chave Boca E Estrela Combinada Aço",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "05603625f439681b8f3e380823d4cfb85d94ec1f0ddf197fac8b187f07a85d73",
+    "market": "Amazon",
+    "title": "Ketchup Hellmann's Supreme Zero 335g",
+    "expected": "Alimentos e Mercearia",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "05a1c3fec331a34bf4fa6b1bf2ee18ba52a1d95c7d6b6bbcdcba480118b34b0d",
+    "market": "Mercado Livre",
+    "title": "Bisglicinato De Zinco Nutrify Em Cápsula 60ml De 60 Un.",
+    "expected": "Esporte e Suplementos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "05a7bfe31852814aeb1153b0167f7ef04c0ee8377b05fc182564c204eb2c679c",
+    "market": "Amazon",
+    "title": "REAL STEEL MARTELO DE GRAFITE RIP CLAW 0502 567 G",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "067bd8c788e08516294aeecfb43eacbbf1f5d73a6b99c4d7ff91165b87448e34",
+    "market": "Mercado Livre",
+    "title": "Monitor Gamer LG UltraGear 27\" IPS 200Hz Full HD",
+    "expected": "Periféricos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0682d7f971849918049e584f1f0712ba77bac0589c38a417bcc8fa599f71438b",
+    "market": "Mercado Livre",
+    "title": "COQUETELEIRA / SHAKER Academia BPA Free - 600ml",
+    "expected": "Esporte e Suplementos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "06c4f28de8c2b78ecd89a6bfbaad7482abd8cb6a83eda8bd039c63e7f4acba2a",
+    "market": "Amazon",
+    "title": "CHAVE DE TORQUE VANQUISH, 40-220 IN.LB, 4.5-24.8 NM, 72 DENTES",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "071ba43dd73ed45d7eb73834370c4fc249d9b37312a33bd1f345d6ff2acfbae9",
+    "market": "Mercado Livre",
+    "title": "Kit 2 Refletor Holofote Super Led Smd 300w Preto Ip67 Bivolt 6500k Cor Da Luz Branco Frio Resistente",
+    "expected": "Iluminação e Elétrica",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "071ccd237cb90db3632c8fbbbeee01ca394180a2c13856d5aae332005b9e6b46",
+    "market": "Amazon",
+    "title": "Pack Nestlé Purina Friskies Ração Úmida Para Gatos Adultos Frango Ao Molho - Com 15 Sachês 85g",
+    "expected": "Pet Shop e Fazendinha",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "072b90113baa1c4599e28b46210405ee5edd47d4cef0f767def319e6b39af0bd",
+    "market": "Amazon",
+    "title": "Personal Papel Higiênico Vip Folha Tripla, 32 Rolos De 20M",
+    "expected": "Limpeza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "07d8077af1333a51a97f138b10711a1081b9c9950d6d09a6a92f399a0196f7b4",
+    "market": "Amazon",
+    "title": "WIHA CONJUNTO DE MICRO BROCAS GOBOX PRECISION 75958 PEçAS",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "082c683e57b0d57793d4bad5a05f24938bcf1b27f11677b5b87e5860d8beabb1",
+    "market": "Mercado Livre",
+    "title": "Impressora Multifuncional HP DeskJet Ink Advantage 2975 Colorida 1 USB 2.0 de alta velocidade Wi-Fi de banda dupla - 100 a 240 VCA - AJ4Y4A#AK4",
+    "expected": "Periféricos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "095187ac9f4522c88b6051c39e2cbaf623165a42e1bd90108e87e1250219b002",
+    "market": "Shopee",
+    "title": "Monitor TCL 25\" Gamer FHD QD MINI LED 300HZ HDR10 F-SYNC AJ ALTURA D-PORT 25G64",
+    "expected": "Periféricos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "09c983551f07e80b5b43d8cb23ef9f55bd90d531d5225bea30c9b4b68239debc",
+    "market": "Shopee",
+    "title": "Kit 4 Pneu Barum By Continental 175/65r14 82t Bravuris 5hm",
+    "expected": "Automotivo",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0ace62ecf823e224f15b12fb654e56431a92140a591d52b959a4baa89c42a707",
+    "market": "Mercado Livre",
+    "title": "Pré Treino Sem Cafeína Beast 300g",
+    "expected": "Esporte e Suplementos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0b4842d6f2c968664a32189bfee3362a186783268c2abdb49e89160e97e98382",
+    "market": "Mercado Livre",
+    "title": "Placa-Mãe MSI B840M Gaming WiFi 6E AM5 DDR5!",
+    "expected": "Gamer e Hardware",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0b76dc8475c3858b72e9e3e15498863c9cb6f50a4b697be53f01ced8836c286c",
+    "market": "Amazon",
+    "title": "EA Sports FC 27 - PlayStation 5",
+    "expected": "Games e Console",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0ba699ee4fcd777f44bedd461fd7703e532f7533ba7b64ff3dd6a84e0367dd94",
+    "market": "Amazon",
+    "title": "POWERBUILT 644998 CHAVE DE TORQUE MICRôMETRO DRIVE CLICK 644998",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0dd1bb99f5235ce2eff3af143455cd4e9c8015bd9f8771c63615af4b98ec1ec6",
+    "market": "Amazon",
+    "title": "MamyPoko Fralda-Calça Superproteção M 34 Unidades",
+    "expected": "Bebês e Acessórios",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0e5c38f6de9c6ca9fec476687512ac71208b5623a8dca30b4abdf592c3b52e84",
+    "market": "Amazon",
+    "title": "Placa De Vídeo Asus Geforce RTX 5060 Dual, 8GB, GDDR7, Oc, PCie 5.0, Dlss4, Ray Tracing, 90YV0PS0-M0NA00",
+    "expected": "Gamer e Hardware",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "0f378a2a302769ab1e4936ed98242310e2205f0a9f85c3533f48f033ab4c6b54",
+    "market": "Mercado Livre",
+    "title": "Monitor 21.4 Acer 100hz Led Mk221q Bi",
+    "expected": "Computadores e Notebook",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "106728913925a950e7869d7adc1f1720cc7cb98bc4e074874c930bc1c3998fb9",
+    "market": "Amazon",
+    "title": "Jogo de Tabuleiro Banco Imobiliário Estrela, Realidade Aumentada",
+    "expected": "Brinquedos e Artigos Infantis",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "1070517c4990670e193a1bde2d81dfbaabde94164bafbecf122114eb15193443",
+    "market": "Amazon",
+    "title": "Drone DJI Mini 5 Pro Fly More Combo (Com Tela) BR - DJI067",
+    "expected": "Eletrônicos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "10714751c139d104876b07c8c36662e494d29f980422f0653f058abf83c73034",
+    "market": "Mercado Livre",
+    "title": "Extensão Elétrica 30 Metros Reforçada 3 Tomadas 10a 20a Bivolt",
+    "expected": "Iluminação e Elétrica",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "114b5ac97cd35f86b7a1e1b3fc1ecf200e2a3dabd48de857ecaf8ebbbd8d521e",
+    "market": "Amazon",
+    "title": "GENERAL TOOLS S477 CONJUNTO DE LIXAS DE AGULHA COM PADRãO SUíçO COM ALçA, CONJUNTO DE 3 LIXAS DE AGULHA COM ALçA",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "11c5eaa8db2c01c1ca1387da1065507e9879e20c440d03ddbbdc743c8d7c2d57",
+    "market": "Mercado Livre",
+    "title": "Popozuda Cream Creme Para Glúteos Mais Firmes Uniformes 200g Fragrância Floral",
+    "expected": "Perfumaria, Farmácia e Beleza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "11fbccf0e86fe3e803017cd35c83b1d01f4e242298cb214353d7b2e205e7525c",
+    "market": "Magalu",
+    "title": "Conjunto Potes Vidro Hermético",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "160e54b583da27188ecd66c0078933ca9e82a07f2cfb5795c5f5e4451b9c8c6b",
+    "market": "Amazon",
+    "title": "Fralda Turma da Mônica Baby Jumbo RN 36 Unidades",
+    "expected": "Bebês e Acessórios",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "161e0f384f384b4b11fc03c96cede5b656d51c2149489a532cf3a609f007af66",
+    "market": "Amazon",
+    "title": "Zeblaze Btalk 3 Pro Smart Watch (atender/fazer chamada), exibição HD de 1,43 \"AMOLED, IP68 impermeável 100 + modos esportivos Relógio de rastreador de fitness (Cinza)",
+    "expected": "Eletrônicos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "1672467a1ced96d2b6a2e6d5fd8ff773137d0667a037382cf54b4967b6df73e6",
+    "market": "Mercado Livre",
+    "title": "Vara Tambamax Albatroz 2,40mt Carbono 50lbs Pesqueiro Tamba Cinza-escuro Preto",
+    "expected": "Pesca e Camping",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "17263d466bbe97f934b206ef502cbde4602183bf4c543e5c7a247e1d8952df43",
+    "market": "Amazon",
+    "title": "PERFORMANCE TOOL MARTELO DE MADEIRA W1075, 227 G",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "17a2b8bd791acd7b000b94f53d14ae3ea3be2b8534a338a74d486a70d6814bea",
+    "market": "Mercado Livre",
+    "title": "Cabo de Rede Boyu Cell CAT6 30 Metros",
+    "expected": "Periféricos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "18b2c36b74d9e99fb6e2ad58d79ea5e525c16a67448bef872ac16e4ed860961d",
+    "market": "KaBuM",
+    "title": "Gabinete Gamer Rise Mode X4 Glass RGB",
+    "expected": "Gamer e Hardware",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "1aea2d90a05d27608e335390109a78612ee99149302a6422e6043fd34e3e1c63",
+    "market": "Amazon",
+    "title": "Headset Gamer Sem Fio Logitech G321, LIGHTSPEED, Bluetooth, Confortável, microfone 16 kHz, bateria de mais de 20 horas de duração. Compatível com PC, PS4, PS5, Nintendo Switch, Smartphone - Branco",
+    "expected": "Gamer e Hardware",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "1b26cb7e66f93c71ca838a78f19604f692daad085d04d236bd932881806b17c5",
+    "market": "Amazon",
+    "title": "Lava-Roupas em Pó Omo Puro Cuidado, 2kg",
+    "expected": "Limpeza",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "1d17c97ddc9658cc56cd5ad8bafff94274bbf433e52fbe0972e747fcd7949e3d",
+    "market": "AliExpress",
+    "title": "Controlador de interruptor sem fio GameSir Super Nova com estação de carregamento, joystick de efeito Hall para PC Nintendo Switch 2 Android Phone",
+    "expected": "Games e Console",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "1fc1b115b0e8df9f9371074cc34ed1b2181e94c71a4a01554d071312def223d4",
+    "market": "AliExpress",
+    "title": "Fone de Ouvido Sem Fio Baseus GH02 para Jogos com Microfone, Headphones Over-Ear Bluetooth 5.3, Driver de 40mm, Conexões 2.4G/Sem Fio/Cabo, Headsets RGB",
+    "expected": "Gamer e Hardware",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "226754ef4385a4fd4a6acc3bd692646500186ae279ff410e67fd2a75b3cdbcf8",
+    "market": "Amazon",
+    "title": "Kit com 5 Potes de Vidro Gato Panda, 640 ml, Retangular, com Tampa Hermética, Azul",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "23b3d6822d3a51688bf3ab3d189620e320a2751dd3895b653bf2b3a2b2cf41af",
+    "market": "Shopee",
+    "title": "Varal De Chão Roupa Calcinha Grade 3 Andares Dobrável Portátil",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "251af3d4a0fccc889b9f85920219671dfd644d7fccc36f6fa293cd7c337ff948",
+    "market": "Amazon",
+    "title": "LEGO Pokémon Venusaur, Charizard e Blastoise, Conjunto 72153 (6.838 Peças)",
+    "expected": "Brinquedos e Artigos Infantis",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "25902ec5a000bdf2ea46646243ee325cdbecfd972708846dca3a08b74a0afa6b",
+    "market": "Mercado Livre",
+    "title": "Boneca Patinadora Robô que Anda de Patins Dança e Canta com Luzes LED Skating Girl Brinquedo Musical Infantil para Menina 30cm Kizumba",
+    "expected": "Brinquedos e Artigos Infantis",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "336a116c338f1aad86fc5289b2271aaa3b498400d87144c0d2703a4b94c4ad05",
+    "market": "Amazon",
+    "title": "Mili Toalhas Umedecidas Baby, Uso Bebê, Com Aloe Vera e Calêndula, Dermatologicamente Testadas, 50 Unidades",
+    "expected": "Bebês e Acessórios",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "3ea4427699cab1808ea30e510cb42849e2e8bda1ee087c2cc3245c3e12b83da5",
+    "market": "Mercado Livre",
+    "title": "Caixa De Ferramentas Profunda Com Rodas Dewalt 28l Dwst17820",
+    "expected": "Ferramentas",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "42d1e45c150eb04e48645fbb3e9a005f8cf4814337c3e47d7dc142087a8abd6f",
+    "market": "Mercado Livre",
+    "title": "Tênis Masculino Olympikus Zex 2",
+    "expected": "Tênis e Chinelos",
+    "split": "desenvolvimento"
+  },
+  {
+    "id": "75dacd5fbcaaf6443ceba97008779d62330bd3de7c27a749b34c2a3704fb47e4",
+    "market": "Mercado Livre",
+    "title": "Kit 3 Tapetes de Banheiro Microfibra Bolinha Antiderrepante",
+    "expected": "Casa, Móveis e Decoração",
+    "split": "desenvolvimento"
+  }
+]

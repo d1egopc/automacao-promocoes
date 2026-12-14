@@ -55,7 +55,12 @@ test("amostra real adicional de três tenants: rótulos e exclusões comerciais 
  for(const row of rows.filter(x=>x.expected))assert.equal(classify({titulo:row.titulo,categoria:row.persisted_category,marketplace:row.marketplace}).categoria,row.expected,row.titulo);
 });
 test("correções específicas fora de Diversos são explícitas, sem tratar toda categoria antiga como rótulo correto",()=>{
- for(const row of data.offers.filter(x=>labels.additionalSpecific[x.sampleId]))assert.equal(classify({...row,categoria:row.categoriaRegistrada}).categoria,labels.additionalSpecific[row.sampleId]);
+ for(const row of data.offers.filter(x=>labels.additionalSpecific[x.sampleId])) {
+   const result = classify({...row,categoria:row.categoriaRegistrada});
+   // A diretriz V2 especifica finalidade tática para a lanterna militar.
+   assert.equal(result.categoria, labels.additionalSpecific[row.sampleId]);
+   if (row.sampleId === 24) assert.deepEqual(result.categoriasSecundarias.map(item => item.categoria), ["Iluminação e Elétrica"]);
+ }
 });
 test("fronteira Engine preserva descrição/atributos disponíveis para a categoria materializada",async()=>{
  const {aplicarSombraInteligenciaUniversalV2:apply}=require("../modules/engine/importer/importer.service");

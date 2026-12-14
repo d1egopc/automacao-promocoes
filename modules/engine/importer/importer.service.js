@@ -22,7 +22,8 @@ const {
   sqlRetryPreImporter
 } = require("../frescor-pre-importer.service");
 const { normalizarTexto, detectarMarketplaceHost, detectarMarketplaceLink } = require("../normalizers");
-const { classificarCategoriaOferta, avaliarEvidenciaCategoria } = require("../../../marketplaces/inteligencia/classificador-categorias");
+const { classificarCategoriaOferta, avaliarEvidenciaCategoria, preservarEvidenciaCategoriaMarketplace } = require("../../../marketplaces/inteligencia/classificador-categorias");
+const { camposClassificacaoProduto } = require("../../../marketplaces/inteligencia/evidencia-funcional");
 const { extrairIdsShopee } = require("../../../marketplaces/shopee/normalizacao");
 const { extrairProductIdAliExpressManual } = require("../../../marketplaces/aliexpress/importar");
 const { produtoIdPorUrl: produtoIdMagaluPorUrl } = require("../../marketplaces/magalu/magalu-parser");
@@ -153,7 +154,8 @@ function resolverCategoriaEngine(resultado = {}, job = {}) {
   })) {
     const evidencia = avaliarEvidenciaCategoria(resultado, titulo);
     if (evidencia?.origem === "marketplace_oficial") return evidencia.categoria;
-    if (evidencia?.origem === "identidade_produto" && evidencia.divergencia === true &&
+    if (evidencia?.origem === "identidade_produto" &&
+        (evidencia.divergencia === true || categoriaGenericaEngine(categoria)) &&
         !(resultado.metadata?.adapter === "awin_kabum" && !categoriaGenericaEngine(categoria) &&
           !resultado.metadata.provaTituloTecnico) &&
         (evidencia.confianca === "alta" || evidencia.motivo === "natureza_nautica_sem_taxonomia")) {
@@ -1509,8 +1511,14 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
     produtoMetadata.categoriaOrigem === "padrao_importador_kabum";
   const categoriaForaDoCatalogo = provaTituloValidada &&
     !categoriaOficialAutoritativa(normalizarTexto(resultado.categoria || resultado.categoriaProduto || ""));
+  const camposClassificacao = provaTituloValidada && tituloTecnico
+    ? { ...camposClassificacaoProduto(resultado),
+        ...camposClassificacaoProduto(produtoMetadata) } : null;
+  const metadataClassificacao = camposClassificacao
+    ? { ...(resultado.metadata || {}), produto: { ...camposClassificacao, ...produtoMetadata } }
+    : resultado.metadata;
   const resultadoParaCategoria = tituloParaCategoria
-    ? { ...resultado, titulo: tituloParaCategoria, nome: tituloParaCategoria,
+    ? { ...resultado, metadata: metadataClassificacao, titulo: tituloParaCategoria, nome: tituloParaCategoria,
         ...(categoriaPadraoKabum || categoriaForaDoCatalogo ? { categoria: "", categoriaProduto: "" } : {}) }
     : { ...resultado, titulo: "", nome: "",
         ...(resultado.metadata?.adapter ? { categoria: "", categoriaProduto: "" } : {}) };
@@ -1534,7 +1542,7 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
   const tituloFactual = resultado.metadata?.adapter ? { titulo: tituloTecnico || tituloFinal } : tituloFactualAnterior;
   const origemFluxo = resolverOrigemFluxo(resultado, job);
 
-  return {
+  const normalizada = {
     ok: resultado.ok !== false,
     ...(origemFluxo ? { origemFluxo } : {}),
     marketplace: marketplaceTitulo,
@@ -1561,11 +1569,20 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
     cupomTipo: normalizarTexto(resultado.cupomTipo || resultado.tipoCupom || ""),
     score: normalizarNumero(resultado.score),
     metadata: {
-      ...(resultado.metadata || resultado),
+      ...(metadataClassificacao || resultado),
       ...(provaTituloValidada ? { provaTituloTecnicoValidada: provaTituloValidada, provaTituloTecnicoRejeitada: false }
         : resultado.metadata?.provaTituloTecnico ? { provaTituloTecnicoValidada: null, provaTituloTecnicoRejeitada: true } : {})
     }
   };
+  // A prova já validada vincula os atributos ao mesmo produto e ocorrência.
+  // Sem prova, os metadados originais permanecem somente como diagnóstico.
+  if (provaTituloValidada && tituloTecnico) {
+    preservarEvidenciaCategoriaMarketplace(resultado, normalizada);
+    if (normalizada.categoriaMarketplace) {
+      normalizada.metadata.produto.categoriaMarketplace = normalizada.categoriaMarketplace;
+    }
+  }
+  return normalizada;
 }
 
 async function buscarImagemAnteriorEngine(oferta = {}, job = {}) {
