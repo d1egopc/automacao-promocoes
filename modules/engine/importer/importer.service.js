@@ -1515,7 +1515,7 @@ function normalizarOfertaImportada(resultado = {}, job = {}, provaAncorada = nul
     ? { ...camposClassificacaoProduto(resultado),
         ...camposClassificacaoProduto(produtoMetadata) } : null;
   const metadataClassificacao = camposClassificacao
-    ? { ...(resultado.metadata || {}), produto: { ...produtoMetadata, ...camposClassificacao } }
+    ? { ...(resultado.metadata || {}), produto: { ...camposClassificacao, ...produtoMetadata } }
     : resultado.metadata;
   const resultadoParaCategoria = tituloParaCategoria
     ? { ...resultado, metadata: metadataClassificacao, titulo: tituloParaCategoria, nome: tituloParaCategoria,

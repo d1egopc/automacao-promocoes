@@ -74,3 +74,12 @@ test("os oito títulos ausentes são registros retidos, não ofertas publicadas"
  const counts={};for(const r of fixture.rows){const k=r.observed.offers.status||r.observed.jobs.status;counts[k]=(counts[k]||0)+1;}
  assert.deepEqual(counts,{retida_v2:13,fila:10,retida:2});
 });
+
+test("atributos originais permanecem intactos, inclusive os não consumidos pelo classificador",()=>{
+ const {job,raw}=entrada();raw.metadata.produto.atributos={tipo:"Mochila",finalidade:"notebook",codigoFabricante:"fixture-123",campoNaoClassificatorio:{valor:7}};
+ const before=structuredClone(raw.metadata.produto);
+ const n=normalizarOfertaImportada(raw,job);
+ assert.deepEqual(n.metadata.produto.atributos,before.atributos);
+ assert.deepEqual(raw.metadata.produto,before);
+ assert.equal(n.categoria,"Computadores e Notebook");
+});

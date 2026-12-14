@@ -13,8 +13,14 @@ function camposClassificacaoProduto(produto = {}) {
   }
   const entrada = produto.atributos || produto.attributes;
   const itens = Array.isArray(entrada)
-    ? entrada.slice(0,32).map(item=>[item?.nome || item?.name || item?.id,item?.valor ?? item?.value_name ?? item?.value])
-    : entrada && typeof entrada==="object" ? Object.entries(entrada).slice(0,32) : [];
+    ? entrada.slice(0,32).map(item=>[item?.nome || item?.name || item?.id,item?.valor ?? item?.value_name ?? item?.value]) : [];
+  if (!Array.isArray(entrada) && entrada && typeof entrada==="object") {
+    for (const key in entrada) {
+      if (!Object.hasOwn(entrada,key)) continue;
+      itens.push([key,entrada[key]]);
+      if (itens.length>=32) break;
+    }
+  }
   const atributos = itens.filter(([nome,valor])=>CAMPOS.has(normalizar(nome)) &&
     (typeof valor==="string" || typeof valor==="number")).map(([nome,valor])=>({
       nome:String(nome).slice(0,80),valor:String(valor).slice(0,240)
