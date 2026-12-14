@@ -19,3 +19,7 @@ O contrato existente recebe subcategoria e secundárias justificadas. O classifi
 A diretriz atual altera a lanterna tática militar para Pesca e Camping com Iluminação e Elétrica secundária. A expectativa histórica específica foi atualizada somente para esse caso e passou a exigir a secundária. Os demais controles permanecem.
 
 A validação CI é exclusiva da branch isolada. G78 continua sendo a referência produtiva até aprovação técnica, qualificação e publicação protegida. Nenhuma meta de 99,9% foi comprovada.
+
+A revisão dos 325 casos iniciais chegou a 156 abstenções no replay. A triagem distingue também suspeitas pendentes de revisão; saída de Diversos ainda não equivale à confirmação de acerto. No corpus título-only a redução relativa à G78 é 255/411 (62,04%).
+Uma segunda amostra de 29 títulos, sem sobreposição com os 68 do desenvolvimento, foi rotulada após congelar as regras desta rodada e antes de avaliar suas predições. Baseline e candidata acertam 23/29. Não é revisão independente e não cobre toda a população.
+O gate legado de Ketchup Tradicional declaradamente em Limpeza foi ajustado para exigir Alimentos e Mercearia pela identidade explícita, conforme diretriz V2. Os controles de categoria oficial ancorada permanecem. Duas expectativas históricas mudaram nesta missão (ketchup e lanterna tática), de forma documentada.

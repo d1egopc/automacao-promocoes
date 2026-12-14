@@ -5,7 +5,7 @@ const {createHash} = require("node:crypto");
 const {performance} = require("node:perf_hooks");
 const {classificarCategoriaOferta} = require("../marketplaces/inteligencia/classificador-categorias");
 const corpus = require("./fixtures/classificacao-global-corpus.json");
-const labels = require("./fixtures/classificacao-global-op-geral.json");
+const labels = [...require("./fixtures/classificacao-global-op-geral.json"), ...require("./fixtures/classificacao-global-evaluation.json")];
 const normalize = text => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const id = row => createHash("sha256").update(row.market+"|"+normalize(row.title)).digest("hex");
 const predictions = new Map();
@@ -35,10 +35,13 @@ try {
 const cpu=process.cpuUsage(cpuStart);
 let baselineCorrect=0,candidateCorrect=0;
 const regressions=[];
+const scores={};
 for(const row of labels) {
   const source=corpus.publications.find(item=>id(item)===row.id);
   assert.ok(source);
   const candidate=predictions.get(row.id);
+  const score=scores[row.split] ||= {n:0,baselineCorrect:0,candidateCorrect:0};
+  score.n++; score.baselineCorrect+=Number(source.baselineCategory===row.expected); score.candidateCorrect+=Number(candidate===row.expected);
   baselineCorrect+=Number(source.baselineCategory===row.expected);
   candidateCorrect+=Number(candidate===row.expected);
   if(source.baselineCategory===row.expected && candidate!==row.expected) regressions.push(row.id);
@@ -53,7 +56,7 @@ latencies.sort((a,b)=>a-b);
 const result={base:corpus.base,checksum:corpus.sampleHash,publications:2626,
   grouping:"marketplace e título normalizado; não comprova SKU único",
   uniqueTitleMarketplace:predictions.size,baselineDiversos,initialDiversos,candidateDiversos,transitions,
-  reviewed:{n:labels.length,baselineCorrect,candidateCorrect,regressions,
+  reviewed:{n:labels.length,baselineCorrect,candidateCorrect,regressions,scores,
     basis:"Curadoria de desenvolvimento por título. Sem revisão independente e sem estimativa populacional."},
   performance:{p95Ms:latencies[Math.floor(latencies.length*.95)],cpuMs:(cpu.user+cpu.system)/1000,
     rssStartMiB:rssStart/1048576,rssEndMiB:process.memoryUsage().rss/1048576}};
