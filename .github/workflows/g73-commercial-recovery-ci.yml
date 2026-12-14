@@ -28,3 +28,4 @@ jobs:
       - run: python3 -B ci-submitter-g75/submitter-installer.test.py
       - run: node --test ci-g76-observabilidade/tests/logging-integration.test.cjs ci-g76-observabilidade/tests/auto-deploy-rollback.test.cjs ci-g76-observabilidade/tests/gate-observacao.test.cjs
       - run: node --test ci-g76-audit/tests/maintenance-audit-v2.test.cjs ci-g76-audit/tests/operation-result.test.cjs
+      - run: node --test ci-g76-observabilidade/tests/maintenance-auto-clean-gates-host.test.cjs ci-g76-observabilidade/tests/maintenance-auto-clean-gates.test.cjs
