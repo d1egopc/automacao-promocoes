@@ -159,7 +159,8 @@ const REGRAS = [
       "mascara capilar", "hidratante labial", "skincare",
       "batom", "gloss", "serum", "sabonete liquido", "creme facial",
       "vitamina c", "maquina de cortar cabelo", "barbeador",
-      "aparador de barba", "depilador", "escova secadora", "prancha de cabelo",
+      "aparador de barba", "aparelho de barbear", "depilador", "escova secadora", "prancha de cabelo",
+      "secador e modelador", "secador modelador",
       "pressao arterial", "monitor de pressao", "monitor pressao arterial",
       "aparelho de pressao", "soro fisiologico", "pasta de dente",
       "creme dental", "alicate de cuticula", "cortador de unha",
@@ -668,7 +669,7 @@ const REGRAS = [
     ],
     palavras: [
       "barra cereal", "barra de cereal", "pasta amendoim", "geleia", "mel",
-      "cha", "bananinha", "molho barbecue", "azeitona", "cappuccino", "cafe drip", "cafe em sache", "cafe soluvel",
+      "cha", "bananinha", "molho barbecue", "azeitona", "azeitonas", "cappuccino", "cafe drip", "cafe em sache", "cafe soluvel",
       "bala", "bombom", "doce de leite", "pacoca", "cookies"
     ]
   })
@@ -934,9 +935,12 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
       !/\b(?:frasco|vazio|vazia|refil|amostra|decant|inspirado)\b/.test(titulo)) {
     categoria = CATEGORIA.beleza;
   } else if (/\b(?:edt|edp)\b/.test(titulo) &&
-      /\b(?:perfume|fragrancia|eau de toilette|eau de parfum|hugo boss|giorgio armani)\b|\b\d+(?: \d+)?\s*ml\b/.test(titulo) &&
-      !/\b(?:frasco|vazio|vazia|limpador|limpeza|refil de tinta|relogio|camiseta|monitor)\b/.test(titulo)) {
-    // Concentração + volume ou identidade de perfumaria, nunca marca/EDT isolados.
+      (/\b(?:perfume|fragrancia|eau de toilette|eau de parfum|hugo boss|giorgio armani)\b|\b\d+(?: \d+)?\s*ml\b/.test(titulo) ||
+        (/\b(?:edt|edp)$/.test(titulo) && titulo.split(/\s+/).length >= 4 &&
+          !/\b(?:produto|objeto|modelo|item)\b/.test(titulo))) &&
+      !/\b(?:frasco|vazio|vazia|limpador|limpeza|refil de tinta|relogio|camiseta|monitor|cabo|conector|adaptador|interface|display|tela|painel|notebook)\b/.test(titulo)) {
+    // Concentração + volume ou descritor final de um nome composto de produto.
+    // eDP de telas/conectores não constitui identidade de perfumaria.
     categoria = CATEGORIA.beleza;
   } else if (/\b(?:regua de tomadas|filtro de linha|regua de energia)\b/.test(titulo)) {
     categoria = CATEGORIA.iluminacao;
