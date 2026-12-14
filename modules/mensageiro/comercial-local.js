@@ -5,7 +5,8 @@ const PAGINA = 160;
 const { normalizarFrase, interpretar } = require("./atendimento-local");
 const STOP = new Set("achei qualquer tanto faz oi ola opa bom boa dia tarde noite a o as os um uma de da do das dos para por com em no na e quero queria gostaria procura procurando buscar busca encontrar preciso tem tems promocao promocoes oferta ofertas produto produtos favor porfavor gostaria saber qual quais preco valor custa ate no maximo reais real rs tamanho polegadas polegada pol por ate mil milhao link manda mostra me voce voces vc vcs estou esse essa isto isso algo algum alguma umaa sobre mais menor melhor barata barato disponivel desconto meu minha minha umuma".split(" "));
 const ALIASES = {tv:"televisao",tvs:"televisao",televisor:"televisao",televisores:"televisao",tela:"televisao",geladeira:"refrigerador"};
-function tokens(s){return normalizarFrase(s).split(" ").filter(Boolean).map(x=>ALIASES[x]||x).filter(x=>x.length>1&&!STOP.has(x));}
+const PEDIDO=/^(?:conseg(?:ue|ues|uem|uir|u[ie]|uindo)|poderia|pode(?:m|s)?|poder(?:ia|iam)|encontr(?:a|e|ar|ou)|arrum(?:a|e|ar)|quer(?:o|ia)|teria|teriam|gostaria|precis(?:o|ava))$/;
+function tokens(s){return normalizarFrase(s).split(" ").filter(Boolean).map(x=>ALIASES[x]||x).filter(x=>x.length>1&&!STOP.has(x)&&!PEDIDO.test(x));}
 function pequeno(a,b){if(a===b)return true;if(a.length<5||b.length<5||Math.abs(a.length-b.length)>1)return false;let i=0,j=0,n=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;}else{if(++n>1)return false;if(a.length>=b.length)i++;if(b.length>=a.length)j++;}}return n+(i<a.length||j<b.length?1:0)<=1;}
 const PADRAO_ORCAMENTO=/\b(?:ate|no maximo|no valor de)\s*(?:r\$\s*|rs\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(mil)?\b/i;
 function textoOrcamento(t){return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
@@ -36,15 +37,23 @@ function selecionar({texto,contexto={},itens=[],limite=3}){
   if(busca.max!==null && Number(item.precoAtual)>busca.max)continue;
   const palavras=tokens(item.titulo+" "+(item.categoria||""));
   const relevantes=busca.termos.filter(t=>!/^\d/.test(t));
-  const termoCompativel=t=>palavras.some(p=>pequeno(t,p) ||
-    (t.length>=5 && p.length>t.length && p.length-t.length<=2 && p.startsWith(t) &&
-      relevantes.some(outro=>outro!==t && palavras.includes(outro))));
-  if(!relevantes.length || !relevantes.every(termoCompativel))continue;
+  const singular=t=>t.length>4&&t.endsWith("s")&&!t.endsWith("ss")&&!/\d/.test(t)?t.slice(0,-1):t;
+  // Every product constraint must match. Progress from exact wording to flexion
+  // and then a bounded typo, keeping model numbers and budget mandatory.
+  const nivel=t=>{
+    if(palavras.includes(t))return 3;
+    if(palavras.some(p=>singular(t)===singular(p)))return 2;
+    if(/\d/.test(t))return 0;
+    return palavras.some(p=>! /\d/.test(p) && (pequeno(t,p) ||
+      (t.length>=5&&p.length>t.length&&p.length-t.length<=2&&p.startsWith(t)&&
+        relevantes.some(outro=>outro!==t&&palavras.includes(outro)))))?1:0;
+  };
+  if(!relevantes.length || relevantes.some(t=>!nivel(t)))continue;
   const numeros=busca.termos.filter(t=>/^\d/.test(t));
   if(numeros.some(t=>!palavras.includes(t)))continue;
-  resultados.push(item);if(resultados.length===limite)break;
+  resultados.push({item,pontos:relevantes.reduce((n,t)=>n+nivel(t),0)});
  }
- return {busca,resultados};
+ return {busca,resultados:resultados.sort((a,b)=>b.pontos-a.pontos).slice(0,limite).map(x=>x.item)};
 }
 function criarResposta({texto,contexto={},itens=[]}){
  const {busca,resultados}=selecionar({texto,contexto,itens});if(!busca)return null;
@@ -60,6 +69,8 @@ function criarResposta({texto,contexto={},itens=[]}){
   return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{tipo:"texto",conteudo:mensagens[escolha],delaySegundos:0}]};
  }
  const imagem=resultados[0].imagemPrivada;
+ const oficial=resultados[0].mensagemPrivada;
+ if(oficial)return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{...(imagem?{tipo:"imagem_texto",imagem}:{tipo:"texto"}),conteudo:oficial,delaySegundos:0}]};
  const lines=(imagem ? resultados.slice(0,1) : resultados).map(item=>`• ${item.titulo}\nR$ ${Number(item.precoAtual).toFixed(2).replace(".",",")}${item.cupomConfirmado?`\nCupom: ${item.cupomConfirmado}`:""}\n${item.urlProduto}`);
  return {intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia,respostas:[{...(imagem?{tipo:"imagem_texto",imagem}:{tipo:"texto"}),conteudo:`Encontrei para você. Confira preço e disponibilidade no link:\n${lines.join("\n\n")}`,delaySegundos:0}]};
 }
@@ -110,7 +121,14 @@ function vigencia(row, agora) {
   const cupom = String(row.cupom || "").trim();
   const validade = prazo([...fontes,{cupomExpiraEm:row.cupom_expira_em}],
     ["cupomExpiraEm","validadeCupom","cupomValidoAte","couponExpiresAt"]);
-  const confirmado = /^[A-Za-z0-9_-]{2,40}$/.test(cupom) && cupom === row.cupom_fila &&
+  const semantica=require("../radar/cupom-semantico").normalizarCuponsSemanticos;
+ const mirror=row.preparada?.metadata?.radarMirror;
+ const oficiais=mirror?require("../radar/comercial-precedencia").resolverCupom({radarMirror:mirror}).cupomPublicacao:"";
+ const mesmos=(a,b)=>JSON.stringify(semantica(a).slice().sort())===JSON.stringify(semantica(b).slice().sort());
+ const provaRadar=!!row.universal && row.validacao===true && !!mirror && !!oficiais &&
+   mesmos(cupom,oficiais) && mesmos(cupom,row.cupom_fila) && mesmos(cupom,u.comercial?.cupom);
+ if(row.preparada && cupom && (!provaRadar || validade<=agora))return null;
+ const confirmado = provaRadar && validade>agora || /^[A-Za-z0-9_-]{2,40}$/.test(cupom) && cupom === row.cupom_fila &&
     (!u || cupom === u.comercial?.cupom) && Number.isFinite(validade) && validade > agora;
   if (!confirmado && row.condicionado) return null;
   return {cupomConfirmado: confirmado ? cupom : "", fim: confirmado ? Math.min(fim,validade) : fim};
@@ -149,6 +167,7 @@ function imagemPrivada(row, workspace) {
 
 function validarRio(row, workspace, getIntegracaoCliente, achado, agora) {
   const u=row.universal, produto=u?.produto, valor=Number(row.preco);
+  if(Object.hasOwn(row,"preparada") && !row.preparada)return null;
   if (row.validacao!==true || !produto?.idExterno || !produto.titulo ||
       u.workspaceId!==workspace || row.cliente_fila!==workspace || u.marketplace!==row.marketplace ||
       !mesmoId(u.ofertaId,row.id) || !mesmoId(u.jobId,row.job_id) || !mesmoId(u.eventoId,row.evento_id) ||
@@ -180,8 +199,31 @@ function validarRio(row, workspace, getIntegracaoCliente, achado, agora) {
   if (prova?.urlAfiliada!==url && !(u.marketplace!=="mercadolivre" && !row.prova &&
       achado?.clienteId===workspace && achado.marketplace===item.marketplace &&
       achado.produtoId===item.produtoId && achado.urlProduto===url && Number(achado.precoAtual)===valor)) return null;
-  return {id:item.id,produtoId:item.produtoId,marketplace:item.marketplace,titulo:item.titulo,
+  const mensagemPrivada=row.preparada?renderizarPrivado(row,workspace,item,validade):"";
+  if(row.preparada && !mensagemPrivada)return null;
+  return {mensagemPrivada,id:item.id,produtoId:item.produtoId,marketplace:item.marketplace,titulo:item.titulo,
     categoria:item.categoria,precoAtual:valor,urlProduto:url,imagemPrivada:imagemPrivada(row,workspace),...validade};
+}
+
+function renderizarPrivado(row,workspace,item,validade) {
+  const p=row.preparada,u=row.universal;
+  if(!p || typeof p!=="object" || JSON.stringify(p).length>131072 ||
+      p.clienteId!==workspace || p.linkAfiliado!==item.urlAfiliada) return "";
+  const oferta={...p,clienteId:workspace,workspaceId:workspace,
+    titulo:item.titulo,marketplace:item.marketplace,categoria:item.categoria,
+    preco:item.precoAtual,precoAtual:item.precoAtual,
+    linkAfiliado:item.urlAfiliada,cupom:validade.cupomConfirmado,
+    metadata:{...p.metadata,ofertaUniversal:u}};
+  // The existing renderer owns commercial precedence, instructions, links,
+  // benefits and the customer's saved template. Never reconstruct the card.
+  try {
+    const mensagem=require("../../utils/mensagens-ofertas").montarMensagemOferta(oferta,{
+      clienteId:workspace,canal:"whatsapp",destino:{templateId:p.templateId||p.metadata?.templateId}});
+    if(typeof mensagem!=="string" || mensagem.length>60000 || !mensagem.includes(item.urlAfiliada))return "";
+    const codigos=require("../radar/cupom-semantico").normalizarCuponsSemanticos(validade.cupomConfirmado);
+    if(codigos.some(c=>!mensagem.includes(c)))return "";
+    return mensagem;
+  } catch {return "";}
 }
 
 const GATES = `
@@ -224,6 +266,7 @@ const DETALHE = `, o.marketplace,o.link_afiliado,q.evento_id,q.job_id,
   o.metadata#>'{ofertaUniversalValidacao,ok}' AS validacao,
   o.metadata->'afiliacaoWorkspace' AS prova, o.metadata->'linksComerciais' AS links,
   ${origem("o.metadata")} AS importador, ${origem("(q.item_payload->'metadata')")} AS origem_fila,
+  CASE WHEN octet_length(q.item_payload::text)<=131072 THEN q.item_payload END AS preparada,
   q.item_payload->>'clienteId' AS cliente_fila, q.item_payload->>'linkAfiliado' AS link_fila,
   q.item_payload->>'imagem' AS imagem,q.item_payload#>'{metadata,identidadeVisual}' AS arte,
   ${campos("o.metadata",[...PRAZOS,"expiraEm"])} AS prazos,

@@ -433,6 +433,7 @@ function selecionarCamposUniversais(oferta = {}) {
     baixaConfiancaCategoria: ofertaApresentacao.baixaConfiancaCategoria,
     cupom,
     cupomTexto: normalizarTexto(ofertaApresentacao.cupomTexto || cupom),
+    origemComercialRadar: oferta.origemComercialRadar === true,
     instrucaoCupom: textoComercialRenderizavel(contratoFinal.instrucaoComercial !== undefined ? contratoFinal.instrucaoComercial : ofertaApresentacao.instrucaoCupom),
     instrucaoComercial: textoComercialRenderizavel(contratoFinal.instrucaoComercial !== undefined ? contratoFinal.instrucaoComercial : ofertaApresentacao.instrucaoComercial),
     precoPix: normalizarTexto(contratoFinal.precoPixTexto || ""),
@@ -513,6 +514,11 @@ function instrucaoComercialSubstituiPadraoCupom(instrucao = "", cupom = "") {
 
 function instrucaoCupomParaTemplate(campos = {}, beneficioComercial = "", precoFinal = "") {
   const instrucaoComercial = montarInstrucaoComercial(campos, beneficioComercial, precoFinal);
+  const capturados = normalizarCuponsSemanticos(instrucaoComercial);
+  const autorizados = normalizarCuponsSemanticos(campos.cupom);
+  if (campos.origemComercialRadar === true && capturados.length &&
+      capturados.every(c => autorizados.includes(c)) &&
+      /\b(?:aplique|use|utilize|resgate|ative)\b/i.test(instrucaoComercial)) return instrucaoComercial;
   if (instrucaoComercialSubstituiPadraoCupom(instrucaoComercial, campos.cupom)) {
     return instrucaoComercial;
   }
