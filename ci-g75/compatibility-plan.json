@@ -1,0 +1,17 @@
+{
+  "baseline": {
+    "generation": 75,
+    "image": "sha256:5ee04ab3c754e27c5050f3c1c14111df82f71ec25c4c46ef000c50470d525c7c",
+    "kind": "observed-image-reconciliation",
+    "operationId": "60edfefa-036a-4917-8cc2-fc1f57d7148c",
+    "recordedImage": "sha256:5ee04ab3c754e27c5050f3c1c14111df82f71ec25c4c46ef000c50470d525c7c"
+  },
+  "files": {
+    "ops/maintenance/broker.cjs": {
+      "after": "ac02e55f51f3550ae072024e1895ea9ef5552919a9b1180cd70296499a9791e1",
+      "before": "09f42924c817f975dd4153e57429c51dc6ab02de2ba2d7109b430cc09b125a67"
+    }
+  },
+  "scope": "g75-human-resume-rollback-binding",
+  "sourceSha": "f62d39734d2cfe601dd3bca848784ebabd74a8a7"
+}

@@ -22,3 +22,7 @@ jobs:
       - run: python3 -B ci-g74/tests/maintenance-continuity-upgrade.test.py
       - run: node --test ci-submitter-g74/submitter.test.cjs
       - run: python3 -B ci-submitter-g74/submitter-installer.test.py
+      - run: node --test ci-g75/tests/rollback-g75-binding.test.cjs
+      - run: python3 -B ci-g75/tests/maintenance-continuity-upgrade.test.py
+      - run: node --test ci-submitter-g75/submitter.test.cjs
+      - run: python3 -B ci-submitter-g75/submitter-installer.test.py

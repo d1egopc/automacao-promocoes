@@ -1,0 +1,14 @@
+{
+  "baseImage": "sha256:5ee04ab3c754e27c5050f3c1c14111df82f71ec25c4c46ef000c50470d525c7c",
+  "baseSource": "f87a26cb314ceb9ee3313bbd69790aff2549275f",
+  "candidateHead": "f62d39734d2cfe601dd3bca848784ebabd74a8a7",
+  "ciRun": "49189540339",
+  "epoch": "2026-10-11T15:46:51.460Z",
+  "evidence": "single-line change to deadline renewal; persisted conversation schema unchanged; signed image and rollback activation remain subject to official gates",
+  "generation": 75,
+  "operationId": "60edfefa-036a-4917-8cc2-fc1f57d7148c",
+  "runtimeHashes": {
+    "modules/mensageiro/storage.js": "eae97f5260a2c8427dd33ce59c7af6d4f8cb4cdc110f2319fc6886657c365968"
+  },
+  "version": 1
+}
