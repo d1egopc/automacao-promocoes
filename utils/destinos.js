@@ -261,6 +261,19 @@ function destinoAceitaOrigemOferta(destino = {}, oferta = {}) {
   return !origemClonadorGrupos;
 }
 
+function aceitaSegmentoSelecionado(destino, oferta, categoriaOferta, categoriasDestino) {
+  const subcategorias = destino.subcategorias;
+  if (!(Array.isArray(subcategorias) && subcategorias.length) && destino.aceitarSecundarias !== true) return false;
+  if (!categoriaOferta || !avaliarSegurancaPublicacao(oferta).ok) return false;
+  const { avaliarEvidenciaCategoria } = require("../marketplaces/inteligencia/classificador-categorias");
+  const evidencia = avaliarEvidenciaCategoria(oferta);
+  if (!evidencia || evidencia.confianca !== "alta" || normalizarCategoriaDestino(evidencia.categoria) !== categoriaOferta) return false;
+  if (Array.isArray(subcategorias) && evidencia.subcategoria && subcategorias.includes(require("../marketplaces/inteligencia/evidencia-funcional").idSubcategoria(evidencia.categoria, evidencia.subcategoria))) return true;
+  return destino.aceitarSecundarias === true && Boolean(evidencia.categoriasSecundarias?.some(
+    item => categoriasDestino.includes(normalizarCategoriaDestino(item.categoria))
+  ));
+}
+
 function analisarDestinoOferta(destino, oferta, opcoes = {}) {
   if (!destinoPowerAtivo(destino)) {
     return {
@@ -329,11 +342,9 @@ function analisarDestinoOferta(destino, oferta, opcoes = {}) {
 
   const aceitaCategoria =
     destinoAceitaTodasCategorias(destino) ||
-    categoriasDestino.some(cat =>
-      cat === categoriaOferta ||
-      cat.includes(categoriaOferta) ||
-      categoriaOferta.includes(cat)
-    );
+    (Boolean(categoriaOferta) && categoriasDestino.some(cat =>
+      cat === categoriaOferta || cat.includes(categoriaOferta) || categoriaOferta.includes(cat)
+    )) || aceitaSegmentoSelecionado(destino, oferta, categoriaOferta, categoriasDestino);
 
   const motivo = !aceitaMarketplace
     ? "marketplace"
@@ -477,7 +488,7 @@ function categoriaPermitidaNoDestino(oferta, destino) {
   if (destinoAceitaTodasCategorias(destino)) return true;
 
   return (
-    categoriasDestino.includes(categoriaOferta)
+    categoriasDestino.includes(categoriaOferta) || aceitaSegmentoSelecionado(destino, oferta, categoriaOferta, categoriasDestino)
   );
 }
 

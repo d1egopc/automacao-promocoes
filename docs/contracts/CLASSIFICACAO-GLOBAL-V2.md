@@ -1,0 +1,21 @@
+# Classificação Global V2
+
+Tarefa autorizada pelo proprietário sobre G78, commit 52cbf97088484354f851a0152ae6abed2d6891ec.
+Área de risco 3, classificação e destinos multiworkspace. Trabalho isolado, reversível por Git. Publicação depende da imagem exata e recuperação qualificada pelo Maintenance vigente.
+Contratos envolvidos são taxonomia, segurança, classificação, destinos, templates e performance. Sem migração produtiva ou reprocessamento de fila.
+Capacidade aplicada é revisão transversal local com testes integrados. Escalar se houver alteração de identidade, regra comercial ou persistência operacional.
+Superfícies permitidas são classificadores existentes, utilitário de destinos, endpoint autenticado de taxonomia e frontend de Destinos, testes e CI.
+Dados comerciais, afiliação, sessões, cupons, preços, TTL, ACK, fairness, Mensageiro G78 e controles do Maintenance permanecem protegidos pelos gates existentes.
+
+As duas exportações descrevem a mesma amostra de 2.626 publicações. O replay verifica equivalência por multiconjunto de data, minuto, título, marketplace e categoria. Os 2.311 agrupamentos por marketplace e título normalizado não comprovam SKU único.
+A exportação registra 346 Diversos e sete categorias ausentes. No replay por título G78 há 411 Diversos, formados por 344 Diversos históricos, 66 específicos históricos e uma ausência. Dois Diversos históricos passam a específicos. A entrada do replay contém somente título e marketplace, sem a categoria e os metadados do pipeline original. Logo a diferença não comprova regressão produtiva.
+
+Candidata inicial tinha 325 Diversos. Sua reconstrução delimitou os 325 casos para triagem, preservada nos artefatos locais da missão. A candidata corrente tem 156. A triagem por título distingue ausência de identidade, finalidade insuficiente, modelos a confirmar, lacuna de taxonomia, segurança e classificação. Marcas isoladas, nomes comerciais ambíguos e armas não recebem categorias especulativas.
+
+A referência de 68 títulos foi usada no desenvolvimento. G78 acerta 40 e a candidata 59, sem regressão dos 40. Esta amostra foi inspecionada durante a implementação e não constitui avaliação independente nem estimativa populacional. Ainda é necessária curadoria de avaliação separada, além dos gates comerciais e análise dos casos remanescentes antes da publicação.
+
+O contrato existente recebe subcategoria e secundárias justificadas. O classificador shadow reaproveita as mesmas famílias contextuais. O roteamento legado recebe secundárias somente com adesão explícita. IDs de subcategorias incluem a categoria pai para impedir colisões. Seleção do pai inclui seus filhos, sem migração de configurações. A análise de destinos verifica uma decisão por destino, isolamento e marketplace.
+
+A diretriz atual altera a lanterna tática militar para Pesca e Camping com Iluminação e Elétrica secundária. A expectativa histórica específica foi atualizada somente para esse caso e passou a exigir a secundária. Os demais controles permanecem.
+
+A validação CI é exclusiva da branch isolada. G78 continua sendo a referência produtiva até aprovação técnica, qualificação e publicação protegida. Nenhuma meta de 99,9% foi comprovada.

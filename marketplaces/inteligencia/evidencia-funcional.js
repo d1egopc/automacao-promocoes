@@ -24,6 +24,105 @@ function extrairFatosFuncionais(oferta = {}, tituloNormalizado) {
   const detalhes = `${descricao} ${atributos.join(" ")}`.slice(0,3000);
   return {titulo,detalhes,texto:`${titulo} ${detalhes}`.slice(0,4200),fontes:[...(titulo?["titulo"]:[]),...(descricao?["descricao"]:[]),...(atributos.length?["atributos"]:[])]};
 }
+// O título é normalizado pelo chamador. A finalidade só vale para o objeto
+// qualificado; "capa para Galaxy Watch" não herda a natureza do relógio.
+const FAMILIAS_CONTEXTUAIS = [
+  ["Ferramentas", "ferramentas_manuais", "utensilio_mecanico", /\b(?:martelo|cinzel|desencapador|alicate|chave (?:impacto|de impacto)|chaves de precisao|parafusos com cabeca|bracadeira (?:de (?:barra|alca|gatilho)|c \w+)|lixas de agulha|esp[áa]tula ferramenta manual de jardinagem|bolsa ferramentas)\b/],
+  ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "utensilio_para_refeicao", /\b(?:facas e tesoura com tabua|mini adega aramada|jogo \d+ panelas antiaderente|conjunto \d+ cadeiras|chuveiro .*\bcromado)\b/],
+  ["Bebês e Acessórios", "fraldas", "fralda_identificada", /\bfralda calca\b/],
+  ["Alimentos e Mercearia", "condimentos", "tempero_identificado", /^alho em po\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "cuidado_pessoal_identificado", /\b(?:blush stick|creme para gluteos|gel higienizante 70|oleo reparador .*\blola cosmetics)\b/],
+  ["Brinquedos e Artigos Infantis", "blocos_de_montar", "brinquedo_de_construcao", /\bbloco de montar\b/],
+  ["Eletrônicos", "comunicacao_e_seguranca", "equipamento_comunicacao", /\b(?:porteiro residencial|kit \d+ radios .*\bbf \d+|galaxy smarttag\d*)\b/],
+  ["Casa, Móveis e Decoração", "seguranca_residencial", "fechadura_identificada", /^fechadura\b.*\bintelbras\b/],
+
+  ["Ferramentas", "ferramentas_manuais", "tipo_ferramenta_manual", /\b(?:alicates? (?:de (?:trava|lingua|corte|bico)|curvo|industriais)|conjunto de alicates|chaves? (?:de precisao|de combinacao|biela|de demolicao)|jogo chaves hexagonais|kit chave fenda|conjunto de (?:microdrivers|brocas|serra dobravel)|mini martelo|martelo de (?:garra|borracha)|barra de (?:cabra|demolicao)|grampeador tapeceiro|ponteiro para concreto|grampo sargento|tesoura para corte de metal)\b/],
+  ["Ferramentas", "medicao_e_marcenaria", "instrumento_de_oficina", /\b(?:nivel (?:de |a )?(?:aluminio|laser)|niveis \d|fita (?:de medicao para construcao|metrica)|guia de perfuracao|gabarito mestre para cavilhas|misturador eletrico de argamassa|coleta de poeira para mesas de roteador)\b/],
+  ["Limpeza", "limpeza_domestica", "higiene_do_ambiente", /\b(?:repelente eletrico liquido|desodorizador sanitario|limpador(?:es)? (?:especialista|perfumados)|pano (?:reutilizavel|para limpeza)|sacos a vacuo)\b/],
+  ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "recipiente_domestico", /\b(?:formas? de gelo|aparelho de jantar|jogo \d+ tacas|petisqueiras de ceramica|conjunto \d+ pecas bowl|chaleira com apito|garrafas? galao de agua)\b/],
+  ["Casa, Móveis e Decoração", "organizacao_e_mobiliario", "mobiliario_e_organizacao", /\b(?:cesto de roupa|jogo de banho|passadeira corredor|estantes industriais|buffet .*\bporta|guarda chuva|filtro adesivo para ralo)\b/],
+  ["Pet Shop e Fazendinha", "higiene_pet", "higiene_animal_explicita", /\b(?:eliminador de odores .*para pets|areia higienica .*para gatos|sache .*\bcaes adultos)\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_capilares", "tratamento_capilar_explicito", /\b(?:acidificante capilar|leave in|escova (?:de cabelo|raquete)|mascara (?:intensificadora|de hidratacao)|creme para pentear|mascara .*lola cosmetics|secador (?:de cabelos|taiff))\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "higiene_pessoal_identificada", /\b(?:carga para aparelho de (?:barbear|depilar)|aparelho de barbear|laminas de reposicao|enxaguante bucal|escova de dente|antitranspirante|demaquilante|lip oil labial|creme (?:clareador|anti idade|reparador protetor)|adesivos secativos para espinhas)\b/],
+  ["Esporte e Suplementos", "suplementos", "suplemento_com_composicao", /\b(?:vitamina b12|complexo b|biotina \d|coenzima q10|bisglicinato de zinco|arginina em po|omega .*\bcapsulas|silicio organico|mineral vitamina)\b/],
+  ["Esporte e Suplementos", "equipamentos_treino", "equipamento_de_treino", /\b(?:balanca digital bioimpedancia|kit halteres)\b/],
+  ["Papelaria e Livros", "livros", "livro_com_identidade", /^livro\b/],
+  ["Papelaria e Livros", "material_artistico", "material_artistico_identificado", /\b(?:papel sulfite|lapis de cor|marcadores .*canetas|aquarela .*\bcores)\b/],
+  ["Automotivo", "manutencao_veicular", "aplicacao_veicular_explicita", /\b(?:pulverizador eletrico automotivo|aditivo de arrefecimento|medidor universal obd2|desincrustante .*lava autos|oleo \d+w\d+)\b/],
+  ["Eletrodomésticos", "lavanderia", "lavadora_lava_e_seca", /^lava (?:e )?seca \d/],
+  ["Eletroportáteis", "limpeza_domestica", "extratora_domestica", /^extratora de sujeira .*\b(?:spot cleaner|borrifa esfrega e extrai)\b/],
+  ["Eletroportáteis", "preparo_alimentos", "eletroportatil_de_cozinha", /^(?:espremedor .*\b\d+w|fritadeira .*\b(?:\d+l|eletrica))\b/],
+  ["Games e Console", "jogos", "jogo_com_identidade", /\b(?:grand theft auto \d|mini game brick game)\b/],
+  ["Brinquedos e Artigos Infantis", "jogos_de_mesa", "jogo_de_mesa_explicito", /\b(?:jogo de tabuleiro|jogo de cartas)\b/],
+  ["Iluminação e Elétrica", "iluminacao_decorativa", "iluminacao_decorativa", /\b(?:cascata .*\bleds|arvore natal nevada)\b/],
+  ["Periféricos", "rede", "cabo_de_rede", /^cabo de rede\b.*\b(?:cat6|rj45)\b/],
+  ["Pesca e Camping", "acessorios_pesca", "ferramenta_pesqueira", /^alicate .*\b(?:trocador de garateia|de pesca)\b/],
+
+  ["Ferramentas", "ferramentas_manuais", "implemento_de_oficina", /\b(?:chaves? (?:de )?(?:boca e estrela|combinada|torque)|micro brocas|kit de brocas|serra (?:de arco|copo)|martelo (?:de grafite|de madeira|de unha|de face plana)|bolsa (?:organizadora )?para ferramentas|caixa (?:sanfonada )?(?:de |para )?ferramentas)\b/],
+  ["Limpeza", "limpeza_domestica", "produto_de_limpeza_identificado", /^(?:limpador perfumado|saponaceo cremoso|esponja (?:scotch brite|de limpeza)|papel toalha)\b/],
+  ["Eletroportáteis", "preparo_alimentos", "aparelho_preparo_alimentos", /^(?:philips walita )?multiprocessador\b/],
+  ["Ferramentas", "pintura", "pistola_para_pintura", /^(?:pistola de pintura|pulverizador de tinta)\b/],
+  ["Automotivo", "manutencao_veicular", "fluido_de_motor", /^(?:kit \d+ )?(?:oleo (?:de |para )motor|aditivo (?:de |para )?combustivel)\b/],
+  ["Bebidas", "destilados", "bebida_destilada", /^(?:gin (?:tanqueray|london dry)|conhaque \w+|jack daniel s tennessee|whisk(?:e)?y \w+)\b/],
+  ["Alimentos e Mercearia", "condimentos", "condimento_culinario", /^(?:heinz mostarda|molho (?:de tomate|para chuchar)|ketchup \w+)\b/],
+  ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "recipiente_culinario", /^(?:(?:kit|jogo|conjunto) (?:com |de )?(?:\d+ )?)?(?:potes? (?:de )?vidro|faqueiro|panelas? (?:antiaderentes?|tramontina))\b/],
+  ["Esporte e Suplementos", "acessorios_treino", "equipamento_esportivo_identificado", /^(?:kit para ping pong|protetor bucal .*\b(?:venum|boxe)|protetor bucal venum)\b/],
+  ["Perfumaria, Farmácia e Beleza", "cuidados_pessoais", "produto_de_cuidado_pessoal", /^(?:blush em (?:po|bastao)|protetor termico capilar|creme para pentear|absorvente (?:noturno|com abas)|aparelho de depilacao|laminas de reposicao .*oneblade)\b/],
+  ["Computadores e Notebook", "computadores", "computador_identificado", /^(?:apple mac mini|(?:samsung )?galaxy tab [as]\d+)\b/],
+  ["Iluminação e Elétrica", "instalacao_eletrica", "extensao_eletrica", /^extensao eletrica\b.*\b(?:metros|tomadas?|bivolt)\b/],
+  ["Limpeza", "lavanderia", "produto_para_lavar_roupas", /^(?:brilhante |omo |sabao (?:liquido |em po )?)?lava roupas?\b/],
+  ["Ferramentas", "ferramentas_manuais", "ferramenta_manual_identificada", /\b(?:alicates? (?:knipex|de (?:junta|corte diagonal|pressao|bico meia cana))|desencapador(?:es)? (?:de fios|felo)|cinzel (?:vanquish|a frio)|chaves? (?:de (?:fenda|torque)|combinadas?)|martelo de (?:ferreiro|prego|perfuracao)|esquadro de carpinteiro|serra japonesa|arranca pregos)\b/],
+  ["Gamer e Hardware", "cabos_internos", "extensao_interna_pcie_atx", /^cabo (?:extensor )?strimer\b.*\b(?:lian li|pinos|pcie|atx)\b/],
+  ["Celulares e Smartphones", "smartphones", "telefone_e_relogio_no_combo", /^(?:combo )?(?:samsung )?(?:galaxy |samsung )[as]\d{2}\b.*\b(?:galaxy )?watch\d*\b/, "Eletrônicos"],
+  ["Celulares e Smartphones", "smartphones", "telefone_modelo_galaxy", /^(?:samsung )?galaxy [as]\d{2}\b.*\b(?:5g|\d+gb)\b/],
+  ["Eletrônicos", "relogios_inteligentes", "relogio_inteligente_identificado", /^(?:samsung )?galaxy watch\d*\b/],
+  ["Pesca e Camping", "equipamentos_camping", "mochila_para_atividade_outdoor", /^mochila(?:s)? (?:tatica (?:impermeavel )?militar|militar tatica|(?:de |para )?(?:camping|trilha|acampamento))\b/],
+  ["Esporte e Suplementos", "acessorios_treino", "mochila_para_treino", /^mochilas? (?:esportivas?|(?:de |para )?(?:musculacao|academia|treino))\b/],
+  ["Computadores e Notebook", "acessorios_notebook", "mochila_para_notebook", /^mochilas? (?:de |para )?(?:notebook|laptop)\b/],
+  ["Automotivo", "estetica_automotiva", "kit_de_limpeza_veicular", /^kit (?:de |para )?(?:lavagem|limpeza) (?:automotiva|de carros?)\b/],
+  ["Alimentos e Mercearia", "doces_e_chocolates", "pasta_cremosa_alimenticia", /^(?:nestle )?(?:galak pasta cremosa|pasta cremosa (?:de (?:chocolate|amendoim|avela)|galak))\b/],
+  ["Pesca e Camping", "equipamentos_camping", "mobiliario_com_finalidade_camping", /^(?:mesas?|colch(?:ao|oes)) (?:inflave(?:l|is) |dobrave(?:l|is) )?(?:para |de )?(?:camping|acampamento)\b/, "Casa, Móveis e Decoração"],
+  ["Pesca e Camping", "iluminacao_outdoor", "iluminacao_com_finalidade_outdoor", /^(?:lanternas?|faroletes?) (?:led )?(?:tatic[ao]s?|(?:de |para )?(?:camping|acampamento|trilha))\b/, "Iluminação e Elétrica"],
+  ["Casa, Móveis e Decoração", "cozinha_e_utensilios", "utensilio_de_cozinha", /^(?:(?:(?:kit|jogo|conjunto) (?:de )?(?:\d+ )?)?(?:faqueiros?|assadeiras?|frigideiras?|panelas?|petisqueiras?)|(?:faca|colher|espatula) (?:de |para )(?:cozinha|chef))\b/],
+];
+
+const nomesSubcategorias = {
+  fraldas: "Fraldas", blocos_de_montar: "Blocos de montar", comunicacao_e_seguranca: "Comunicação e segurança", seguranca_residencial: "Segurança residencial",
+  medicao_e_marcenaria: "Medição e marcenaria", organizacao_e_mobiliario: "Organização e mobiliário", higiene_pet: "Higiene animal", cuidados_capilares: "Cuidados capilares", suplementos: "Suplementos", equipamentos_treino: "Equipamentos de treino", livros: "Livros", material_artistico: "Material artístico", jogos: "Jogos", jogos_de_mesa: "Jogos de mesa", iluminacao_decorativa: "Iluminação decorativa", rede: "Rede", acessorios_pesca: "Acessórios de pesca",
+  lavanderia: "Lavanderia", ferramentas_manuais: "Ferramentas manuais",
+  cabos_internos: "Cabos internos", smartphones: "Smartphones",
+  relogios_inteligentes: "Relógios inteligentes", equipamentos_camping: "Equipamentos de camping",
+  acessorios_treino: "Acessórios de treino", acessorios_notebook: "Acessórios de notebook",
+  estetica_automotiva: "Estética automotiva", doces_e_chocolates: "Doces e chocolates",
+  iluminacao_outdoor: "Iluminação para camping", cozinha_e_utensilios: "Cozinha e Utensílios",
+  limpeza_domestica: "Limpeza doméstica", preparo_alimentos: "Preparo de alimentos",
+  pintura: "Pintura", manutencao_veicular: "Manutenção veicular", destilados: "Destilados",
+  condimentos: "Condimentos", cuidados_pessoais: "Cuidados pessoais", computadores: "Computadores",
+  instalacao_eletrica: "Instalação elétrica"
+};
+function idSubcategoria(categoria, id) {
+  return normalizar(categoria).replace(/ /g, "_") + "/" + id;
+}
+const taxonomiaContextual = {};
+for (const [categoria, id] of FAMILIAS_CONTEXTUAIS) {
+  const filhos = taxonomiaContextual[categoria] ||= [];
+  if (!filhos.some(filho => filho.id === idSubcategoria(categoria, id))) filhos.push({ id: idSubcategoria(categoria, id), label: nomesSubcategorias[id] });
+}
+
+function familiaContextual(titulo) {
+  if (/^livro (?:[a-z]+ ){1,}/.test(titulo)) return { categoria: "Papelaria e Livros", subcategoria: "livros", motivo: "livro_com_titulo", fontes: ["titulo"], categoriasSecundarias: [] };
+  if (/^(?:(?:kit|jogo|conjunto) (?:de )?)?(?:manual|livro|curso|capa|estojo|suporte|brinquedo|miniatura|adesivo|pulseira|organizador)\b/.test(titulo)) return null;
+  if (/\b(?:brinquedo|miniatura|bonecas?)\b/.test(titulo) || /\b(?:panelas?|frigideiras?|facas?) eletric[ao]s?\b/.test(titulo)) return null;
+  for (const [categoria, subcategoria, motivo, expressao, secundaria] of FAMILIAS_CONTEXTUAIS) {
+    if (categoria === "Ferramentas" && /\b(?:cuticula|unha|manicure|pedicure|garateia|pesca|culinaria|cozinha)\b/.test(titulo)) continue;
+    if (expressao.test(titulo)) {
+      return { categoria, subcategoria, motivo, fontes: ["titulo"],
+        categoriasSecundarias: secundaria ? [{ categoria: secundaria, motivo }] : [] };
+    }
+  }
+  return null;
+}
+
 function avaliarFamiliaFuncional(oferta = {}, tituloNormalizado) {
   const produto=oferta.metadata?.produto||oferta.raw?.metadata?.produto||{};
   const entrada=tituloNormalizado||oferta.titulo||oferta.nome||oferta.raw?.titulo||"";
@@ -132,4 +231,4 @@ function avaliarNaturezaFuncional(oferta = {}, tituloNormalizado) {
   const [[categoria,motivo]]=categorias;
   return {categoria,motivo,fontes:fatos.fontes};
 }
-module.exports={avaliarFamiliaFuncional,avaliarNaturezaFuncional,extrairFatosFuncionais};
+module.exports={idSubcategoria,taxonomiaContextual,familiaContextual,avaliarFamiliaFuncional,avaliarNaturezaFuncional,extrairFatosFuncionais};

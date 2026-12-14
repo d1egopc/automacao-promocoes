@@ -1,7 +1,7 @@
 let categoriasDestinos = {};
 const { removerMencoesVibradorIndustrial, avaliarSegurancaPublicacao } =
   require("../../modules/inteligencia-universal/foundation-v1.service");
-const { avaliarFamiliaFuncional, avaliarNaturezaFuncional } = require("./evidencia-funcional");
+const { familiaContextual, avaliarFamiliaFuncional, avaliarNaturezaFuncional } = require("./evidencia-funcional");
 
 try {
   ({ CATEGORIAS_DESTINOS: categoriasDestinos = {} } = require("./categorias-destinos"));
@@ -909,7 +909,7 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
       /\b(?:feminina|feminino|mulher)\b/.test(textoVestuario)) {
     categoria = CATEGORIA.modaFeminina;
     motivo = "vestuario_com_publico_feminino_explicito";
-  } else if ((funcional = avaliarNaturezaFuncional(oferta, titulo))) {
+  } else if ((funcional = familiaContextual(titulo) || avaliarNaturezaFuncional(oferta, titulo))) {
     categoria = funcional.categoria;
     motivo = funcional.motivo;
   } else if (/\b(?:calcas?|camisas?|camisetas?|bermudas?|shorts?)\b/.test(titulo) && /\bpesca\b/.test(titulo)) {
@@ -977,7 +977,7 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
     return { categoria: final, origem: categoria && !oficial?.adulto ? "identidade_produto" : "marketplace_oficial",
       fonteEvidencia: categoria && !oficial?.adulto ? funcional ? "campos_funcionais_disponiveis" : "titulo_tipo_modelo" : oficial.fonte,
       motivo: categoria ? motivo : oficial.conflito ? "tipo_hierarquia_divergentes" : "hierarquia_oficial_mapeada", confianca: final === CATEGORIA.diversos ? "baixa" : "alta",
-      divergencia, baixaConfianca: final === CATEGORIA.diversos,
+      divergencia, ...(funcional?.subcategoria && funcional.categoria === final ? { subcategoria: funcional.subcategoria, categoriasSecundarias: funcional.categoriasSecundarias, fontes: funcional.fontes } : {}), baixaConfianca: final === CATEGORIA.diversos,
       ...(funcional || finalidadePesca ||
         ["finalidade_pesqueira_explicita_no_vestuario", "vestuario_com_publico_infantil_explicito",
           "vestuario_com_publico_masculino_explicito", "vestuario_com_publico_feminino_explicito"].includes(motivo) ||

@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { familiaContextual } = require("../../marketplaces/inteligencia/evidencia-funcional");
 
 const {
   CATEGORIAS_OPTIMUS,
@@ -86,6 +87,8 @@ function productFacts(offer = {}, factualTitle = {}) {
 }
 
 function matchedRule(facts = {}) {
+  const familia = familiaContextual(facts.title);
+  if (familia) return { primary: familia.categoria, affinities: familia.categoriasSecundarias.map(item => item.categoria), subcategory: familia.subcategoria, reason: familia.motivo };
   const value = [facts.title, facts.productType].filter(Boolean).join(" ");
   if (/\bperfume\b|\beau de (?:toilette|parfum)\b|\bbody splash\b/.test(value)) {
     return { primary: "Perfumaria, Farmácia e Beleza", affinities: [], reason: "perfume_product_nature" };
@@ -171,6 +174,7 @@ function classifyMulticategoryShadow({ offer = {}, identity = {}, factualTitle =
       ...base,
       status: "resolved",
       principal: primary,
+      ...(rule.subcategory ? { subcategory: rule.subcategory } : {}),
       affinities: Object.freeze(affinities),
       evidence: Object.freeze(evidence),
       reason: rule.reason,

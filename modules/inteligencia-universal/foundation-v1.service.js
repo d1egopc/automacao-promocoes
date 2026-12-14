@@ -338,6 +338,7 @@ function construirMetadataIntelligenceV1(oferta = {}) {
     classificationStatus: classificacao.status,
     category: Object.freeze({
       principal: classificacao.principal,
+      ...(classificacao.subcategory ? { subcategory: classificacao.subcategory } : {}),
       affinities: Object.freeze([...classificacao.affinities]),
       categoriasAfinidade: Object.freeze([...classificacao.affinities]),
       evidence: Object.freeze([...(classificacao.evidence || [])]),
