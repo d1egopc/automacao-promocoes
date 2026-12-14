@@ -13,10 +13,11 @@ function textoOrcamento(t){return String(t||"").normalize("NFD").replace(/[\u030
 function orcamento(t){const m=textoOrcamento(t).match(PADRAO_ORCAMENTO);if(!m)return null;const n=Number(m[1].replace(/\./g,"")+"."+(m[2]||"0"))*(m[3]?1000:1);return Number.isFinite(n)&&n>0&&n<1e8?n:null;}
 function analisar(texto,contexto={}){
  const intent=interpretar(texto,contexto).intencao;
+ const pedido=normalizarFrase(texto).split(" ").some(t=>PEDIDO.test(t));
  const saudacaoComPedido=intent==="saudacao"&&/\b(?:quero|procuro|procurando|comprar|preciso|busco|tem)\b/.test(normalizarFrase(texto));
  if(["humano","agradecimento","despedida","pagamento","entrega","localizacao","negativa"].includes(intent)||(intent==="saudacao"&&!saudacaoComPedido))return null;
  const pending=["busca_comercial","produto"].includes(contexto.pendencia?.tipo)?contexto.pendencia:null;
- if(intent==="desconhecida"&&!pending&&orcamento(texto)===null&&!/\b(?:quero|procuro|procurando|comprar|preciso|busco|buscar|tem)\b/.test(normalizarFrase(texto))) {
+ if(intent==="desconhecida"&&!pending&&!pedido&&orcamento(texto)===null&&!/\b(?:quero|procuro|procurando|comprar|preciso|busco|buscar|tem)\b/.test(normalizarFrase(texto))) {
    const palavras=tokens(texto);
    if(!palavras.length||palavras.length>4||/\b(?:como|porque|quando|onde|qual|pedido|problema|erro|entrega|pagamento)\b/.test(normalizarFrase(texto)))return null;
  }
@@ -119,6 +120,7 @@ function vigencia(row, agora) {
     prazo([row], ["expira_em"]));
   if (fim <= agora) return null;
   const cupom = String(row.cupom || "").trim();
+ if(row.preparada && !cupom && (row.cupom_fila || u?.comercial?.cupom || row.preparada.cupom))return null;
   const validade = prazo([...fontes,{cupomExpiraEm:row.cupom_expira_em}],
     ["cupomExpiraEm","validadeCupom","cupomValidoAte","couponExpiresAt"]);
   const semantica=require("../radar/cupom-semantico").normalizarCuponsSemanticos;
