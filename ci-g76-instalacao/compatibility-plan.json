@@ -1,0 +1,25 @@
+{
+  "baseline": {
+    "generation": 76,
+    "image": "sha256:5e39d0e62ded8e9944259bc50921ea3377d26d3badd4aa8fc74c8e3522ed277b",
+    "kind": "observed-image-reconciliation",
+    "operationId": "5c2db67c-3fca-4794-ab47-4f4ed67cc554",
+    "recordedImage": "sha256:5e39d0e62ded8e9944259bc50921ea3377d26d3badd4aa8fc74c8e3522ed277b"
+  },
+  "files": {
+    "ops/maintenance/deployment.cjs": {
+      "after": "11d13b16890e3fd6e534628655ffa14163a93607f0a95ea83526fb06653663fa",
+      "before": "7e25a9826c58ed78c3f9b73dd704b8dc2df38f504d90f644f328373d44ba249a"
+    },
+    "ops/maintenance/gate-image-continuity.cjs": {
+      "after": "1a31dbeaf50c420597089df4079e7710105974e887549bbc97f98e8215e4f7c2",
+      "before": "b628e80275d50cbabcf64bf015f282e32451afa4294d9011752154f7e53b6a5b"
+    },
+    "ops/maintenance/universal-gates.cjs": {
+      "after": "4b507f320fa8a87fac6d63b48851aaf9bec9637e7e64446179c072600c38efa5",
+      "before": "04ba8f35700b75989a19a24551a704857022a96209c8bd0831f8c9f8600b3353"
+    }
+  },
+  "scope": "g76-observability-continuity",
+  "sourceSha": "1b9f43f7754b9cf1903cbf3ab8f9b05fb6514a42"
+}
