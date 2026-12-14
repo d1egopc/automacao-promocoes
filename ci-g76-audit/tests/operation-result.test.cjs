@@ -28,3 +28,10 @@ test('resultado tipado permite somente enums e remove informações não previst
   assert.equal(r.gates.length,1);assert.equal(r.gates[0].encontrado,'http_503');assert.equal(r.elegibilidade,false);assert.equal(r.motivoRollback,'motivo_fora_dos_gatilhos');assert.doesNotMatch(JSON.stringify(r),/MUST_NOT_LEAK|senha/);
  } finally{fs.readFileSync=read;fs.lstatSync=stat;}
 });
+test('HTTP local usa apenas loopback e devolve somente status',()=>{
+ const read=fs.readFileSync,stat=fs.lstatSync,calls=[];fs.lstatSync=()=>({isFile:()=>true,isSymbolicLink:()=>false,uid:0,mode:0o600,size:100});
+ fs.readFileSync=p=>p==='/var/lib/optimus-maintenance/current.json'?JSON.stringify(op):JSON.stringify({...config,host:{httpPort:3000}});
+ try{const r=runHost(req,policy,(exe,args)=>{calls.push([exe,args]);if(exe==='/usr/bin/curl')return {status:0,stdout:'200'};return {status:0,stdout:JSON.stringify([{State:{Status:'running',Health:{Status:'healthy'}},RestartCount:0,Image:sha('b')}])};});
+  assert.equal(r.httpLocal,200);assert.equal(calls.at(-1)[0],'/usr/bin/curl');assert.equal(calls.at(-1)[1].at(-1),'http://127.0.0.1:3000/');
+ }finally{fs.readFileSync=read;fs.lstatSync=stat;}
+});

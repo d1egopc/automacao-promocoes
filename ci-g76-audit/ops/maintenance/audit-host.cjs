@@ -81,6 +81,11 @@ function runHost(request,policy,invoke=cp.spawnSync) {
     const qualified=(config.automaticRollbackTargets||[]).filter(t=>t.epoch===op.epoch && t.sourceSha===release.baseSha && img(t.image) && t.image===base.imageId && t.rejectedSourceSha===release.sourceSha && img(t.rejectedImage) && t.rejectedImage===candidate.imageId && /^[0-9a-f]{64}$/.test(t.validationSha256||''));
     const [backend]=JSON.parse(docker(['inspect','--type','container','optimus-backend']));
     const [postgres]=JSON.parse(docker(['inspect','--type','container','optimus-postgres']));
+    let localHttp=null;
+    if(Number.isInteger(config.host?.httpPort)&&config.host.httpPort>0&&config.host.httpPort<=65535){
+      const remaining=5000-(Date.now()-started);
+      if(remaining>0){const probe=invoke('/usr/bin/curl',['--silent','--show-error','--output','/dev/null','--write-out','%{http_code}','--max-time','3','http://127.0.0.1:'+config.host.httpPort+'/'],{encoding:'utf8',timeout:remaining,maxBuffer:1024,env:{PATH:'/usr/bin:/bin',HOME:'/var/empty'}});if(!probe.error&&probe.status===0&&/^[1-5][0-9]{2}$/.test(String(probe.stdout||'').trim()))localHttp=Number(probe.stdout.trim());}
+    }
     const diag=op.gateDiagnostics||{}, knownGates=['http_local','docker_inspect','docker_ps','docker_image_inspect','docker_compose','docker_outro','continuidade'];
     const safeGateReasons=['gate_compose_bytes_changed','gate_backend_not_unique','gate_backend_unhealthy','gate_postgres_unhealthy','gate_protected_drift','gate_env_not_applied','gate_running_compose_drift','gate_running_image_changed','gate_image_unpinned','gate_container_image_ref_changed','gate_image_inspect_mismatch','gate_image_label_drift','gate_compose_selection_changed','gate_host_failed','gate_host_timeout','gate_http_unhealthy','falha_nao_identificada'];
     const entries=Array.isArray(diag.entries)?diag.entries.slice(-256).filter(e=>knownGates.includes(e.gate)&&['exit_0','http_200','aprovado'].includes(e.esperado)&&(/^(exit_[0-9]{1,3}|http_[1-5][0-9]{2}|timeout|sem_codigo|aprovado|falha_nao_identificada)$/.test(e.encontrado||'')||safeGateReasons.includes(e.encontrado))&&['aprovado','falha'].includes(e.resultado)&&Number.isSafeInteger(e.duracaoMs)&&e.duracaoMs>=0&&e.duracaoMs<=3600000).map(e=>({gate:e.gate,esperado:e.esperado,encontrado:e.encontrado,duracaoMs:e.duracaoMs,resultado:e.resultado,motivo:[...safeGateReasons,'invocacao_falhou'].includes(e.motivo)?e.motivo:null})):[];
@@ -90,7 +95,7 @@ function runHost(request,policy,invoke=cp.spawnSync) {
       codigo:source(op.sourceSha),imagem:img(op.target),vinculosQualificados:qualified.length,
       saude:{backend:{status:backend.State?.Status==='running'?'running':'other',restarts:Number.isSafeInteger(backend.RestartCount)?backend.RestartCount:null,oom:backend.State?.OOMKilled===true,imagem:img(backend.Image)},postgres:{health:postgres.State?.Health?.Status==='healthy'?'healthy':'other'}},
       gates:entries,omitidos:Number.isSafeInteger(diag.omitted)&&diag.omitted>=0?diag.omitted:null,elegibilidade:typeof diag.recoveryEligible==='boolean'?diag.recoveryEligible:null,motivoRollback:decision,
-      detalhe:entries.length?'registrado':'nao_registrado_no_estado_atual',http:'nao_medido'};
+      detalhe:entries.length?'registrado':'nao_registrado_no_estado_atual',httpLocal:localHttp};
   }
   if(action==='releases'){
     const current=JSON.parse(protectedFile('/var/lib/optimus-maintenance/current.json'));
