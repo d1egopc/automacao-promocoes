@@ -77,7 +77,7 @@ test("destinos elegíveis são unidos uma vez, com isolamento e opt-in", () => {
 
 test("famílias novas preservam limites e dados comerciais", () => {
   for(const titulo of ["Alicate de cutícula", "Isca inseticida 8cm 7g", "Brinquedo martelo infantil",
-    "Manual de martelo de borracha", "Capa de alicate de pressão"]) {
+    "Manual de martelo de borracha", "Capa de alicate de pressão", "Camiseta com estampa martelo", "Perfume Alicate Knipex 100ml"]) {
     assert.notEqual(avaliarEvidenciaCategoria({titulo})?.categoria,"Ferramentas");
   }
   const input={titulo:"Mesa de camping",preco:45,cupom:"CAPTURADO",linkAfiliado:"https://example.test/afiliado"};

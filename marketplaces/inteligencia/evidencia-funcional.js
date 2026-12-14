@@ -114,7 +114,7 @@ function familiaContextual(titulo) {
   if (/^(?:(?:kit|jogo|conjunto) (?:de )?)?(?:manual|livro|curso|capa|estojo|suporte|brinquedo|miniatura|adesivo|pulseira|organizador)\b/.test(titulo)) return null;
   if (/\b(?:brinquedo|miniatura|bonecas?)\b/.test(titulo) || /\b(?:panelas?|frigideiras?|facas?) eletric[ao]s?\b/.test(titulo)) return null;
   for (const [categoria, subcategoria, motivo, expressao, secundaria] of FAMILIAS_CONTEXTUAIS) {
-    if (categoria === "Ferramentas" && /\b(?:cuticula|unha|manicure|pedicure|garateia|pesca|culinaria|cozinha)\b/.test(titulo)) continue;
+    if (categoria === "Ferramentas" && /\b(?:cuticula|unha|manicure|pedicure|garateia|pesca|culinaria|cozinha|perfume|shampoo|creme|camisa|camiseta|bermuda|calca)\b/.test(titulo)) continue;
     if (expressao.test(titulo)) {
       return { categoria, subcategoria, motivo, fontes: ["titulo"],
         categoriasSecundarias: secundaria ? [{ categoria: secundaria, motivo }] : [] };
