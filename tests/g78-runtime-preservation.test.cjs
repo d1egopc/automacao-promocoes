@@ -30,3 +30,14 @@ test('classificador mantém proteções e cobertura que já estavam na G78',()=>
  const s=fs.readFileSync(path.join(root,'marketplaces/inteligencia/classificador-categorias.js'),'utf8');
  for(const term of ['"aparelho de barbear"','"secador e modelador"','"secador modelador"','"azeitonas"','conector|adaptador|interface|display|tela|painel|notebook'])assert(s.includes(term),term);
 });
+test('ordem ML, identidade, afiliação e retry passam na G78 real e na candidata',()=>{
+ const hook=`const M=require('node:module'),fs=require('node:fs'),path=require('node:path');
+ const original=M._extensions['.js'],target=path.resolve('modules/engine/importer/importer.service.js');
+ M._extensions['.js']=(m,f)=>f===target?m._compile(fs.readFileSync('tests/fixtures/g78-runtime/importer.service.source.txt','utf8'),f):original(m,f);
+ require('./tests/mercadolivre-work-backend-order.test.js');`;
+ for(const args of [['-e',hook],['tests/mercadolivre-work-backend-order.test.js']]){
+  const r=cp.spawnSync(process.execPath,args,{cwd:root,env:process.env,encoding:'utf8',timeout:30000});
+  assert.equal(r.status,0,r.stdout+r.stderr);
+  assert.match(r.stdout,/mercadolivre-work-backend-order.test.js ok/);
+ }
+});
