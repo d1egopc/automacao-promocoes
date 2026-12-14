@@ -1,7 +1,7 @@
 name: Classificacao Global V2 CI-only
 on:
   push:
-    branches: [feat/classificacao-global-v2]
+    branches: [feat/classificacao-global-v2, fix/classificacao-g78-runtime-reconciliation]
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Conteudo produtivo preservado e gate de hashes real
+        run: |
+          node --test tests/g78-runtime-preservation.test.cjs
+          python3 -B tests/g78-builder-reconciliation.test.py
       - name: Categorias, finalidade e roteamento
         run: |
           node --test tests/classificacao-global-producao.test.cjs tests/universal-identidade-titulo-categoria-p0.test.cjs tests/classificacao-global-review.test.cjs tests/classificacao-global-v2.test.cjs tests/diversos-v4.test.cjs tests/diversos-integracao.test.cjs tests/classificador-diversos-20261028.test.cjs tests/classificador-universal-v3.test.cjs tests/classificador-copy-focal.test.cjs tests/classificador-v3-evidencia-marketplace.test.cjs tests/classificador-v3-magalu-evidencia.test.cjs tests/classificador-v3-legacy-parity.test.cjs tests/intelligence-v1-phase-d.test.cjs

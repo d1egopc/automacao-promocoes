@@ -112,6 +112,23 @@ done < <(git -C "$source_dir" diff --name-status --no-renames "$BASE_SHA" "$SOUR
 test "${#changed_runtime[@]}" -eq "${#approved_set[@]}"
 for path in "${approved[@]}"; do test -n "${changed_runtime[$path]+present}"; done
 
+# BEGIN exact G78 runtime reconciliation
+validate_g78_runtime_reconciliation() {
+  test "$BASE_SHA" = 52cbf97088484354f851a0152ae6abed2d6891ec || return 1
+  test "$BASE_IMAGE" = sha256:266312628543c0b07632fe5acb71a242c85b711e545442d8fa2fc21e034d501d || return 1
+  test "$guardian_runtime" = "index.js,marketplaces/inteligencia/classificador-categorias.js,marketplaces/inteligencia/evidencia-funcional.js,marketplaces/inteligencia/index.js,marketplaces/kabum/index.js,modules/engine/importer/importer.service.js,modules/inteligencia-universal/classification-v1.service.js,modules/inteligencia-universal/foundation-v1.service.js,utils/destinos.js" || return 1
+  test "$(sha256sum "$source_dir/index.js" | cut -d' ' -f1)" = 3a3c685255d6da923e464829e9e36f768e16662127aedc23cd936160f2054059 || return 1
+  test "$(sha256sum "$source_dir/marketplaces/inteligencia/classificador-categorias.js" | cut -d' ' -f1)" = 5c2483f6b603f51e86f7445ba4ff1f49101192327e17b3d01ecb354ff4507ab2 || return 1
+  test "$(sha256sum "$source_dir/marketplaces/inteligencia/evidencia-funcional.js" | cut -d' ' -f1)" = 89c1d6c6f0a1a472a62f131e4d597cd15268d17fbe9a8f8d868bf3041c304daa || return 1
+  test "$(sha256sum "$source_dir/marketplaces/inteligencia/index.js" | cut -d' ' -f1)" = 3007a2f880815bb38c8b6e71fbac3595a9c5f9d5b7fe3995d66a5b7a584f2f15 || return 1
+  test "$(sha256sum "$source_dir/marketplaces/kabum/index.js" | cut -d' ' -f1)" = 0229419c66e52bd7b6ded7bb24930bd537efbaa3af526b6c7b05741e7473fa89 || return 1
+  test "$(sha256sum "$source_dir/modules/engine/importer/importer.service.js" | cut -d' ' -f1)" = dd70726d3a29877dbad985f6a23f1cefd5900ad426aa6cd1a379627450a613ab || return 1
+  test "$(sha256sum "$source_dir/modules/inteligencia-universal/classification-v1.service.js" | cut -d' ' -f1)" = 1834d0f785b7c31f8b86d68ccdf2a24f23871af285c886dcdbc98806744bdd6f || return 1
+  test "$(sha256sum "$source_dir/modules/inteligencia-universal/foundation-v1.service.js" | cut -d' ' -f1)" = b535ea105c2464d1c8a44907f42fc35474aaeedf87bbdde1ef5fc2e12d0b7135 || return 1
+  test "$(sha256sum "$source_dir/utils/destinos.js" | cut -d' ' -f1)" = 18cae8c0d2398a269900ab99d78bbae97afc75ea4b8feee21e4b7a450cf03dca || return 1
+}
+# END exact G78 runtime reconciliation
+
 validate_runtime_overlay_path() {
   local path="$1" change_type="$2" base_entry="" image_state=""
   local source_hash="" checkout_hash="" base_hash="" image_hash=""
@@ -134,10 +151,22 @@ validate_runtime_overlay_path() {
       test "$image_state" = file || { echo "Modified runtime path missing or not a regular file in active image: $path" >&2; return 1; }
       base_hash="$(git -C "$source_dir" show "$BASE_SHA:$path" | sha256sum | cut -d' ' -f1)"
       image_hash="$(docker exec optimus-backend sha256sum "/app/$path" | cut -d' ' -f1)"
-      [[ "$base_hash" =~ ^[0-9a-f]{64}$ && "$image_hash" == "$base_hash" ]] || {
-        echo "Base image content/hash mismatch: $path" >&2
-        return 1
-      }
+      if [[ "$image_hash" != "$base_hash" ]]; then
+        local observed_hash="" immutable_hash=""
+        validate_g78_runtime_reconciliation || { echo "Base image content/hash mismatch: $path" >&2; return 1; }
+        case "$path:$base_hash" in
+          marketplaces/inteligencia/classificador-categorias.js:0494c5709797452bba9e63886a5a62ad2d016fd0a9d12f588b251fa93a3a6d61)
+            observed_hash=1fd58da388e59329d9e6bdf9aae3426635ad9b68eb87aa97d95c7d7de781b00a ;;
+          modules/engine/importer/importer.service.js:b8c860379e888fc85c2f3fb30d51e4049e6967dd8ac834d34ebc832793650789)
+            observed_hash=e4d9d8fd6bfde76942c58902058cd260492fd3a09bc4f7b2af75e64c5cd827e3 ;;
+          *) echo "Base image content/hash mismatch: $path" >&2; return 1 ;;
+        esac
+        test "$image_hash" = "$observed_hash" || return 1
+        immutable_hash="$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" "/app/$path" | cut -d' ' -f1)"
+        test "$immutable_hash" = "$observed_hash" || return 1
+        printf 'runtime_base_reconciled path=%s git_sha256=%s image_sha256=%s immutable_sha256=%s\n' "$path" "$base_hash" "$image_hash" "$immutable_hash"
+      fi
+      [[ "$base_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
       ;;
   esac
 }
