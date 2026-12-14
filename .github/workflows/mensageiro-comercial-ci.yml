@@ -1,7 +1,7 @@
 name: Mensageiro Comercial CI somente testes
 on:
   push:
-    branches: [validation/mensageiro-comercial, validation/mensageiro-g74-continuidade]
+    branches: [validation/mensageiro-comercial, validation/mensageiro-g74-continuidade, validation/mensageiro-g75-retomada]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,8 @@ jobs:
       - run: npm ci
       - name: Conversas e protecoes existentes
         run: >-
-          node --test tests/mensageiro-g74-continuidade.test.cjs
+          node --test tests/mensageiro-g75-retomada.test.cjs
+          tests/mensageiro-g74-continuidade.test.cjs
           tests/mensageiro-comercial-dialogo.test.cjs
           tests/mensageiro-comercial-busca.test.cjs
           tests/mensageiro-local-conversation.test.cjs
@@ -45,4 +46,4 @@ jobs:
           CI_FIXTURE_PG: "1"
         run: node --test tests/mensageiro-comercial-engine.postgres.test.cjs tests/mensageiro-comercial-fonte.postgres.test.cjs
       - name: Guardião sobre base G73
-        run: node scripts/guardian-v1.cjs validate --base 46121da69aedea20e1d7837ca976aee4b87e9f14 --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
+        run: node scripts/guardian-v1.cjs validate --base f87a26cb314ceb9ee3313bbd69790aff2549275f --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"

@@ -615,7 +615,6 @@ async function controlarConversaAtendimento(a={}) {
     if(now-(item.at||0)>30*60000&&!paused(item)){item.assunto="";item.produtoId="";item.flow=null;item.pendencia=null;}
     if(item.humanPaused&&item.humanUntil&&item.humanUntil<=now){item.humanPaused=false;item.humanUntil=0;resumed=true;}
     item.seen=[...item.seen,id].slice(-64);item.turn++;
-    if(paused(item)&&item.humanUntil&&item.resumeMinutes>0)item.humanUntil=now+item.resumeMinutes*60000;
   }else if(a.action==="human"){
     item.turn++;item.flow=null;item.pendencia=null;item.humanPaused=a.paused===true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));
     item.humanUntil=item.humanPaused&&item.resumeMinutes?now+item.resumeMinutes*60000:0;
