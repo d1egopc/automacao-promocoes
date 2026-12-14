@@ -84,6 +84,9 @@ test("HTTP indisponÃ­vel apÃ³s OPEN aciona troca, valida recuperaÃ§Ã£o e gera re
   assert.equal(f.fence().state, "OPEN");
   assert.equal(f.controller.status("current").sourceSha, baseSha);
   assert.deepEqual(f.switches, [candidate.digest, base.digest]);
+  const diag=f.journal.read().gateDiagnostics;
+  assert.equal(diag.recoveryEligible,true);assert.equal(diag.rollbackDecision,"recuperacao_tentada");
+  assert.ok(diag.entries.some(e=>e.gate==="saude_backend"&&e.encontrado==="backend_http_unhealthy"));
 });
 
 test("sem alvo qualificado, reporta indisponibilidade sem tentar troca", async () => {
@@ -128,7 +131,8 @@ test("falha pós-abertura registra gate sem acionar rollback não elegível", async
  assert.deepEqual(f.switches,[candidate.digest]);assert.equal(f.journal.read().phase,"open");
  assert.equal(f.journal.read().gateDiagnostics.recoveryEligible,false);
  assert.equal(f.journal.read().gateDiagnostics.rollbackDecision,"motivo_fora_dos_gatilhos");
- assert.deepEqual(f.journal.read().gateDiagnostics.entries,[record]);
+ assert.deepEqual(f.journal.read().gateDiagnostics.entries.find(x=>x.gate==="docker_ps"),record);
+ assert.ok(f.journal.read().gateDiagnostics.entries.some(x=>x.gate==="saude_backend"&&x.resultado==="aprovado"));
 });
 
 

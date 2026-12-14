@@ -423,13 +423,30 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
     target.image === release.base.imageId && target.rejectedSourceSha === release.sourceSha &&
     target.rejectedImage === release.candidate.imageId && sha256(target.validationSha256));
 
+  const healthObservations = [];
+  let omittedHealth = 0;
+  function observedHealth(target, baseline) {
+    const started = process.hrtime.bigint();
+    const allowed = ["backend_not_unique", "backend_or_postgres_unhealthy", "backend_http_unhealthy", "compose_image_not_pinned", "backend_image_changed", "postgres_changed"];
+    const add = (result, reason) => {
+      healthObservations.push({gate:"saude_backend",esperado:"aprovado",encontrado:result === "aprovado" ? "aprovado" : reason,resultado:result,duracaoMs:Number((process.hrtime.bigint()-started)/1000000n),motivo:result === "falha" ? reason : null});
+      if (healthObservations.length > 256) {healthObservations.shift();omittedHealth++;}
+    };
+    try { const result=host.health(target, baseline); add("aprovado",null); return result; }
+    catch (error) {add("falha",allowed.includes(error.maintenanceReason)?error.maintenanceReason:"falha_nao_identificada");throw error;}
+  }
+
   function persistGateObservations(id, eligibility = null, rollback = "nao_avaliado") {
     try {
       const entries = continuity?.takeGateObservations?.() || [];
+      const health = healthObservations.splice(0);
+      const omitted = (Number.isSafeInteger(entries.omitted) ? entries.omitted : 0) + omittedHealth + Math.max(0, entries.length + health.length - 256);
+      omittedHealth = 0;
+      entries.push(...health);
       if (!entries.length) return;
       const current = journal.read();
       if (!current || current.id !== id) return;
-      journal.write({ ...current, gateDiagnostics: { entries: entries.slice(-256), omitted: Number.isSafeInteger(entries.omitted) ? entries.omitted : 0,
+      journal.write({ ...current, gateDiagnostics: { entries: entries.slice(-256), omitted,
         recoveryEligible: eligibility, rollbackDecision: rollback } });
     } catch (_) {
       try { audit({ outcome: "gate_diagnostics_unavailable", operation: id }); } catch (_) {}
@@ -463,7 +480,7 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
       await observationWait();
       requireOk(state(op, host.fence("status")).state === "OPEN", "release_not_verified");
       try {
-        host.health(op.release.candidate, op.baseline);
+        observedHealth(op.release.candidate, op.baseline);
         continuity?.health(op, op.release.candidate);
         failed = 0;
       } catch (error) {
@@ -504,7 +521,7 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
   async function awaitHealth(op, target) {
     for (let attempt = 0; attempt < healthAttempts; attempt++) {
       state(op, host.fence("status"));
-      try { host.health(target, op.baseline); continuity?.health(op, target); return; }
+      try { observedHealth(target, op.baseline); continuity?.health(op, target); return; }
       catch (error) {
         if (attempt + 1 === healthAttempts) throw error;
         await wait();
@@ -514,7 +531,7 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
 
   function releaseFence(op, target) {
     requireOk(drained(state(op, host.fence("status"))), "fence_not_drained");
-    host.health(target, op.baseline);
+    observedHealth(target, op.baseline);
     continuity?.health(op, target);
     op = save({ ...op, target: target.digest }, "release_pending");
     const opened = state(op, host.fence("release", op));
@@ -629,7 +646,7 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
       }
       if (op.phase === "drain_pending" && sameEpoch(s, op) && s.state === "OPEN" &&
           s.generation === op.generation - 1) {
-        host.health(op.release.base, op.sourceBaseline||op.baseline);
+        observedHealth(op.release.base, op.sourceBaseline||op.baseline);
         continuity?.health(op.sourceAuthority?{...op,...op.sourceAuthority}:op, op.release.base);
         return save(op.gateContinuation ? {...op,...(op.sourceAuthority||{}), target:op.release.base.digest, generation:s.generation} : op, "abandoned");
       }
@@ -637,7 +654,7 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
       if (op.phase === "release_pending" && s.state === "OPEN") {
         const target = [op.release.base, op.release.candidate].find(item => item.digest === op.target);
         requireOk(target, "invalid_release_target");
-        host.health(target, op.baseline);
+        observedHealth(target, op.baseline);
         continuity?.health(op, target);
         return finish(op, target);
       }
