@@ -601,7 +601,8 @@ async function tratarMensagemAtendimentoV1({
   perfilId = "",
   chaveEvento = "",
   sinalCancelamento,
-  configOverride = null
+  configOverride = null,
+  cooldownInteligenteMs = null
 } = {}) {
   configAtendimento = configAtendimento || (configOverride?.atendimento || getAtendimentoConfigCliente(clienteId));
 
@@ -640,9 +641,9 @@ async function tratarMensagemAtendimentoV1({
   const chaveCooldown = `${clienteId}:${perfilId || "legado"}:${sessaoId}:${jid}:${gatilho.id}`;
   const agora = Date.now();
   const ultimo = eventosMensageiroRecentes.get(chaveCooldown) || 0;
-  const cooldownMs = Math.max(1, Number(configAtendimento.cooldownMinutos || 10) || 10) * 60 * 1000;
+  const cooldownMs = cooldownInteligenteMs === 30000 ? 30000 : Math.max(1, Number(configAtendimento.cooldownMinutos || 10) || 10) * 60 * 1000;
 
-  if (agora - ultimo < cooldownMs) {
+  if (cooldownInteligenteMs !== 30000 && agora - ultimo < cooldownMs) {
     registrarHistoricoSeguro(clienteId, {
       perfilId, sessaoId,
       tipo: gatilho.categoria==="faq"?"inteligente":gatilho.categoria==="fluxos"?"fluxo":"atendimento",
@@ -680,7 +681,7 @@ async function tratarMensagemAtendimentoV1({
     return true;
   }
 
-  eventosMensageiroRecentes.set(chaveCooldown, agora);
+  if (cooldownInteligenteMs !== 30000) eventosMensageiroRecentes.set(chaveCooldown, agora);
 
   try {
     for (const resposta of gatilho.respostas || []) {
@@ -894,7 +895,7 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
       }});
       const gatilhos=Array.isArray(atendimento.gatilhos)?atendimento.gatilhos:[];
       const leitura=interpretar(texto,contexto);
-      let gatilho=null,flow=undefined,patch={},handoff=false;
+      let gatilho=null,flow=undefined,patch={},handoff=false,cooldownInteligenteMs=null;
       const sintetico=(id,categoria,respostas)=>({id,nome:id,ativo:true,categoria,modo:"todas",tipoCorrespondencia:"exato",
         palavrasObrigatorias:[texto],palavrasOpcionais:[],respostas});
       if(atendimento.faqAtivo===true&&leitura.intencao==="humano"&&controleConversa){
@@ -946,10 +947,14 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
           }
           patch={assunto:resposta.assunto,produtoId:resposta.produtoId,pendencia:resposta.pendencia||null};handoff=resposta.humano===true;
           const hash=require("node:crypto").createHash("sha256").update(JSON.stringify(resposta.respostas)).digest("hex");
-          if(contexto.lastResponseHash===hash&&Date.now()-(contexto.lastResponseAt||0)<Math.max(1,atendimento.cooldownMinutos||10)*60000)return;
-          patch.lastResponseHash=hash;patch.lastResponseAt=Date.now();
-          const esclarecimento=resposta.pendencia?`_esclarecer_${resposta.pendencia.tipo}_${resposta.pendencia.tentativas}`:"";
-          gatilho=sintetico(`local_${resposta.intencao}_${resposta.produtoId||"geral"}${esclarecimento}`,"faq",resposta.respostas);
+          const inputHash=require("node:crypto").createHash("sha256").update(String(texto).normalize("NFKC").trim().toLowerCase()).digest("hex");
+          const agora=Date.now();
+          const recentes=(Array.isArray(contexto.recentLocalInputs)?contexto.recentLocalInputs:[])
+            .filter(x=>x && /^[a-f0-9]{64}$/.test(x.hash||"") && Number.isFinite(x.at) && agora-x.at>=0 && agora-x.at<30000).slice(-7);
+          if(recentes.some(x=>x.hash===inputHash))return;
+          patch.lastResponseHash=hash;patch.recentLocalInputs=[...recentes,{hash:inputHash,at:agora}];patch.lastResponseAt=agora;
+          cooldownInteligenteMs=30000;
+          gatilho=sintetico(`local_${inputHash.slice(0,24)}`,"faq",resposta.respostas);
         }
       }
       if(!gatilho)return;
@@ -957,12 +962,12 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
       if(flow!==undefined){patch.flow=flow;if(gatilho.categoria==="fluxos")patch.pendencia=null;}
       let processada=false;
       try {
-        processada=await tratarMensagemAtendimentoV1({clienteId,sessaoId,sock:protegido,mensagem,texto,jid,perfilId,chaveEvento,configOverride,sinalCancelamento:token.controller?.signal,
+        processada=await tratarMensagemAtendimentoV1({clienteId,sessaoId,sock:protegido,mensagem,texto,jid,perfilId,chaveEvento,configOverride,sinalCancelamento:token.controller?.signal,cooldownInteligenteMs,
           configAtendimento:{...atendimento,ativo:gatilho.categoria==="atendimento"?true:atendimento.ativo,gatilhos:[gatilho]}});
       } finally {
         if(handoff){patch.humanPaused=true;registrarEventoPrivado(clienteId,perfilId,sessaoId,contato,"humano_pausa",{chave:messageId,resumo:"Atendimento encaminhado ao humano",status:"pausado"});}
         const respondeu=eventoPrivadoJaRespondido(chaveEvento);
-        if(!respondeu&&!handoff){delete patch.lastResponseHash;delete patch.lastResponseAt;}
+        if(!respondeu&&!handoff){delete patch.lastResponseHash;delete patch.recentLocalInputs;delete patch.lastResponseAt;}
         if(!token.cancelada && (handoff||respondeu||processada&&patch.pendencia))
           await controle({action:"finish",turn:contexto.turn,patch,minutes:atendimento.humano?.inatividadeMinutos??60});
       }

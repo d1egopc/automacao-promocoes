@@ -622,7 +622,7 @@ async function controlarConversaAtendimento(a={}) {
   }else{
     if(paused(item)||item.turn!==a.turn)return {allowed:false};
     const patch=a.patch||{};
-    for(const k of ["assunto","produtoId","lastResponseHash","lastResponseAt","flow","pendencia"])if(Object.hasOwn(patch,k))item[k]=patch[k];
+    for(const k of ["assunto","produtoId","lastResponseHash","recentLocalInputs","lastResponseAt","flow","pendencia"])if(Object.hasOwn(patch,k))item[k]=patch[k];
     if(patch.humanPaused===true){item.humanPaused=true;item.resumeMinutes=Math.max(0,Math.min(1440,Number(a.minutes)||0));item.humanUntil=item.resumeMinutes?now+item.resumeMinutes*60000:0;item.flow=null;}
   }
   item.at=now;writeClienteJson(w,"mensageiro-config.json",{...arquivo,conversasAtendimento:rows});
