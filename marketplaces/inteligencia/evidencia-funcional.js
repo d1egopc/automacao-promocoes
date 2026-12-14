@@ -162,6 +162,7 @@ function familiaContextual(titulo) {
   if (/\b(?:brinquedo|miniatura|bonecas?)\b/.test(titulo) || /\b(?:panelas?|frigideiras?|facas?) eletric[ao]s?\b/.test(titulo)) return null;
   const candidatas = [];
   for (const [categoria, subcategoria, motivo, expressao, secundaria] of FAMILIAS_CONTEXTUAIS) {
+    if (["aparador_higiene_pessoal","toalhas_de_banho"].includes(motivo) && /\b(?:pets?|cachorros?|gatos?|canino|felino|veterinario)\b/.test(titulo)) continue;
     if (motivo === "chuveiro_sem_evidencia_eletrica" && /\b(?:eletronic[oa]|eletric[oa]|\d+\s*w)\b/.test(titulo)) continue;
     if (categoria === "Casa, Móveis e Decoração" && /^panela (?:de )?(?:pressao )?eletrica\b/.test(titulo)) continue;
     if (categoria === "Ferramentas" && /\b(?:cuticula|manicure|pedicure|garateia|pesca|culinaria|cozinha|perfume|shampoo|creme|camisa|camiseta|bermuda|calca)\b/.test(titulo)) continue;

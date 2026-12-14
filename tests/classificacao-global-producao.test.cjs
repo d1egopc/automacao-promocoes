@@ -83,3 +83,12 @@ test("atributos originais permanecem intactos, inclusive os não consumidos pelo
  assert.deepEqual(raw.metadata.produto,before);
  assert.equal(n.categoria,"Computadores e Notebook");
 });
+
+test("tipo de cuidado humano não substitui finalidade animal explícita",()=>{
+ for(const titulo of ["Aparador de pelos para cachorro","Kit 4 toalhas de banho para gatos"]){
+  const categoria="Pet Shop e Fazendinha";
+  assert.equal(classificarCategoriaOferta({titulo,categoria}),categoria);
+  assert.notEqual(avaliarEvidenciaCategoria({titulo})?.categoria,"Perfumaria, Farmácia e Beleza");
+  assert.notEqual(avaliarEvidenciaCategoria({titulo})?.categoria,"Casa, Móveis e Decoração");
+ }
+});
