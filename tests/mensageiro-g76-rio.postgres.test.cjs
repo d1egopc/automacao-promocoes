@@ -94,5 +94,5 @@ test("G76 | reconstituição sanitizada da vara, 13/12 22:58:02 BRT",async t=>{
  agora=Date.parse(consulta);
  await db.query("UPDATE engine_ofertas SET cupom='PESCA',metadata=jsonb_set(metadata,'{ofertaUniversal,comercial,cupom}',to_jsonb('PESCA'::text))");
  await db.query("UPDATE engine_universal_queue_items SET item_payload=item_payload||$1::jsonb",[JSON.stringify({cupom:"PESCA",cupomExpiraEm:"2026-12-14T02:00:00Z"})]);
- a.equal((await buscar())[0].cupomConfirmado,"PESCA");agora+=180000;a.equal((await buscar())[0].cupomConfirmado,"");
+ a.equal((await buscar())[0].cupomConfirmado,"PESCA");agora+=180000;a.deepEqual(await buscar(),[]); // Cupom vencido não pode virar preço incondicional.
 });

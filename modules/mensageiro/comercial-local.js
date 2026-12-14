@@ -129,8 +129,9 @@ function vigencia(row, agora) {
  const mesmos=(a,b)=>JSON.stringify(semantica(a).slice().sort())===JSON.stringify(semantica(b).slice().sort());
  const provaRadar=!!row.universal && row.validacao===true && !!mirror && !!oficiais &&
    mesmos(cupom,oficiais) && mesmos(cupom,row.cupom_fila) && mesmos(cupom,u.comercial?.cupom);
- if(row.preparada && cupom && (!provaRadar || validade<=agora))return null;
- const confirmado = provaRadar && validade>agora || /^[A-Za-z0-9_-]{2,40}$/.test(cupom) && cupom === row.cupom_fila &&
+ const provaPrazo=!!u && row.validacao===true && cupom && mesmos(cupom,row.cupom_fila) && mesmos(cupom,u.comercial?.cupom) && Number.isFinite(validade) && validade>agora;
+ if(row.preparada && cupom && ((!provaRadar&&!provaPrazo) || validade<=agora))return null;
+ const confirmado = (provaRadar || provaPrazo) && validade>agora || /^[A-Za-z0-9_-]{2,40}$/.test(cupom) && cupom === row.cupom_fila &&
     (!u || cupom === u.comercial?.cupom) && Number.isFinite(validade) && validade > agora;
   if (!confirmado && row.condicionado) return null;
   return {cupomConfirmado: confirmado ? cupom : "", fim: confirmado ? Math.min(fim,validade) : fim};
@@ -215,6 +216,7 @@ function renderizarPrivado(row,workspace,item,validade) {
     titulo:item.titulo,marketplace:item.marketplace,categoria:item.categoria,
     preco:item.precoAtual,precoAtual:item.precoAtual,
     linkAfiliado:item.urlAfiliada,cupom:validade.cupomConfirmado,
+    codigosCupom:require("../radar/cupom-semantico").normalizarCuponsSemanticos(validade.cupomConfirmado),
     metadata:{...p.metadata,ofertaUniversal:u}};
   // The existing renderer owns commercial precedence, instructions, links,
   // benefits and the customer's saved template. Never reconstruct the card.
