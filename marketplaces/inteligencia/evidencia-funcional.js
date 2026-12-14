@@ -169,6 +169,9 @@ function avaliarContextoFuncional(oferta = {}, titulo = "") {
     if (["uso", "finalidade", "aplicacao"].includes(nome)) usos.push(value);
   }
   if (!/^(?:produto|equipamento|modelo|item)(?: [a-z0-9]+){0,3}$/.test(titulo)) return null;
+  const contextoEstruturado = normalizar([...tipos.slice(0,4),...usos.slice(0,3)].filter(x=>typeof x==="string").join(" "));
+  const seguranca = require("../../modules/inteligencia-universal/foundation-v1.service").avaliarSegurancaPublicacao({titulo:contextoEstruturado});
+  if (!seguranca.ok) return {categoria:"Diversos",motivo:seguranca.motivo,fontes:["atributos"],categoriasSecundarias:[]};
   const resultados = tipos.filter(x=>typeof x==="string").slice(0,4)
     .map(tipo => familiaContextual(normalizar([tipo,...usos.slice(0,3)].join(" "))))
     .filter(Boolean);

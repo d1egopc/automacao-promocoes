@@ -63,6 +63,7 @@ test("atributos existentes complementam títulos genéricos, com contradições 
  }
  const conflict={titulo:"Produto X",atributos:[{nome:"tipo",valor:"Mesa de camping"},{nome:"tipo",valor:"Kit lavagem automotiva"}]};
  assert.equal(avaliarEvidenciaCategoria(conflict).categoria,"Diversos");
+ assert.equal(avaliarEvidenciaCategoria({titulo:"Produto X",atributos:{tipo:"Mesa de camping",uso:"produto erótico"}}).categoria,"Diversos");
  assert.notEqual(avaliarEvidenciaCategoria({titulo:"Perfume X",atributos:{tipo:"Mesa de camping"}})?.categoria,"Pesca e Camping");
 });
 
