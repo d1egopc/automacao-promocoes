@@ -14,12 +14,12 @@ const release = { id: "auto-teste", baseSha, sourceSha, base, candidate };
 const qualification = { epoch, sourceSha: baseSha, image: base.imageId,
   rejectedSourceSha: sourceSha, rejectedImage: candidate.imageId, validationSha256: "c".repeat(64) };
 
-function fixture({ failures = [], qualified = true, badFallback = false, failStartup = false, continuity = null } = {}) {
-  let op = null, image = base, probe = 0, clock = 0;
+function fixture({ failures = [], qualified = true, badFallback = false, failStartup = false, continuity = null, preflightFails = false, initial = null } = {}) {
+  let op = initial, image = base, probe = 0, clock = 0;
   let fence = { ok: true, state: "OPEN", epoch, generation: 70, claimed: 0, sendStarted: 0 };
   const switches = [], audit = [];
   const host = {
-    preflight: () => ({ baseline: {}, originalOverride: "base", candidateOverride: "candidate" }),
+    preflight: () => { if(preflightFails) throw Error("preflight_failed"); return { baseline: {}, originalOverride: "base", candidateOverride: "candidate" }; },
     recoveryPreflight: () => {
       assert.ok([base, candidate].includes(image));
       if (probe > 1) assert.equal(image, candidate);
@@ -129,4 +129,13 @@ test("falha pós-abertura registra gate sem acionar rollback não elegível", async
  assert.equal(f.journal.read().gateDiagnostics.recoveryEligible,false);
  assert.equal(f.journal.read().gateDiagnostics.rollbackDecision,"motivo_fora_dos_gatilhos");
  assert.deepEqual(f.journal.read().gateDiagnostics.entries,[record]);
+});
+
+
+test("preflight falho não atribui diagnóstico à operação anterior", async () => {
+ const old={id:"previous",phase:"open",generation:70,marker:"preservado"};
+ const continuity={takeGateObservations:()=>[{gate:"docker_ps"}]};
+ const f=fixture({continuity,preflightFails:true,initial:old});
+ await assert.rejects(f.controller.publish(release),/preflight_failed/);
+ assert.deepEqual(f.journal.read(),old);
 });

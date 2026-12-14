@@ -566,8 +566,9 @@ function createDeployment({ host, journal, audit, wait, attempts = 24, healthAtt
           }
           reportRecovery(op, error, started, postOpenUnhealthy ? "post_open" : "activation", error.maintenanceRecovery);
         }
-        persistGateObservations(op?.id, postOpenUnhealthy ? qualifies(release, op.epoch) : (op?.phase === "open" ? false : null),
-          error.maintenanceRecovery ? "recuperacao_tentada" : (op?.phase === "open" && !postOpenUnhealthy ? "motivo_fora_dos_gatilhos" : "nao_avaliado"));
+        if (op?.id !== previousOperation && op?.release?.id === release.id && op.release.sourceSha === release.sourceSha)
+          persistGateObservations(op.id, postOpenUnhealthy ? qualifies(release, op.epoch) : (op.phase === "open" ? false : null),
+            error.maintenanceRecovery ? "recuperacao_tentada" : (op.phase === "open" && !postOpenUnhealthy ? "motivo_fora_dos_gatilhos" : "nao_avaliado"));
         throw error;
       }
     },
