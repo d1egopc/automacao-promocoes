@@ -889,8 +889,13 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
         card:"attendance",mensagem,sock,validarAtendimento:validar}):sock;
       if(!sockAtendimento)return;
       // The same final guard is used even by callers that supply their own adapter.
+      let validadePrivada=Infinity;
       const protegido=new Proxy(sockAtendimento,{get(target,key){
-        if(key==="sendMessage")return async(...args)=>{await validar();return target.sendMessage(...args);};
+        if(key==="sendMessage")return async(...args)=>{
+          await validar();
+          if(Date.now()>=validadePrivada)throw Error("oferta_privada_expirada");
+          return target.sendMessage(...args);
+        };
         const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
       }});
       const gatilhos=Array.isArray(atendimento.gatilhos)?atendimento.gatilhos:[];
@@ -935,11 +940,10 @@ async function processarMensagemPrivadaAtendimento({clienteId,sessaoId,sock,mens
           const comercial=require("./comercial-local");
           if(typeof getIntegracaoCliente==="function" && (resposta.humano || resposta.pendencia || resposta.intencao==="saudacao") && comercial.analisar(texto,contexto)) {
             try {
-              const estoque=comercial.buscarAchados(clienteId,getIntegracaoCliente,{}, {texto,contexto});
-              const candidatos=comercial.selecionar({texto,contexto,itens:estoque}).resultados;
-              const itens=await comercial.confirmarOfertas(clienteId,candidatos);
+              const itens=await comercial.buscarOfertas(clienteId,getIntegracaoCliente,{texto,contexto});
               await validar();
               resposta=comercial.criarResposta({texto,contexto,itens});
+              validadePrivada=Math.min(Infinity,...itens.map(x=>x.fim??Infinity));
             } catch {
               resposta={intencao:"busca_comercial",assunto:"produto",produtoId:"",pendencia:contexto.pendencia||null,
                 respostas:[{tipo:"texto",conteudo:"Não consegui consultar as ofertas agora. Podemos tentar novamente em instantes?",delaySegundos:0}]};

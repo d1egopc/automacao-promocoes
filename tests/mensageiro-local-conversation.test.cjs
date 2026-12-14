@@ -128,33 +128,32 @@ test("Manual isolado não cria gatilhos novos nem respostas inteligentes",async(
 });
 
 test("busca comercial mantém prioridade manual, contexto e escopo",async()=>{
- const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,confirmar=comercial.confirmarOfertas,visitas=[];
- comercial.confirmarOfertas=async(_w,itens)=>itens;
- comercial.buscarAchados=(w)=>{visitas.push(w);return [{titulo:"Smart TV Samsung 55 polegadas",precoAtual:1800,urlProduto:"https://example.com/tv"}];};
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarOfertas,visitas=[];
+ comercial.buscarOfertas=(w)=>{visitas.push(w);return [{titulo:"Smart TV Samsung 55 polegadas",precoAtual:1800,urlProduto:"https://example.com/tv"}];};
  try {
   config({inteligencia:{},delaySegundos:0});const s=sock(),contact="5511999999871@s.whatsapp.net";
   await send("oi",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal(s.sent[0].payload.text,"Manual confirmado");a.equal(visitas.length,0);
   await send("Tem promoção?",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.match(s.sent.at(-1).payload.text,/produto/i);
   await send("quero televisão samsung 55",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.match(s.sent.at(-1).payload.text,/Samsung/);a.deepEqual(visitas,["ws"]);
   await send("quero um atendente",s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal((await control(args("get",{groupId:contact,contactId:contact}))).humanPaused,true);
- } finally {comercial.buscarAchados=original;comercial.confirmarOfertas=confirmar;}
+ } finally {comercial.buscarOfertas=original;}
 });
 
 test("buscas reformuladas continuam respondendo durante cooldown",async()=>{
- const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,confirmar=comercial.confirmarOfertas;
- comercial.buscarAchados=()=>[];comercial.confirmarOfertas=async()=>[];
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarOfertas;
+ comercial.buscarOfertas=()=>[];
  try{
   config({inteligencia:{},delaySegundos:0});const s=sock(),contact="5511999999869@s.whatsapp.net";
   for(const texto of ["Sobre oferta","Barra Camping","Achei uma barraca","Qualquer barraca"])
    await send(texto,s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});
   a.equal(s.sent.length,4);a.notEqual(s.sent[1].payload.text,s.sent[2].payload.text);a.notEqual(s.sent[2].payload.text,s.sent[3].payload.text);
   const ctx=await control(args("get",{groupId:contact,contactId:contact}));a.equal(ctx.pendencia.tipo,"busca_comercial");a.deepEqual(ctx.pendencia.termos,["barraca"]);
- }finally{comercial.buscarAchados=original;comercial.confirmarOfertas=confirmar;}
+ }finally{comercial.buscarOfertas=original;}
 });
 
 test("doze turnos novos continuam enquanto duplicatas rápidas são bloqueadas",async()=>{
- const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarAchados,confirmar=comercial.confirmarOfertas;
- comercial.buscarAchados=()=>[];comercial.confirmarOfertas=async()=>[];
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarOfertas;
+ comercial.buscarOfertas=()=>[];
  try{
   config({inteligencia:{},delaySegundos:0});const s=sock(),contact="5511999999868@s.whatsapp.net";
   const textos=["quero lanterna","qualquer lanterna","busco barraca","quero barraca","busco fogao","qualquer fogao","preciso vara","quero vara","busco televisao","qualquer televisao","busco geladeira","quero geladeira"];
@@ -162,5 +161,20 @@ test("doze turnos novos continuam enquanto duplicatas rápidas são bloqueadas",
   a.equal(s.sent.length,12);await send(textos.at(-1),s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal(s.sent.length,12);
   await send(textos.at(-2),s,{key:{remoteJid:contact},getIntegracaoCliente:()=>({})});a.equal(s.sent.length,12);
   const ctx=await control(args("get",{groupId:contact,contactId:contact}));a.ok(ctx.recentLocalInputs.length<=8);
- }finally{comercial.buscarAchados=original;comercial.confirmarOfertas=confirmar;}
+ }finally{comercial.buscarOfertas=original;}
+});
+
+test("G76 | pergunta anterior, Oferta e vara são entradas distintas, com um envio por ID e somente no privado",async()=>{
+ const comercial=require("../modules/mensageiro/comercial-local"),original=comercial.buscarOfertas;
+ const s=sock(),contact="5511999999812@s.whatsapp.net";
+ config({inteligencia:{},delaySegundos:0});
+ comercial.buscarOfertas=async(w)=>{a.equal(w,"ws");return [{titulo:"Vara Molinete Saint Snook",precoAtual:602.89,urlProduto:"https://meli.la/fixture76",imagemPrivada:"https://http2.mlstatic.com/fixture.jpg"}];};
+ try{
+  for(const [id,texto] of [["a","?"],["b","Oferta"],["c","Vara de molinete"],["c","Vara de molinete"]])
+    await send(texto,s,{key:{remoteJid:contact,id},getIntegracaoCliente:()=>({})});
+  a.ok(s.sent.every(x=>x.jid===contact));
+  a.equal(s.sent.filter(x=>/Qual produto/i.test(x.payload.text)).length,1);
+  const imagens=s.sent.filter(x=>x.payload.image);a.equal(imagens.length,1);
+  a.match(imagens[0].payload.caption,/602,89/);a.equal(s.sent.filter(x=>x.payload.caption?.includes("fixture76")).length,1);
+ }finally{comercial.buscarOfertas=original;}
 });
