@@ -1,7 +1,7 @@
 name: Mensageiro Comercial CI somente testes
 on:
   push:
-    branches: [validation/mensageiro-comercial, validation/mensageiro-g74-continuidade, validation/mensageiro-g75-retomada]
+    branches: [validation/mensageiro-comercial, validation/mensageiro-g74-continuidade, validation/mensageiro-g75-retomada, validation/mensageiro-g76-estoque]
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,6 +44,6 @@ jobs:
       - name: Estado comercial no PostgreSQL descartável
         env:
           CI_FIXTURE_PG: "1"
-        run: node --test tests/mensageiro-comercial-engine.postgres.test.cjs tests/mensageiro-comercial-fonte.postgres.test.cjs
-      - name: Guardião sobre base G73
-        run: node scripts/guardian-v1.cjs validate --base f87a26cb314ceb9ee3313bbd69790aff2549275f --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
+        run: node --test tests/mensageiro-comercial-engine.postgres.test.cjs tests/mensageiro-comercial-fonte.postgres.test.cjs tests/mensageiro-g76-rio.postgres.test.cjs
+      - name: Guardião sobre base G76
+        run: node scripts/guardian-v1.cjs validate --base dc293d10e14c87526db7928090b6578bcccbe4d7 --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
