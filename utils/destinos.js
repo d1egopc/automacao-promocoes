@@ -177,7 +177,9 @@ function destinoAceitaTodasCategorias(destino = {}) {
   if (destinoTemFlagTodasCategorias(destino)) return true;
 
   const categorias = primeiraListaDestino(destino.categorias, destino.categoriasPermitidas);
-  return listaCategoriasDestinoEhGeral(categorias) || listaCategoriasEhSnapshotCompleto(categorias);
+  // A lista antiga não continha todos os pais atuais. Só inferir "geral" no formato legado.
+  const selecaoExplicita = destino.categoriasExcluidas !== undefined || destino.subcategoriasExcluidas !== undefined;
+  return listaCategoriasDestinoEhGeral(categorias) || (!selecaoExplicita && listaCategoriasEhSnapshotCompleto(categorias));
 }
 
 function normalizarDestinoContratoCategorias(destino = {}) {
@@ -261,17 +263,42 @@ function destinoAceitaOrigemOferta(destino = {}, oferta = {}) {
   return !origemClonadorGrupos;
 }
 
-function aceitaSegmentoSelecionado(destino, oferta, categoriaOferta, categoriasDestino) {
-  const subcategorias = destino.subcategorias;
-  if (!(Array.isArray(subcategorias) && subcategorias.length) && destino.aceitarSecundarias !== true) return false;
-  if (!categoriaOferta || !avaliarSegurancaPublicacao(oferta).ok) return false;
-  const { avaliarEvidenciaCategoria } = require("../marketplaces/inteligencia/classificador-categorias");
+function permiteCategoria(destino, oferta, principal, selecionadas, direta) {
+  const { categoriasExcluidas: excluidas = [], subcategoriasExcluidas: bloqueios = [] } = destino;
+  if (![excluidas, bloqueios].every(lista => Array.isArray(lista) && lista.length <= 256 &&
+      lista.every(id => typeof id === 'string' && id.trim() && id.length <= 160))) return false;
+  if (bloqueios.some(id => !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(id))) return false;
+  const bloqueada = cat => excluidas.some(id => normalizarCategoriaDestino(id) === cat);
+  const restrita = cat => bloqueios.some(id => normalizarCategoriaDestino(id.split('/')[0]) === cat);
+  if (bloqueada(principal)) return false;
+  const parcial = Array.isArray(destino.subcategorias) && destino.subcategorias.length;
+  const restricao = restrita(principal);
+  const negativas = bloqueios.length || excluidas.length;
+  if (direta && !restricao && !negativas) return true;
+  if (!direta && !parcial && destino.aceitarSecundarias !== true) return false;
+  if (!principal || !avaliarSegurancaPublicacao(oferta).ok) return false;
+
+  const { avaliarEvidenciaCategoria } = require('../marketplaces/inteligencia/classificador-categorias');
+  const { idSubcategoria, taxonomiaContextual } = require('../marketplaces/inteligencia/evidencia-funcional');
   const evidencia = avaliarEvidenciaCategoria(oferta);
-  if (!evidencia || evidencia.confianca !== "alta" || normalizarCategoriaDestino(evidencia.categoria) !== categoriaOferta) return false;
-  if (Array.isArray(subcategorias) && evidencia.subcategoria && subcategorias.includes(require("../marketplaces/inteligencia/evidencia-funcional").idSubcategoria(evidencia.categoria, evidencia.subcategoria))) return true;
-  return destino.aceitarSecundarias === true && Boolean(evidencia.categoriasSecundarias?.some(
-    item => categoriasDestino.includes(normalizarCategoriaDestino(item.categoria))
-  ));
+  // Um fallback legado de marketplace pode tentar mais de uma categoria.
+  // Uma segunda rota não pode contornar uma restrição comprovada.
+  if (direta && !restricao) {
+    const real = evidencia?.confianca === "alta" && normalizarCategoriaDestino(evidencia.categoria);
+    return !real || (!bloqueada(real) && !restrita(real));
+  }
+  if (evidencia && (evidencia.confianca !== 'alta' || normalizarCategoriaDestino(evidencia.categoria) !== principal)) return false;
+  const categoria = evidencia?.categoria || Object.keys(taxonomiaContextual).find(c => normalizarCategoriaDestino(c) === principal);
+  if (!categoria) return false;
+  const detalhe = evidencia || require('../marketplaces/inteligencia/segmentos-contextuais').segmentar(oferta,categoria);
+  const ids = [detalhe?.subcategoria,...(detalhe?.segmentosEspecificos || []),...(detalhe?.segmentosCompativeis || [])]
+    .filter(Boolean).map(id => idSubcategoria(categoria,id));
+  if (restricao && (!ids.length || ids.some(id => bloqueios.includes(id)))) return false;
+  if (direta || (parcial && ids.some(id => destino.subcategorias.includes(id)))) return true;
+  return destino.aceitarSecundarias === true && Boolean(evidencia?.categoriasSecundarias?.some(item => {
+    const outra = normalizarCategoriaDestino(item.categoria);
+    return selecionadas.includes(outra) && !bloqueada(outra) && !restrita(outra);
+  }));
 }
 
 function analisarDestinoOferta(destino, oferta, opcoes = {}) {
@@ -340,11 +367,11 @@ function analisarDestinoOferta(destino, oferta, opcoes = {}) {
     marketplacesDestino.includes("todas") ||
     marketplacesOferta.some(marketplace => marketplacesDestino.includes(marketplace));
 
-  const aceitaCategoria =
+  const aceitaCategoria = permiteCategoria(destino, oferta, categoriaOferta, categoriasDestino,
     destinoAceitaTodasCategorias(destino) ||
     (Boolean(categoriaOferta) && categoriasDestino.some(cat =>
       cat === categoriaOferta || cat.includes(categoriaOferta) || categoriaOferta.includes(cat)
-    )) || aceitaSegmentoSelecionado(destino, oferta, categoriaOferta, categoriasDestino);
+    )));
 
   const motivo = !aceitaMarketplace
     ? "marketplace"
@@ -485,11 +512,8 @@ function categoriaPermitidaNoDestino(oferta, destino) {
     .map(normalizarCategoriaDestino)
     .filter(Boolean);
 
-  if (destinoAceitaTodasCategorias(destino)) return true;
-
-  return (
-    categoriasDestino.includes(categoriaOferta) || aceitaSegmentoSelecionado(destino, oferta, categoriaOferta, categoriasDestino)
-  );
+  return permiteCategoria(destino, oferta, categoriaOferta, categoriasDestino,
+    destinoAceitaTodasCategorias(destino) || categoriasDestino.includes(categoriaOferta));
 }
 
 module.exports = {

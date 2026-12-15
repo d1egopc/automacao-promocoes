@@ -34,11 +34,12 @@ function categoriaOficialAutoritativa(categoria = "") {
 
 function classificarCategoriaUniversal(ofertaUniversal = {}, contexto = {}) {
   const logs = [];
+  const detalhar = categoria => require("../../marketplaces/inteligencia/segmentos-contextuais").segmentar(ofertaUniversal,categoria) || {};
   const categoriaAtual = texto(ofertaUniversal.categoria);
 
   if (categoriaAtual === contexto.categoriaOficialComprovada && categoriaOficialAutoritativa(categoriaAtual)) {
     logs.push({ etapa: "categoria", status: "mantida", motivo: "categoria_oficial_comprovada", categoria: categoriaAtual });
-    return { categoria: categoriaAtual, origem: "oficial", logs };
+    return { categoria: categoriaAtual, ...detalhar(categoriaAtual), origem: "oficial", logs };
   }
   const evidencia = avaliarEvidenciaCategoria(ofertaUniversal, contexto.termo || "");
   if (evidencia) {
@@ -50,7 +51,7 @@ function classificarCategoriaUniversal(ofertaUniversal = {}, contexto = {}) {
   if (categoriaOficialAutoritativa(categoriaAtual)) {
     logs.push({ etapa: "categoria", status: "mantida", motivo: "categoria_declarada_valida", categoria: categoriaAtual,
       origem: "declarada", confianca: "declarada", baixaConfianca: false, divergencia: false });
-    return { categoria: categoriaAtual, origem: "declarada", logs };
+    return { categoria: categoriaAtual, ...detalhar(categoriaAtual), origem: "declarada", logs };
   }
 
   if (categoriaAtual) {
@@ -67,7 +68,7 @@ function classificarCategoriaUniversal(ofertaUniversal = {}, contexto = {}) {
     origem: "classificador_legado", confianca: categoriaGenerica(categoria) ? "baixa" : "heuristica",
     baixaConfianca: categoriaGenerica(categoria), divergencia: false });
 
-  return { categoria, origem: "classificador_legado", logs };
+  return { categoria, ...detalhar(categoria), origem: "classificador_legado", logs };
 }
 
 module.exports = {

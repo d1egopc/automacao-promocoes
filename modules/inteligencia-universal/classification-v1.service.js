@@ -80,6 +80,7 @@ function productFacts(offer = {}, factualTitle = {}) {
   const product = object(metadata.produto);
   return {
     title: normalizeText(factualTitle.title),
+    originalTitle: text(factualTitle.title, 1200),
     officialCategory: canonicalCategoryId(product.categoriaOficial || product.officialCategory),
     productType: normalizeText(product.tipoProduto || product.productType),
     source: text(factualTitle.source || "factual_title", 80)
@@ -88,6 +89,19 @@ function productFacts(offer = {}, factualTitle = {}) {
 
 function matchedRule(facts = {}, offer = {}) {
   const familia = avaliarContextoFuncional(offer, facts.title);
+  if (familia?.categoria !== "Diversos") {
+    const { finalidadeEspecial } = require("../../marketplaces/inteligencia/segmentos-contextuais");
+    const especial = finalidadeEspecial({ ...offer, titulo: facts.originalTitle });
+    if (especial) {
+      const legado = familia?.categoria === especial.categoria ? familia : null;
+      return {
+        primary: especial.categoria,
+        affinities: [...(legado?.categoriasSecundarias || []), ...especial.categoriasSecundarias].map(item => item.categoria),
+        subcategory: legado?.subcategoria || especial.subcategoria,
+        reason: legado?.motivo || especial.motivo
+      };
+    }
+  }
   if (familia) return { primary: familia.categoria, affinities: (familia.categoriasSecundarias || []).map(item => item.categoria), subcategory: familia.subcategoria, reason: familia.motivo };
   const value = [facts.title, facts.productType].filter(Boolean).join(" ");
   if (/\bperfume\b|\beau de (?:toilette|parfum)\b|\bbody splash\b/.test(value)) {

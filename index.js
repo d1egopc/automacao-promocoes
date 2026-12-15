@@ -14487,7 +14487,12 @@ app.post("/telegram/:id/testar", testarTelegram);
 
 app.get("/destinos/taxonomia", (req, res) => {
   if (!exigirClienteAutenticado(req, res)) return;
-  return res.json(require("./marketplaces/inteligencia/evidencia-funcional").taxonomiaContextual);
+  aplicarNoStoreDestinos(req, res);
+  const categorias = require("./marketplaces/inteligencia/evidencia-funcional").taxonomiaContextual;
+  if (req.query?.contrato === "destinos-exclusoes-v1") {
+    return res.json({ contrato: "destinos-exclusoes-v1", categorias });
+  }
+  return res.json(categorias);
 });
 
 app.get("/destinos", (req, res) => {
