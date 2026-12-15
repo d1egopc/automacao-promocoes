@@ -899,7 +899,12 @@ async function importarAliExpressEngine({ job = {}, evento = {}, links = [], dep
   const clienteId = texto(job.cliente_id || job.clienteId || "");
   const linkEscolhido = escolherLinkAliExpress(links, evento);
   const urlOriginalEngine = linkEscolhido.url;
-  const linksClassificados = resumoLinksClassificados(links, evento, "aliexpress");
+  // A summary's array position is not necessarily the capture's order (other
+  // marketplaces/roles can precede it). Preserve the proof's original order.
+  const linksClassificados = resumoLinksClassificados(links, evento, "aliexpress").map((link, index) => ({
+    ...link,
+    ordemCaptura: Number(links[index]?.ordem_captura || links[index]?.ordemCaptura || links[index]?.ordem || index + 1) || index + 1
+  }));
   const papeisDetectados = [...new Set(linksClassificados.map(item => item.papelLink).filter(Boolean))];
 
   if (!clienteId) {
