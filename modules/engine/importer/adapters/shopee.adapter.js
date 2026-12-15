@@ -1408,7 +1408,7 @@ async function importarShopeeEngine({ job = {}, evento = {}, links = [], deps = 
     produtoBase = resultadoImportador;
     identidadeResolvidaEscolhida = recuperado || null;
     linkEscolhido = candidato;
-    urlOriginalEngine = recuperado?.original || urlCandidato;
+    urlOriginalEngine = recuperado?.original || candidato.link?.url_original || urlCandidato;
     console.log("[SHOPEE-PRODUTO-CONFIRMADO]", JSON.stringify({
       jobId: job.id,
       eventoId: job.evento_id,
