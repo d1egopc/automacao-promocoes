@@ -67,4 +67,4 @@ jobs:
             ${{ runner.temp }}/classificacao-global.json
             ${{ runner.temp }}/diversos-regressao.json
             ${{ runner.temp }}/guardian.json
-          ${{ runner.temp }}/guardian-g80.json
+            ${{ runner.temp }}/guardian-g80.json
