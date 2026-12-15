@@ -129,6 +129,15 @@ validate_g78_runtime_reconciliation() {
 }
 # END exact G78 runtime reconciliation
 
+# Only the observed G79 Shopee URL-anchor preservation, not generic drift.
+validate_g79_identity_runtime_reconciliation() {
+  test "$BASE_SHA" = 498f000a933e328437fae384b31adc2c20475d6e || return 1
+  test "$BASE_IMAGE" = sha256:0810f8da911dc9e0bdfd3497b4abb47e6ae11fbb48b7805aa9f7a552493bea63 || return 1
+  test "$guardian_runtime" = "modules/engine/importer/adapters/aliexpress.adapter.js,modules/engine/importer/adapters/shopee.adapter.js" || return 1
+  test "$(sha256sum "$source_dir/modules/engine/importer/adapters/aliexpress.adapter.js" | cut -d' ' -f1)" = 24891f6476c97e7412ff9221d6e4b479a303abcae30a63d54e9ae36fa5a95b33 || return 1
+  test "$(sha256sum "$source_dir/modules/engine/importer/adapters/shopee.adapter.js" | cut -d' ' -f1)" = 48b6572a1e85a7cca4b243a6152f0263e7903f98f3bdb05a099fd963de6f0a5b || return 1
+}
+
 validate_runtime_overlay_path() {
   local path="$1" change_type="$2" base_entry="" image_state=""
   local source_hash="" checkout_hash="" base_hash="" image_hash=""
@@ -153,7 +162,7 @@ validate_runtime_overlay_path() {
       image_hash="$(docker exec optimus-backend sha256sum "/app/$path" | cut -d' ' -f1)"
       if [[ "$image_hash" != "$base_hash" ]]; then
         local observed_hash="" immutable_hash=""
-        validate_g78_runtime_reconciliation || { echo "Base image content/hash mismatch: $path" >&2; return 1; }
+        if validate_g78_runtime_reconciliation; then
         case "$path:$base_hash" in
           marketplaces/inteligencia/classificador-categorias.js:0494c5709797452bba9e63886a5a62ad2d016fd0a9d12f588b251fa93a3a6d61)
             observed_hash=1fd58da388e59329d9e6bdf9aae3426635ad9b68eb87aa97d95c7d7de781b00a ;;
@@ -161,6 +170,12 @@ validate_runtime_overlay_path() {
             observed_hash=e4d9d8fd6bfde76942c58902058cd260492fd3a09bc4f7b2af75e64c5cd827e3 ;;
           *) echo "Base image content/hash mismatch: $path" >&2; return 1 ;;
         esac
+        elif validate_g79_identity_runtime_reconciliation; then
+          test "$path:$base_hash" = modules/engine/importer/adapters/shopee.adapter.js:41b60b58944863d8008511a389939df603c6fa07a5a2ebb2a5be50f4c4c33259 || return 1
+          observed_hash=2f1cf02abf5ac42c111db712ae951c78e7607d5e6e4188c8870e034784e4b7bf
+        else
+          echo "Base image content/hash mismatch: $path" >&2; return 1
+        fi
         test "$image_hash" = "$observed_hash" || return 1
         immutable_hash="$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" "/app/$path" | cut -d' ' -f1)"
         test "$immutable_hash" = "$observed_hash" || return 1
