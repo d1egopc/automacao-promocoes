@@ -118,6 +118,7 @@ function criarLocalWorkerService(opcoes = {}) {
   const technicalSlug = slugTecnicoMagalu(opcoes.magaluTechnicalSlug || process.env.LOCAL_WORKER_MAGALU_TECHNICAL_SLUG || "");
   const agora = typeof opcoes.agora === "function" ? opcoes.agora : () => new Date();
   const onOpportunityResult = typeof opcoes.onOpportunityResult === "function" ? opcoes.onOpportunityResult : null;
+  const onIdentityResult = typeof opcoes.onIdentityResult === "function" ? opcoes.onIdentityResult : null;
 
   async function ensureSchema() {
     try {
@@ -328,13 +329,23 @@ function criarLocalWorkerService(opcoes = {}) {
         }
         throw rejeicao;
       }
-      return repo.completarIdentidade({
+      const conclusao = await repo.completarIdentidade({
         taskId,
         workerId: worker.workerId,
         leaseToken,
         resultado: validado,
         cacheTtlMs: MAGALU_IDENTITY_CACHE_TTL_MS
       });
+      if (conclusao?.ok && onIdentityResult) {
+        try {
+          // Existing callback applies the bound, idempotent wake only after commit.
+          await onIdentityResult({ task: conclusao.task, resultado: validado });
+        } catch (_) {
+          // A wake failure must neither undo a committed result nor leak an exception.
+          console.warn("[MAGALU-IDENTITY-RESULT-WAKE]", { motivo: "callback_falhou" });
+        }
+      }
+      return conclusao;
     }
     if (task.capability === ML_IDENTITY_CAPABILITY) {
       const validado = validarResultadoIdentidadeMercadoLivre({

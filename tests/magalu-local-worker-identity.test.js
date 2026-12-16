@@ -114,7 +114,16 @@ function storageFake(dados) {
     status: async () => ({ ok: true }),
     ensureSchema: async () => ({ ok: true })
   };
-  const service = criarLocalWorkerService({ repository, dedicatedOwnerIds: ["owner-1"] });
+  let identityCallbacks = 0;
+  const service = criarLocalWorkerService({ repository, dedicatedOwnerIds: ["owner-1"],
+    onIdentityResult: async ({ task: completed, resultado }) => {
+      assert.strictEqual(completed.id, task.id);
+      assert.strictEqual(resultado.identidadeValidada, true);
+      assert.strictEqual(completado.resultado, resultado, "persist before waking the job");
+      await Promise.resolve();
+      identityCallbacks += 1;
+    }
+  });
   const criada = await service.garantirIdentidadeMagalu({ sourceUrl });
   assert.strictEqual(criada.ok, true);
   assert.strictEqual(garantirArgs.capability, MAGALU_IDENTITY_CAPABILITY);
@@ -124,6 +133,24 @@ function storageFake(dados) {
   const worker = { ok: true, workerType: "dedicated", ownerId: "owner-1", workerId: "worker-1", capabilities: [MAGALU_IDENTITY_CAPABILITY] };
   const concluida = await service.resultado({ worker, taskId: task.id, leaseToken: "lease-1", ...resolvido });
   assert.strictEqual(concluida.ok, true);
+  assert.strictEqual(identityCallbacks, 1, "validated persisted identity must await the existing backend wake callback");
+  const rejectedService = criarLocalWorkerService({ repository: { ...repository,
+    completarIdentidade: async () => ({ ok: false, motivo: "lease_invalido" })
+  }, dedicatedOwnerIds: ["owner-1"], onIdentityResult: () => { throw new Error("must_not_wake_failed_persistence"); } });
+  assert.strictEqual((await rejectedService.resultado({ worker, taskId: task.id, leaseToken: "lease-1", ...resolvido })).ok, false);
+  let callbackErrors = 0;
+  const warn = console.warn;
+  console.warn = (...args) => {
+    callbackErrors += 1;
+    assert(!args.join(" ").includes("private_fixture_marker"), "callback errors must not expose exception content");
+  };
+  try {
+    const failingCallback = criarLocalWorkerService({ repository, dedicatedOwnerIds: ["owner-1"],
+      onIdentityResult: async () => { throw new Error("private_fixture_marker"); } });
+    assert.strictEqual((await failingCallback.resultado({ worker, taskId: task.id, leaseToken: "lease-1", ...resolvido })).ok, true,
+      "wake failure must preserve the durable worker result");
+    assert.strictEqual(callbackErrors, 1);
+  } finally { console.warn = warn; }
   assert.strictEqual(completado.cacheTtlMs, 6 * 60 * 60 * 1000);
   const cacheLido = await service.obterIdentidadeMagalu({ sourceUrl });
   assert.strictEqual(cacheLido.observedProductId, "123456789");
