@@ -138,6 +138,34 @@ function storageFake(dados) {
     completarIdentidade: async () => ({ ok: false, motivo: "lease_invalido" })
   }, dedicatedOwnerIds: ["owner-1"], onIdentityResult: () => { throw new Error("must_not_wake_failed_persistence"); } });
   assert.strictEqual((await rejectedService.resultado({ worker, taskId: task.id, leaseToken: "lease-1", ...resolvido })).ok, false);
+  // Real case 1638395: identity completed at 22:04:41, retried at 22:21:29.
+  // Public product/worker data below remain the existing synthetic fixture.
+  const vm = require("node:vm");
+  const adapterSource = fs.readFileSync(path.join(__dirname, "../modules/engine/importer/adapters/magalu.adapter.js"), "utf8");
+  const begin = adapterSource.indexOf("function validarIdentidadeWorkMagalu(");
+  const end = adapterSource.indexOf("function tituloOficialMagaluVinculadoProduto(", begin);
+  assert(begin >= 0 && end > begin);
+  const contract = require("../modules/local-worker/magalu-identity.contract");
+  let now = Date.parse("2026-12-16T22:21:29.824Z");
+  class Clock extends Date { static now() { return now; } }
+  const checkCache = vm.runInNewContext(adapterSource.slice(begin, end) + "\nvalidarIdentidadeWorkMagalu", {
+    ...contract, Date: Clock, texto: value => String(value || "").trim()
+  });
+  const collectedAt = "2026-12-16T22:04:41.460Z";
+  const cached = { ...resolvido, collectedAt,
+    provaTecnica: { ...resolvido.provaTecnica, collectedAt },
+    cacheValidatedAt: collectedAt, cacheExpiresAt: "2026-12-17T04:04:41.460Z" };
+  const check = identity => checkCache({ identidade: identity, sourceUrl, canonicalEsperada: finalUrl, cacheBackend: true });
+  assert.strictEqual(check(cached)?.observedProductId, "123456789", "six-hour backend cache must survive a retry after ten minutes");
+  assert.strictEqual(check({ ...cached, cacheValidatedAt: undefined, cacheExpiresAt: undefined }), null,
+    "old raw worker result without a backend cache envelope remains rejected");
+  assert.strictEqual(check({ ...cached, cacheExpiresAt: "2026-12-16T22:21:00Z" }), null);
+  assert.strictEqual(check({ ...cached, cacheExpiresAt: "2026-12-18T04:04:41.460Z" }), null,
+    "a cache envelope cannot extend the six-hour contract");
+  assert.strictEqual(check({ ...cached, identityKey: "url_ffffffffffffffffffffffffffffffff" }), null);
+  assert.strictEqual(check({ ...cached, observedProductId: "987654321" }), null);
+  now = Date.parse("2026-12-17T04:04:41.460Z");
+  assert.strictEqual(check(cached), null, "cache expiry is exclusive");
   assert.strictEqual(completado.cacheTtlMs, 6 * 60 * 60 * 1000);
   const cacheLido = await service.obterIdentidadeMagalu({ sourceUrl });
   assert.strictEqual(cacheLido.observedProductId, "123456789");

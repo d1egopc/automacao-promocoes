@@ -33,7 +33,9 @@ const {
   produtoIdUrlMagalu,
   varianteIdMagaluUrl,
   chaveIdentidadeMagalu,
-  validarResultadoMagaluIdentity
+  validarResultadoMagaluIdentity,
+  MAGALU_IDENTITY_RESULT_TTL_MS,
+  MAGALU_IDENTITY_CACHE_TTL_MS
 } = require("../../../local-worker/magalu-identity.contract");
 const { resolverRedirectUniversal } = require("../../../radar/redirect/redirect-resolver");
 const { tituloComercialUniversalValido } = require("../../../radar/comercial-precedencia");
@@ -431,13 +433,25 @@ function identidadeProdutoMagaluConfirmada({ produto = {}, urlOriginal = "", pro
   return idsUrl.length > 0 && idsUrl.every(id => id === esperado);
 }
 
-function validarIdentidadeWorkMagalu({ identidade = {}, sourceUrl = "", produtoIdEsperado = "", canonicalEsperada = "" } = {}) {
+function validarIdentidadeWorkMagalu({ identidade = {}, sourceUrl = "", produtoIdEsperado = "", canonicalEsperada = "", cacheBackend = false } = {}) {
   const origem = sanitizarUrlFonteMagalu(sourceUrl || identidade?.sourceUrl || "");
   const identityKey = chaveIdentidadeMagalu(origem);
   if (!origem || !identityKey) return null;
   let validada;
   try {
-    validada = validarResultadoMagaluIdentity(identidade, { sourceUrl: origem, identityKey });
+    const agoraMs = Date.now();
+    let ttlMs = MAGALU_IDENTITY_RESULT_TTL_MS;
+    if (cacheBackend) {
+      // Only callers consuming the authenticated backend cache opt into its TTL.
+      // Incoming worker results retain their separate ten-minute contract.
+      const validatedAt = Date.parse(identidade.cacheValidatedAt);
+      const expiresAt = Date.parse(identidade.cacheExpiresAt);
+      if (!Number.isFinite(validatedAt) || !Number.isFinite(expiresAt) ||
+          validatedAt > agoraMs + 30_000 || expiresAt <= agoraMs || expiresAt <= validatedAt ||
+          expiresAt - validatedAt > MAGALU_IDENTITY_CACHE_TTL_MS) return null;
+      ttlMs = MAGALU_IDENTITY_CACHE_TTL_MS;
+    }
+    validada = validarResultadoMagaluIdentity(identidade, { sourceUrl: origem, identityKey, agoraMs, ttlMs });
   } catch (_) {
     return null;
   }
@@ -449,7 +463,9 @@ function validarIdentidadeWorkMagalu({ identidade = {}, sourceUrl = "", produtoI
   if (esperado && validada.observedProductId !== esperado) return null;
   if (!canonical || idCanonical !== validada.observedProductId || variantExpected === null || variantCanonical === null ||
       (variantExpected && variantExpected.toLowerCase() !== variantCanonical.toLowerCase())) return null;
-  return validada;
+  return cacheBackend ? { ...validada,
+    cacheValidatedAt: identidade.cacheValidatedAt, cacheExpiresAt: identidade.cacheExpiresAt
+  } : validada;
 }
 
 function tituloOficialMagaluVinculadoProduto(produto = {}, produtoIdEsperado = "") {
@@ -814,7 +830,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
     try {
       const cacheIdentidade = await deps.obterIdentidadeMagaluLocalWorker({ sourceUrl: oneLinkPendente.url });
       identidadeLocalWorker = validarIdentidadeWorkMagalu({ identidade: cacheIdentidade, sourceUrl: oneLinkPendente.url,
-        canonicalEsperada: cacheIdentidade?.canonicalUrl || cacheIdentidade?.finalUrl });
+        canonicalEsperada: cacheIdentidade?.canonicalUrl || cacheIdentidade?.finalUrl, cacheBackend: true });
     } catch (erro) {
       logMagaluAdapter("[ENGINE-MAGALU-IDENTIDADE-LOCAL-CACHE-ERRO]", {
         jobId: job.id || null,
@@ -1066,6 +1082,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
     }
     const identidadeWork = validarIdentidadeWorkMagalu({
       identidade: cacheWork,
+      cacheBackend: true,
       sourceUrl: workSourceUrl,
       produtoIdEsperado: produtoIdRadar,
       canonicalEsperada: cacheWork?.canonicalUrl || cacheWork?.finalUrl

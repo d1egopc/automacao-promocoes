@@ -484,7 +484,8 @@ function testMatrix(plan) {
     ["--test", "tests/telemetria-operacional.test.cjs", "tests/telemetria-prepared-input.test.cjs"], false);
 
   if (plan.runtimeFiles.some(file => file.startsWith("modules/radar/redirect/") || file === "marketplaces/amazon/parser.js" ||
-      file === "marketplaces/aliexpress/api.js" || file === "modules/marketplaces/conversores/aliexpress.converter.js")) {
+      file === "marketplaces/aliexpress/api.js" || file === "modules/marketplaces/conversores/aliexpress.converter.js" ||
+      file === "modules/engine/importer/adapters/magalu.adapter.js")) {
     for (const name of [
       "admin-link-discovery-v23.test.cjs",
       "links-v23-layered-resolution.test.cjs",
