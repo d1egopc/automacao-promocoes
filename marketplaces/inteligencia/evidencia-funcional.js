@@ -154,6 +154,12 @@ for (const [categoria, id] of FAMILIAS_CONTEXTUAIS) {
   const filhos = taxonomiaContextual[categoria] ||= [];
   if (!filhos.some(filho => filho.id === idSubcategoria(categoria, id))) filhos.push({ id: idSubcategoria(categoria, id), label: nomesSubcategorias[id] });
 }
+// Expand the existing catalog without removing any published IDs.
+for(const [categoria,filhos] of Object.entries(require('./segmentos-contextuais').taxonomia())){
+  const atuais=taxonomiaContextual[categoria] ||= [];
+  for(const filho of filhos){const existente=atuais.find(x=>x.id===filho.id);if(existente)Object.assign(existente,filho);else atuais.push(filho);}
+}
+for(const categoria of require('./categorias-globais').CATEGORIAS_OPTIMUS)taxonomiaContextual[categoria] ||= [];
 
 function familiaContextual(titulo) {
   titulo = titulo.replace(/[\u00ad\u200b]/g, "");

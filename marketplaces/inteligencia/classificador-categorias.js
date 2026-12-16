@@ -866,7 +866,7 @@ function finalidadePesqueiraExplicita(titulo) {
   return "";
 }
 
-function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
+function avaliarEvidenciaCategoriaBase(oferta = {}, termo = "") {
   const titulo = normalizarTextoLocal(String(oferta.titulo || oferta.nome || termo || "").slice(0, 1200));
   const textoVestuario = normalizarTextoLocal([
     titulo,
@@ -990,6 +990,24 @@ function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
         ? { correcaoFuncionalHomologada: true } : {}) };
   }
   return null;
+}
+
+function avaliarEvidenciaCategoria(oferta = {}, termo = "") {
+  const base=avaliarEvidenciaCategoriaBase(oferta,termo);
+  if (!avaliarSegurancaPublicacao(oferta).ok) return base;
+  const segmentos=require('./segmentos-contextuais');
+  const entrada=oferta.titulo||oferta.nome?oferta:{...oferta,titulo:termo};
+  const especial=segmentos.finalidadeEspecial(entrada);
+  let e=base;
+  const roupaTecnica = especial?.subcategoria === 'vestuario_outdoor' &&
+    base?.motivo === 'natureza_produto_explicita' && !/\s\+\s/.test(entrada.titulo);
+  if(especial&&(!base||base.categoria!==CATEGORIA.diversos||roupaTecnica)){
+    if(base?.categoria===especial.categoria)e={...base,categoriasSecundarias:[...new Map([...(base.categoriasSecundarias||[]),...especial.categoriasSecundarias].map(x=>[x.categoria,x])).values()]};
+    else e={...especial,origem:'identidade_produto',fonteEvidencia:'tipo_e_finalidade',confianca:'alta',baixaConfianca:false,correcaoFuncionalHomologada:true};
+  }
+  if(!e||e.confianca!=='alta'||e.categoria===CATEGORIA.diversos)return e;
+  const seg=segmentos.segmentar(entrada,e.categoria,e.subcategoria);
+  return seg?{...e,...(!e.subcategoria?{subcategoria:seg.subcategoria}:{}),segmentosEspecificos:[seg.subcategoria],segmentosCompativeis:seg.segmentosCompativeis}:e;
 }
 
 function classificarCategoriaOferta(oferta = {}, termo = "") {

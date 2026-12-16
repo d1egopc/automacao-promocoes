@@ -1,7 +1,7 @@
 name: Classificacao Global V2 CI-only
 on:
   push:
-    branches: [feat/classificacao-global-v2, fix/classificacao-g78-runtime-reconciliation]
+    branches: [feat/classificacao-global-v2, fix/classificacao-g78-runtime-reconciliation, feat/taxonomia-destinos-v2-g80]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,16 @@ jobs:
       - name: Conteudo produtivo preservado e gate de hashes real
         run: |
           node --test tests/g78-runtime-preservation.test.cjs
-          python3 -B tests/g78-builder-reconciliation.test.py
+          if [ "$GITHUB_REF" = refs/heads/feat/taxonomia-destinos-v2-g80 ]; then
+            # O teste da G78 exige os bytes do overlay histórico da G79.
+            # Exercitar o pacote imutável e exigir o mesmo builder na candidata.
+            base=d2399e1d1bd477bad47bc51ea00e48b7d2fd01db
+            git diff --exit-code "$base" "$GITHUB_SHA" -- scripts/deploy-backend-vps-manual.sh scripts/guardian-v1.cjs tests/g78-builder-reconciliation.test.py tests/g79-shopee-runtime-preservation.test.cjs
+            git worktree add --detach "$RUNNER_TEMP/base-g80" "$base"
+            (cd "$RUNNER_TEMP/base-g80" && python3 -B tests/g78-builder-reconciliation.test.py && node --test tests/g79-shopee-runtime-preservation.test.cjs)
+          else
+            python3 -B tests/g78-builder-reconciliation.test.py
+          fi
       - name: Categorias, finalidade e roteamento
         run: |
           node --test tests/classificacao-global-producao.test.cjs tests/universal-identidade-titulo-categoria-p0.test.cjs tests/classificacao-global-review.test.cjs tests/classificacao-global-v2.test.cjs tests/diversos-v4.test.cjs tests/diversos-integracao.test.cjs tests/classificador-diversos-20261028.test.cjs tests/classificador-universal-v3.test.cjs tests/classificador-copy-focal.test.cjs tests/classificador-v3-evidencia-marketplace.test.cjs tests/classificador-v3-magalu-evidencia.test.cjs tests/classificador-v3-legacy-parity.test.cjs tests/intelligence-v1-phase-d.test.cjs
@@ -38,6 +47,14 @@ jobs:
           node tests/radar-commercial-fidelity.test.cjs
           node tests/contrato-comercial-final-universal.test.js
           node --test tests/mensageiro-g77-vanquish.test.cjs
+      - name: Taxonomia e proteções da G80
+        if: github.ref == 'refs/heads/feat/taxonomia-destinos-v2-g80'
+        run: |
+          base=d2399e1d1bd477bad47bc51ea00e48b7d2fd01db
+          git merge-base --is-ancestor "$base" "$GITHUB_SHA"
+          git diff --exit-code "$base" "$GITHUB_SHA" -- modules/engine/importer modules/mensageiro modules/engine/auto-clean modules/engine/distributor modules/engine/universal-queue ops/maintenance
+          node --test tests/taxonomia-destinos-g80.test.cjs tests/intelligence-v1-phase-c.test.cjs tests/aliexpress-shortlink-multitenancy-candidate.test.cjs tests/aliexpress-afiliacao-workspace.test.js tests/aliexpress-app-moedas-contrato.test.js tests/aliexpress-moedas-productdetail-engine.test.js
+          node scripts/guardian-v1.cjs validate --base "$base" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-g80.json"
       - name: Guardiao da base G78
         run: node scripts/guardian-v1.cjs validate --base 52cbf97088484354f851a0152ae6abed2d6891ec --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian.json"
       - uses: actions/upload-artifact@v4
@@ -50,3 +67,4 @@ jobs:
             ${{ runner.temp }}/classificacao-global.json
             ${{ runner.temp }}/diversos-regressao.json
             ${{ runner.temp }}/guardian.json
+            ${{ runner.temp }}/guardian-g80.json
