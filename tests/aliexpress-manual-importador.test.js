@@ -243,6 +243,57 @@ async function testarQueryRejeitaProdutoDiferente() {
   assert.strictEqual(chamadas.length, 2);
 }
 
+async function testarRedirectRegionalVinculadoAoMesmoProduto() {
+  // VPS observed: a.aliexpress.com -> aliexpress.com -> www.aliexpress.com -> www.aliexpress.us.
+  // Product/credentials are synthetic; no live API or affiliate conversion.
+  const id = "1005001234567890";
+  const original = "https://a.aliexpress.com/_pcRegionalFixture";
+  const com = `https://www.aliexpress.com/item/${id}.html`;
+  const regional = `https://www.aliexpress.us/item/${id}.html`;
+  resetar([
+    respostaRedirectLocation(`https://aliexpress.com/item/${id}.html`),
+    { ...respostaRedirectLocation(com), status: 301 },
+    respostaRedirectLocation(regional), respostaRedirectFinal(regional),
+    respostaDetalhe(produtoAli(id)), respostaLink("https://s.click.aliexpress.com/e/_regionalWorkspace")
+  ]);
+  const product = await importarAliExpress(original, config({ contextoEngine: {
+    conversaoLinkAlternativo: true, papelLink: "link_pc"
+  } }));
+  assert.notStrictEqual(product.titulo, "Produto AliExpress");
+  assert.strictEqual(product.produtoId, id);
+  assert.strictEqual(product.metadata.afiliacaoWorkspace.conversaoStatus, "convertida");
+  const api = chamadas.find(c => c.method === "aliexpress.affiliate.productdetail.get");
+  assert(api, "regional transport must reach the existing identity API");
+  assert.strictEqual(api.params.product_ids, id);
+  assert.strictEqual(api.params.ship_to_country, "BR");
+  assert.strictEqual(api.params.target_currency, "BRL");
+  assert.strictEqual(chamadas.find(c => c.method === "aliexpress.affiliate.link.generate").params.source_values, original,
+    "conversion must preserve the original workspace occurrence, not the regional URL");
+
+  for (const destination of [
+    `https://www.aliexpress.us/item/1005009999999999.html`,
+    `https://www.aliexpress.us.evil.test/item/${id}.html`,
+    `http://www.aliexpress.us/item/${id}.html`,
+    `https://user:pass@www.aliexpress.us/item/${id}.html`,
+    `https://www.aliexpress.us:8443/item/${id}.html`,
+    `https://www.aliexpress.us/login?productId=${id}`
+  ]) {
+    const visited = [];
+    const responses = [respostaRedirectLocation(com), respostaRedirectLocation(destination)];
+    const result = await expandirShortlinkAliExpressSeguro(original, { fetch: async url => {
+      visited.push(url); const r=responses.shift();
+      if (!r) throw new Error("forbidden_regional_request");
+      return { ...r, url, headers: { get: name => name === "location" ? r.location : null } };
+    } });
+    assert.strictEqual(result.ok, false, "unsafe or different regional products must stay rejected");
+    assert.strictEqual(visited.length, 2, "must reject before requesting an unapproved destination");
+  }
+  const direct = await expandirShortlinkAliExpressSeguro(original, { fetch: async url => ({
+    status: 302, url, headers: { get: () => regional }
+  }) });
+  assert.strictEqual(direct.ok, false, "regional entry needs a prior .com product identity");
+}
+
 async function testarShortlinkExpandeExtraiProductIdEImagemChegaOfertaUniversal() {
   const id = "1005011559438577";
   const urlCanonica = `https://star.aliexpress.com/share/share.htm?productId=${id}`;
@@ -595,6 +646,7 @@ async function testarClienteSemIntegracaoNaoContaminaOutroCliente() {
 }
 
 (async () => {
+  await testarRedirectRegionalVinculadoAoMesmoProduto();
   await testarDetalheFuncionando();
   await testarProvaApiChegaAoImportadorUniversal();
   await testarFallbackQueryComMesmoProductId();
