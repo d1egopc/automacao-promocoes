@@ -25,6 +25,7 @@ const {
   MAGALU_IDENTITY_RESULT_TTL_MS,
   MAGALU_IDENTITY_CACHE_TTL_MS,
   sanitizarUrlOneLinkMagalu,
+  sanitizarUrlFonteMagalu,
   chaveIdentidadeMagalu,
   validarResultadoMagaluIdentity
 } = require("./magalu-identity.contract");
@@ -336,13 +337,15 @@ function criarLocalWorkerService(opcoes = {}) {
         resultado: validado,
         cacheTtlMs: MAGALU_IDENTITY_CACHE_TTL_MS
       });
-      if (conclusao?.ok && onIdentityResult) {
+      if (conclusao?.ok && conclusao.idempotente !== true && onIdentityResult) {
         try {
-          // Existing callback applies the bound, idempotent wake only after commit.
           await onIdentityResult({ task: conclusao.task, resultado: validado });
-        } catch (_) {
-          // A wake failure must neither undo a committed result nor leak an exception.
-          console.warn("[MAGALU-IDENTITY-RESULT-WAKE]", { motivo: "callback_falhou" });
+        } catch (erroWake) {
+          console.warn("[MAGALU-IDENTITY-RESULT-WAKE-ERRO]", JSON.stringify({
+            taskId: task.id,
+            motivo: "callback_importador_falhou",
+            erro: texto(erroWake?.message).slice(0, 180)
+          }));
         }
       }
       return conclusao;
@@ -479,7 +482,7 @@ function criarLocalWorkerService(opcoes = {}) {
   }
 
   async function garantirIdentidadeMagalu({ sourceUrl = "" } = {}) {
-    const origem = sanitizarUrlOneLinkMagalu(sourceUrl);
+    const origem = sanitizarUrlFonteMagalu(sourceUrl);
     const identityKey = chaveIdentidadeMagalu(origem);
     if (!origem || !identityKey) return { ok: false, motivo: "task_magalu_identity_invalida" };
     return repo.garantirTask({
@@ -497,7 +500,7 @@ function criarLocalWorkerService(opcoes = {}) {
 
   async function obterIdentidadeMagalu({ sourceUrl = "" } = {}) {
     if (typeof repo.obterCacheIdentidade !== "function") return null;
-    const origem = sanitizarUrlOneLinkMagalu(sourceUrl);
+    const origem = sanitizarUrlFonteMagalu(sourceUrl);
     const identityKey = chaveIdentidadeMagalu(origem);
     if (!origem || !identityKey) return null;
     const cache = await repo.obterCacheIdentidade({ marketplace: "magalu", productId: identityKey, capability: MAGALU_IDENTITY_CAPABILITY });

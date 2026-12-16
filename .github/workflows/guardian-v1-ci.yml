@@ -201,15 +201,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Marketplace G81 focal Golden through existing Guardian
-        if: github.ref == 'refs/heads/fix/marketplaces-g81'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          test -z "${DATABASE_URL:-}"
-          git merge-base --is-ancestor d83c8c97a972642d608b04cf9cab2e9ff348b9d7 "$GITHUB_SHA"
-          node scripts/guardian-v1.cjs validate --base d83c8c97a972642d608b04cf9cab2e9ff348b9d7 --source "$GITHUB_SHA" --report "$RUNNER_TEMP/marketplaces-guardian.json"
       - name: ML factual capture and proven listing anchor
         if: github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114'
         run: |

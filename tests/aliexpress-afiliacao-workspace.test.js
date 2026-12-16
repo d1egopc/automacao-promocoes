@@ -62,38 +62,6 @@ function produto({ url, papel, status = "convertida", workspaceId = "workspace_a
   };
 }
 
-async function testarAliasAppSecretNoPipelineExistente() {
-  const { gerarLinkCurtoAliExpress } = require("../marketplaces/aliexpress/api");
-  const original = "https://www.aliexpress.com/item/1005001234567890.html";
-  const affiliate = "https://s.click.aliexpress.com/e/_workspaceFixture";
-  const previousFetch = global.fetch;
-  let calls = 0;
-  const fakeFetch = async (_url, options) => {
-    calls += 1;
-    const body = new URLSearchParams(options.body);
-    assert.strictEqual(body.get("source_values"), original);
-    assert.strictEqual(body.get("tracking_id"), CREDENCIAIS.trackingId);
-    assert(body.get("sign"), "existing signer must sign the actual workspace request");
-    return { status: 200, ok: true, json: async () => ({
-      aliexpress_affiliate_link_generate_response: { resp_result: { result: {
-        promotion_links: { promotion_link: [{ promotion_link: affiliate }] }
-      } } }
-    }) };
-  };
-  const credentials = { appKey: CREDENCIAIS.appKey, appSecret: CREDENCIAIS.secret, trackingId: CREDENCIAIS.trackingId };
-  global.fetch = fakeFetch;
-  try {
-    assert.strictEqual(await gerarLinkCurtoAliExpress(original, credentials), affiliate,
-      "the importer accepts appSecret; its actual API converter must accept the same credential contract");
-    const converter = criarGerarLinkAliExpress({ fetch: fakeFetch, timestampGMT8: () => "2026-12-16 12:00:00",
-      assinar: (_params, secret) => { assert.strictEqual(secret, credentials.appSecret); return "fixture_signature"; } });
-    assert.strictEqual(await converter(original, credentials, { clienteId: "workspace_a" }), affiliate);
-    assert.strictEqual(calls, 2);
-    assert.strictEqual(await gerarLinkCurtoAliExpress(original, { ...credentials, appSecret: "" }), "");
-    assert.strictEqual(calls, 2, "missing secret remains fail-closed");
-  } finally { global.fetch = previousFetch; }
-}
-
 async function testarConversorNuncaDevolveOriginal() {
   const gerar = criarGerarLinkAliExpress({
     fetch: async () => ({ status: 200, json: async () => ({}) }),
@@ -313,7 +281,6 @@ async function testarManualRejeitaLinkForjadoEExigeTodosOsPapeis() {
 }
 
 (async () => {
-  await testarAliasAppSecretNoPipelineExistente();
   await testarConversorNuncaDevolveOriginal();
   await testarPcFalhaAppConverte();
   await testarAppFalhaPcConverte();

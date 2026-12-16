@@ -343,6 +343,7 @@ function urlAliExpressSegura(urlEntrada = "", { permitirShortlink = true } = {})
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     if (!["http:", "https:"].includes(url.protocol)) return false;
     if (url.protocol !== "https:") return false;
+    if (url.username || url.password || url.port) return false;
     if (hostPrivadoOuInseguro(host)) return false;
     if (!hostAliExpressOficial(host)) return false;
     if (!permitirShortlink && ALIEXPRESS_SHORTLINK_HOSTS.has(host)) return false;
@@ -367,7 +368,14 @@ function resolverLocationRedirect(baseUrl = "", location = "") {
   const destino = String(location || "").trim();
   if (!destino) return "";
   try {
-    return new URL(destino, baseUrl).toString();
+    const url = new URL(destino, baseUrl);
+    // Alguns shortlinks oficiais anunciam HTTP. Consultar o mesmo destino
+    // exclusivamente por HTTPS, sem alterar produto, caminho ou parametros.
+    if (url.protocol === "http:" && !url.username && !url.password && !url.port &&
+        hostAliExpressOficial(url.hostname) && !hostPrivadoOuInseguro(url.hostname)) {
+      url.protocol = "https:";
+    }
+    return url.toString();
   } catch {
     return "";
   }

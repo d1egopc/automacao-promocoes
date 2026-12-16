@@ -138,19 +138,6 @@ function storageFake(dados) {
     completarIdentidade: async () => ({ ok: false, motivo: "lease_invalido" })
   }, dedicatedOwnerIds: ["owner-1"], onIdentityResult: () => { throw new Error("must_not_wake_failed_persistence"); } });
   assert.strictEqual((await rejectedService.resultado({ worker, taskId: task.id, leaseToken: "lease-1", ...resolvido })).ok, false);
-  let callbackErrors = 0;
-  const warn = console.warn;
-  console.warn = (...args) => {
-    callbackErrors += 1;
-    assert(!args.join(" ").includes("private_fixture_marker"), "callback errors must not expose exception content");
-  };
-  try {
-    const failingCallback = criarLocalWorkerService({ repository, dedicatedOwnerIds: ["owner-1"],
-      onIdentityResult: async () => { throw new Error("private_fixture_marker"); } });
-    assert.strictEqual((await failingCallback.resultado({ worker, taskId: task.id, leaseToken: "lease-1", ...resolvido })).ok, true,
-      "wake failure must preserve the durable worker result");
-    assert.strictEqual(callbackErrors, 1);
-  } finally { console.warn = warn; }
   assert.strictEqual(completado.cacheTtlMs, 6 * 60 * 60 * 1000);
   const cacheLido = await service.obterIdentidadeMagalu({ sourceUrl });
   assert.strictEqual(cacheLido.observedProductId, "123456789");

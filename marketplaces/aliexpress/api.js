@@ -93,7 +93,7 @@ async function gerarLinkCurtoAliExpress(
     credenciais.appKey || "";
 
   const secret =
-    credenciais.secret || credenciais.appSecret || "";
+    credenciais.secret || "";
 
   const trackingId =
     credenciais.trackingId || "";

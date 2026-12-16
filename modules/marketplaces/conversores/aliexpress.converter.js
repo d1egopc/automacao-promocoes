@@ -41,7 +41,7 @@ function criarGerarLinkAliExpress({
   return async function gerarLinkCurtoAliExpress(urlOriginal, credenciais = {}, contexto = {}) {
     try {
       const appKey = credenciais.appKey || "";
-      const secret = credenciais.secret || credenciais.appSecret || "";
+      const secret = credenciais.secret || "";
       const trackingId = credenciais.trackingId || "";
       const clienteId = contexto.clienteId || "";
 
