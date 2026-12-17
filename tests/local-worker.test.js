@@ -40,7 +40,7 @@ function criarRepoFake() {
 }
 
 (async () => {
-  fixtureBytes = await require("sharp")({ create: { width: 12, height: 12, channels: 3, background: "white" } }).jpeg().toBuffer();
+  fixtureBytes = await require("sharp")({ create: { width: 12, height: 6, channels: 3, background: "white" } }).withMetadata({ orientation: 6 }).jpeg().toBuffer();
   const repo = criarRepoFake();
   const service = criarLocalWorkerService({ repository: repo, dedicatedOwnerIds: ["owner-1"], magaluTechnicalSlug: "d1egopc", fetchFn: async () => respostaImagem() });
   const worker = await service.autenticar("token");
@@ -236,8 +236,9 @@ function criarRepoFake() {
     assert.equal(JSON.parse(registroCache[3]).imagemMaterializada.sha256Original, comprovada.imagemLocal.sha256);
     const renderBytes = await renderer.baixarImagemComoBuffer(imageFralda, { httpClient: { get: () => { throw Error("VPS_403"); } } });
     const sharp = require("sharp");
-    assert.deepEqual(await sharp(renderBytes).raw().toBuffer(), await sharp(fixtureBytes).raw().toBuffer(),
+    assert.deepEqual(await sharp(renderBytes).raw().toBuffer(), await sharp(fixtureBytes).rotate().raw().toBuffer(),
       "o transporte e a materializacao preservam os pixels oficiais");
+    assert.equal((await sharp(renderBytes).metadata()).width, 6, "orientacao EXIF preservada na aparencia");
     assert.equal((await servicoBytes.resultado(request)).idempotente, true);
     assert.equal(persistencias, 1, "reenvio nao regrava nem duplica materializacao");
     for (const adulteracao of [{ sha256: "a".repeat(64) }, { bytes: 1 }, { mimeType: "image/png" }, { base64: "%%%%" }]) {

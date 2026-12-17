@@ -39,7 +39,7 @@ async function validarImagemLocal(payload, prova) {
 }
 async function persistirImagemLocal(url, validada) {
   if (!oficial(url)) throw new Error("magalu_imagem_url_invalida");
-  const png = await sharp(validada.buffer, { limitInputPixels: 40_000_000 }).png().toBuffer();
+  const { data: png, info } = await sharp(validada.buffer, { limitInputPixels: 40_000_000 }).rotate().png().toBuffer({ resolveWithObject: true });
   if (png.length > 8 * 1024 * 1024) throw new Error("magalu_imagem_materializada_muito_grande");
   const alvo = destino(url);
   const temporario = { ...alvo, path: alvo.path + "." + crypto.randomUUID() + ".tmp" };
@@ -50,7 +50,7 @@ async function persistirImagemLocal(url, validada) {
     try { fs.unlinkSync(temporario.path); } catch (e) { if (e.code !== "ENOENT") throw e; }
   }
   return { origem: "local_worker.magalu_image_v1", sha256Original: validada.sha256,
-    sha256Materializado: hash(png), arquivo: alvo.relativo, largura: validada.width, altura: validada.height };
+    sha256Materializado: hash(png), arquivo: alvo.relativo, largura: info.width, altura: info.height };
 }
 function lerImagemLocal(url) {
   if (!oficial(url)) return null;
