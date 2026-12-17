@@ -637,6 +637,11 @@ async function validarImagemBuffer(buffer, { maxBytes = LIMITE_IMAGEM_ORIGINAL_B
 async function baixarImagemComoBuffer(url = "", { httpClient, timeoutMs = 7000 } = {}) {
   const endereco = texto(url);
   if (!/^https?:\/\//i.test(endereco)) throw new Error("imagem_url_invalida");
+  const localMagalu = require("../local-worker/magalu-image-bytes").lerImagemLocal(endereco);
+  if (localMagalu) {
+    await validarImagemBuffer(localMagalu, { campo: "imagem" });
+    return localMagalu;
+  }
   const client = httpClient || require("axios");
   const resposta = await client.get(endereco, {
     responseType: "arraybuffer",

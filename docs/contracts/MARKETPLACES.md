@@ -108,6 +108,16 @@ Cada marketplace tem identidade, links, prova de afiliacao e semantica de preco 
 
 ## Magalu
 
+### Candidata — imagem adquirida pelo Worker, transporte e materialização
+
+O Worker dedicado continua sendo a autoridade de aquisição da imagem Magalu. A tarefa existente `magalu_image_v1` confirma SKU/href, imagem HTTPS oficial e resposta HTTP local; o mesmo `tasks/:id/result` transporta até 4 MiB de JPEG/PNG/WebP, com tamanho, SHA-256, MIME e instante vinculados à prova. Base64 é somente codificação de transporte de imagem pública, nunca sanitização ou proteção de segredos. Não levar cookies, tokens, HTML ou credenciais no payload ou nos logs.
+
+O backend autentica o Worker/capability e valida identidade, URL, integridade, conteúdo decodificável e frescor. O repository existente verifica lock/lease antes de materializar os bytes no armazenamento de imagens já existente e concluir a task/cache. Nenhum GET ao CDN participa deste caminho novo. O cache técnico conserva a URL oficial e a prova, sem Base64 em JSONB; o renderer reutiliza a cópia PNG local, com pixels preservados, antes do downloader legado. Não há novo Worker, endpoint, tabela, índice, afiliado ou autoridade comercial. O cache técnico é compartilhável; afiliação e distribuição continuam isoladas por workspace.
+
+Extensões antigas conservam o caminho anterior fail-closed até atualização coordenada: não inventar recibo para resultado legado, aceitar403, renovar cache vencido ou promover metadado parcial. Prova nova incompleta não recorre ao GET legado. A captura manual e os outros cinco marketplaces mantêm seus fluxos anteriores. O artefato da extensão deve ser atualizado separadamente e não integrar o overlay Docker; o Guardião apenas reconhece esse arquivo junto aos demais artefatos existentes da extensão.
+
+A referência de setembro e o backup de dezembro transportam URL/prova, sem bytes; o renderer histórico baixa a URL. O backup de agosto antecede a introdução do Worker. O403 atual tanto na validação como no renderer torna insuficiente restaurar somente esses bytes históricos de código. Esta candidata precisa de CI, qualificação, atualização coordenada e oferta real com imagem/ACK antes de homologação comercial. A blindagem definitiva dos seis marketplaces será encerrada após essa comprovação, sem classificar teste sintético como envio real.
+
 - Preserve URL original antes da conversao e a prova assinada do workspace.
 - Nao use apenas o link Magazine Voce como prova completa de identidade/origem.
 - Fontes: `modules/engine/importer/adapters/magalu.adapter.js`, `modules/manual-v2/adapters/magalu.manual.adapter.js`, `optimus-capture/adapters/magalu.js`.

@@ -79,7 +79,8 @@ assert.strictEqual(produtoAmbiguo.hrefConfirmado, false);
 assert.strictEqual(resolver.parse(`<a href="https://evil.example/item/p/afh3e1g80j/"><img src="https://a-static.mlcdn.com.br/320x320/item.jpg"></a>`, "afh3e1g80j").hrefConfirmado, false);
 
 const respostaBusca = { status: 200, ok: true, url: "https://www.magazinevoce.com.br/d1egopc/busca/241382400/", text: async () => html, body: { cancel: async () => undefined } };
-const respostaImagem = { status: 200, ok: true, url: "https://a-static.mlcdn.com.br/600x600/produto.jpg", headers: { get: () => "image/jpeg" }, body: { cancel: () => undefined } };
+const respostaImagem = { status: 200, ok: true, url: "https://a-static.mlcdn.com.br/600x600/produto.jpg", headers: { get: key => key === "content-type" ? "image/jpeg" : "" },
+  body: new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1, 2, 3])); c.close(); } }) };
 const fetchAnterior = global.fetch;
 global.fetch = async url => String(url).includes("/busca/") ? respostaBusca : respostaImagem;
 
@@ -96,7 +97,17 @@ global.OptimusLocalWorkerClient = {
   CAPABILITY: "magalu_image_v1",
   claim: async () => { claims += 1; return { task: { id: "1", type: "imagem_oficial", marketplace: "magalu", productId: "241382400", technicalSlug: "d1egopc", capability: "magalu_image_v1", leaseToken: "lease" } }; },
   heartbeat: async () => { heartbeats += 1; return { ok: true }; },
-  result: async (_task, payload) => { results += 1; assert.strictEqual(payload.productId, "241382400"); return { ok: true }; },
+  result: async (_task, payload) => {
+    results += 1; assert.strictEqual(payload.productId, "241382400");
+    assert.equal(payload.provaTecnica.provenance, "local_worker.magalu_image_v1");
+    assert.equal(payload.provaTecnica.contractVersion, 1);
+    assert.equal(payload.provaTecnica.capability, "magalu_image_v1");
+    assert.equal(payload.provaTecnica.statusHttp, 200);
+    assert.equal(payload.provaTecnica.contentType, "image/jpeg");
+    assert.equal(payload.imagemLocal.base64, "AQID");
+    assert(Number.isFinite(Date.parse(payload.provaTecnica.checkedAt)));
+    return { ok: true };
+  },
   failure: async () => { throw new Error("failure_not_expected"); }
 };
 let slugRecebido = "";
@@ -105,7 +116,12 @@ global.OptimusMagaluLocalResolver = {
     slugRecebido = slugWorkspace;
     return { imagemOficialUrl: "https://a-static.mlcdn.com.br/320x320/produto.jpg", provaTecnica: { origem: "local_first_party", source: "magazinevoce_busca", productId, skuConfirmado: true, hrefConfirmado: true, hrefProduto: `https://www.magazinevoce.com.br/d1egopc/produto/p/${productId}/` } };
   },
-  provarImagem: async ({ productId, imagemOficialUrl, provaTecnica }) => ({ imagemOficialUrl, provaTecnica: { ...provaTecnica, productId, hostFinal: "a-static.mlcdn.com.br", imagemOficialUrl } })
+  provarImagem: async ({ productId, imagemOficialUrl, provaTecnica }) => ({ imagemOficialUrl,
+    imagemLocal: { base64: "AQID", sha256: "fixture", bytes: 3, mimeType: "image/jpeg" }, provaTecnica: {
+    ...provaTecnica, productId, hostFinal: "a-static.mlcdn.com.br", imagemOficialUrl,
+    provenance: "local_worker.magalu_image_v1", capability: "magalu_image_v1", contractVersion: 1,
+    statusHttp: 200, contentType: "image/jpeg", checkedAt: new Date().toISOString()
+  } })
 };
 const runner = require("../optimus-capture/local-worker/task-runner.js");
 
@@ -114,6 +130,18 @@ const runner = require("../optimus-capture/local-worker/task-runner.js");
   assert.strictEqual(identificada.provaTecnica.hrefProduto, "https://www.magazinevoce.com.br/d1egopc/produto/p/241382400/");
   const prova = await resolver.provarImagem({ productId: "241382400", imagemOficialUrl: identificada.imagemOficialUrl, provaTecnica: identificada.provaTecnica });
   assert.strictEqual(prova.provaTecnica.hostFinal, "a-static.mlcdn.com.br");
+  assert.equal(prova.imagemLocal.bytes, 3);
+  assert.equal(prova.provaTecnica.sha256Imagem, prova.imagemLocal.sha256);
+  for (const scenario of ["declared_oversize", "stream_oversize", "html", "foreign_final"]) {
+    global.fetch = async () => ({ ...respostaImagem,
+      url: scenario === "foreign_final" ? "https://example.invalid/image.jpg" : respostaImagem.url,
+      headers: { get: name => name === "content-type" ? (scenario === "html" ? "text/html" : "image/jpeg")
+        : (scenario === "declared_oversize" ? String(4 * 1024 * 1024 + 1) : "") },
+      body: new ReadableStream({ start(c) { c.enqueue(new Uint8Array(scenario === "stream_oversize" ? 4 * 1024 * 1024 + 1 : 3)); c.close(); } })
+    });
+    await assert.rejects(() => resolver.provarImagem({ productId: "241382400", imagemOficialUrl: identificada.imagemOficialUrl,
+      provaTecnica: identificada.provaTecnica }), /magalu_imagem_(?:bytes_limite|http_nao_confirmada)/);
+  }
   global.fetch = async () => ({ ...respostaBusca, url: "https://www.magazinevoce.com.br/d1egopc/busca/afh3e1g80j/", text: async () => htmlProdutoDiferente });
   await assert.rejects(() => resolver.identificar({ productId: "afh3e1g80j", slugWorkspace: "d1egopc" }), /magalu_imagem_produto_nao_confirmado/);
   global.fetch = async () => ({ ...respostaBusca, url: "https://www.magazinevoce.com.br/d1egopc/busca/afh3e1g80j/", text: async () => htmlProdutoAmbiguo });

@@ -363,7 +363,7 @@ function criarLocalWorkerRepository(opcoes = {}) {
     return result.rows[0] ? payloadTask(result.rows[0]) : null;
   }
 
-  async function completar({ taskId, workerId, leaseToken, metadata = {}, imageUrl = "", proof = {} } = {}) {
+  async function completar({ taskId, workerId, leaseToken, metadata = {}, imageUrl = "", proof = {}, persistirImagem } = {}) {
     const pool = poolDisponivel(poolProvider);
     if (!pool) return { ok: false, motivo: "database_indisponivel" };
     const client = await pool.connect();
@@ -375,6 +375,15 @@ function criarLocalWorkerRepository(opcoes = {}) {
       if (row.status === STATUS.COMPLETED) { await client.query("COMMIT"); return { ok: true, idempotente: true, task: payloadTask(row) }; }
       if (row.status !== STATUS.LEASED || row.claimed_by !== texto(workerId) || row.lease_token !== texto(leaseToken) || new Date(row.lease_until).getTime() <= Date.now()) {
         await client.query("ROLLBACK"); return { ok: false, motivo: "lease_invalido" };
+      }
+      // Only the authenticated Magalu image result can persist its local bytes.
+      // Run after the existing lock/lease checks and before committing its cache.
+      if (persistirImagem !== undefined) {
+        if (row.marketplace !== "magalu" || row.capability !== "magalu_image_v1" ||
+            row.type !== "imagem_oficial" || typeof persistirImagem !== "function") {
+          throw new Error("materializacao_worker_invalida");
+        }
+        proof = { ...proof, imagemMaterializada: await persistirImagem() };
       }
       const meta = { ...jsonSeguro(metadata), productId: row.product_id, imageUrl, source: "local_first_party", proof };
       const atualizado = await client.query(`UPDATE local_worker_tasks SET status = 'completed', completed_at = NOW(), lease_until = NULL, lease_token = NULL, updated_at = NOW(), result_metadata = $2::jsonb WHERE id = $1 RETURNING *`, [String(taskId), JSON.stringify(meta)]);

@@ -90,6 +90,24 @@ test("documentação e ferramentas exatas não entram na imagem", () => {
   } finally { cleanup(repo); }
 });
 
+test("resolver Magalu da extensao e artefato exato; vizinho desconhecido continua bloqueado", () => {
+  const repo = createRepo();
+  try {
+    const dir = path.join(repo.dir, "optimus-capture", "local-worker");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "magalu-image.js"), "// fixture extension only\n");
+    const source = commit(repo);
+    const accepted = prepare(repo, source);
+    assert.equal(accepted.body.validation, "PASS");
+    assert.deepEqual(accepted.body.runtimeFiles, []);
+    assert.deepEqual(accepted.body.ignoredFiles, ["optimus-capture/local-worker/magalu-image.js"]);
+    fs.writeFileSync(path.join(dir, "unknown-worker.js"), "// never authorized by adjacency\n");
+    const rejected = prepare(repo, commit(repo));
+    assert.equal(rejected.body.validation, "BLOCKED");
+    assert(rejected.body.blocked.some(item => item.file === "optimus-capture/local-worker/unknown-worker.js"));
+  } finally { cleanup(repo); }
+});
+
 test("script inesperado e raiz desconhecida permanecem bloqueados", () => {
   for (const relative of ["scripts/unknown-helper.cjs", "unknown/runtime.js"]) {
     const repo = createRepo();

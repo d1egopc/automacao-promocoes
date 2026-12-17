@@ -146,6 +146,10 @@
     if (prova.identityKey !== undefined) resultado.identityKey = texto(prova.identityKey);
     if (prova.observedProductId !== undefined) resultado.observedProductId = texto(prova.observedProductId);
     if (prova.redirected !== undefined) resultado.redirected = prova.redirected === true;
+    if (prova.provenance === "local_worker.magalu_image_v1") {
+      resultado.sha256Imagem = texto(prova.sha256Imagem);
+      resultado.bytesImagem = Number(prova.bytesImagem || 0);
+    }
     return resultado;
   }
   function resultadoOportunidadePublico(resultado = {}) {
@@ -232,6 +236,8 @@
       stage: texto(valor.stage),
       task: tarefaPublica(valor.task),
       imagemOficialUrl: texto(valor.imagemOficialUrl),
+      ...(valor.task?.marketplace === "magalu" && valor.task?.capability === "magalu_image_v1" && valor.imagemLocal
+        ? { imagemLocal: valor.imagemLocal } : {}),
       tituloOficial: texto(valor.tituloOficial),
       identidadeValidada: valor.identidadeValidada === true,
       expectedMlb: texto(valor.expectedMlb),
@@ -918,7 +924,8 @@
           }
           throw erro;
         }
-        atual = await marcarStage(atual, STAGES.IMAGE_PROBED, { imagemOficialUrl: provado.imagemOficialUrl, provaTecnica: provado.provaTecnica });
+        atual = await marcarStage(atual, STAGES.IMAGE_PROBED, { imagemOficialUrl: provado.imagemOficialUrl, provaTecnica: provado.provaTecnica,
+          ...(provado.imagemLocal ? { imagemLocal: provado.imagemLocal } : {}) });
         emitir("LOCAL-WORKER-MAGALU-RESOLVIDA", { taskId: texto(task.id), productId: texto(task.productId), skuConfirmado: provado.provaTecnica.skuConfirmado === true, hrefConfirmado: provado.provaTecnica.hrefConfirmado === true, origem: texto(provado.provaTecnica.origem || provado.provaTecnica.source) });
         continue;
       }
@@ -930,7 +937,8 @@
         await registrarBreadcrumb("RESULT_SEND", task, { taskStage: atual.stage });
         emitir("LOCAL-WORKER-RESULT-ENVIO", { taskId: texto(task.id), productId: texto(task.productId) });
         try {
-          const resposta = await global.OptimusLocalWorkerClient.result(task, { leaseToken: task.leaseToken, marketplace: "magalu", productId: task.productId, imagemOficialUrl: atual.imagemOficialUrl, provaTecnica: atual.provaTecnica });
+          const resposta = await global.OptimusLocalWorkerClient.result(task, { leaseToken: task.leaseToken, marketplace: "magalu", productId: task.productId, imagemOficialUrl: atual.imagemOficialUrl, provaTecnica: atual.provaTecnica,
+            ...(atual.imagemLocal ? { imagemLocal: atual.imagemLocal } : {}) });
           if (!resposta || resposta.ok === false) throw new Error(texto(resposta?.motivo) || "result_rejeitado");
           await registrarBreadcrumb("RESULT_OK", task, { taskStage: atual.stage });
           atual = await marcarStage(atual, STAGES.COMPLETED);
