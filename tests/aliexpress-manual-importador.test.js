@@ -176,6 +176,7 @@ async function testarDetalheFuncionando() {
   assert.strictEqual(produto.imagem, "https://ae01.alicdn.com/produto.jpg");
   assert.ok(produto.linkAfiliado.startsWith("https://go.optimus.test/r/"));
   assert.strictEqual(chamadas[0].method, "aliexpress.affiliate.productdetail.get");
+  assert.ok(chamadas[0].params.fields.split(",").includes("product_id"), "API deve retornar a identidade exigida pela selecao factual");
   assert.strictEqual(chamadas[1].method, "aliexpress.affiliate.link.generate");
   assert.strictEqual(chamadas[1].params.source_values, "https://s.click.aliexpress.com/e/_1005001111111111");
 }
@@ -270,8 +271,27 @@ async function testarRedirectRegionalVinculadoAoMesmoProduto() {
   assert.strictEqual(chamadas.find(c => c.method === "aliexpress.affiliate.link.generate").params.source_values, original,
     "conversion must preserve the original workspace occurrence, not the regional URL");
 
+  const remapped = "https://www.aliexpress.us/item/3256809999999999.html";
+  resetar([
+    respostaRedirectLocation(com), respostaRedirectLocation(remapped),
+    respostaDetalhe(produtoAli(id)), respostaLink("https://s.click.aliexpress.com/e/_workspaceComConfirmed")
+  ]);
+  const confirmed = await importarAliExpress(original, config({ contextoEngine: {
+    conversaoLinkAlternativo: true, papelLink: "link_pc"
+  } }));
+  assert.strictEqual(confirmed.produtoId,id,"regional ID must not replace the official .com identity");
+  assert.strictEqual(chamadas.find(c=>c.method==="aliexpress.affiliate.productdetail.get").params.product_ids,id);
+  assert.ok(!chamadas.some(c=>c.url===remapped),"must not follow an unproven regional identity");
+  assert.strictEqual(chamadas.find(c=>c.method==="aliexpress.affiliate.link.generate").params.source_values,original);
+  resetar([
+    respostaRedirectLocation(com), respostaRedirectLocation(remapped),
+    respostaDetalhe(produtoAli("1005009999999999")), respostaQuery([produtoAli("1005009999999999")])
+  ]);
+  const rejected = await importarAliExpress(original,config());
+  assert.strictEqual(rejected.titulo,"Produto AliExpress");
+  assert.ok(!chamadas.some(c=>c.method==="aliexpress.affiliate.link.generate"),"wrong API identity must never reach conversion");
+
   for (const destination of [
-    `https://www.aliexpress.us/item/1005009999999999.html`,
     `https://www.aliexpress.us.evil.test/item/${id}.html`,
     `http://www.aliexpress.us/item/${id}.html`,
     `https://user:pass@www.aliexpress.us/item/${id}.html`,
