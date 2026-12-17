@@ -27,6 +27,9 @@ async function main() {
   await admin.query(`CREATE SCHEMA ${schema}`);
   const repo = criarLocalWorkerRepository({ pool });
   assert.equal((await repo.ensureSchema()).ok, true);
+  await pool.query(`CREATE TABLE engine_ofertas(id bigint PRIMARY KEY, marketplace text,status text,imagem text,metadata jsonb);
+    CREATE TABLE engine_jobs_cliente(id bigint PRIMARY KEY,cliente_id text,marketplace text,status text,metadata jsonb);
+    CREATE TABLE engine_universal_queue_items(id bigint PRIMARY KEY,workspace_id text,oferta_id bigint,status text,terminal_at timestamptz,item_payload jsonb)`);
 
   const created = await repo.garantirTask({
     type: "identidade_oficial",
@@ -126,7 +129,7 @@ async function main() {
     assert.deepEqual(await sharp(renderedSource).raw().toBuffer(), await sharp(bytes).raw().toBuffer());
     await pool.query("UPDATE local_worker_image_cache SET expires_at=NOW()-INTERVAL '1 second' WHERE marketplace='magalu' AND product_id=$1", [productId]);
     assert.equal(await repo.obterCache({ marketplace: "magalu", productId }), null);
-    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "identity:owner-fixture", execute: false,
+    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "identity:owner-fixture", execute: false, magaluReferencePool: pool,
       nowMs: Date.now() + gc.RETENTION_MS + 1000, maxDurationMs: 2000 });
     assert.equal(summary.target, "identity:owner-fixture");
     assert.equal(summary.candidates, 1, "existing physical cleaner discovers the source PNG after retention");
@@ -141,6 +144,28 @@ async function main() {
     fs.rmSync(temp, { recursive: true, force: true });
   }
 
+  // Additional read-only reference proof; the schema is the same disposable fixture.
+  const {referenciasMagaluWorkerPostgres}=require('../modules/engine/auto-clean/gc-social-reference-index');
+  const {chavesFonteMagaluEmValor}=require('../modules/engine/auto-clean/gc-reference-index');
+  const refUrl='https://a-static.mlcdn.com.br/280x210/ref/magazineluiza/234587800/test.jpg';
+  const refKey=chavesFonteMagaluEmValor(refUrl)[0];
+  for(const source of ['offer','reprocess','queue','sending']){
+    await pool.query('TRUNCATE engine_universal_queue_items,engine_jobs_cliente,engine_ofertas');
+    if(source==='offer')await pool.query("INSERT INTO engine_ofertas VALUES(1,'magalu','fila',$1,'{}')",[refUrl]);
+    if(source==='reprocess')await pool.query("INSERT INTO engine_jobs_cliente VALUES(1,'different_workspace','magalu','aguardando_enriquecimento_local',$1)",[JSON.stringify({imagemOriginal:refUrl})]);
+    if(source==='queue'||source==='sending'){
+      await pool.query("INSERT INTO engine_ofertas VALUES(1,'magalu','expirada','','{}')");
+      await pool.query('INSERT INTO engine_universal_queue_items VALUES(1,$1,1,$2,NULL,$3)', ['different_workspace',source==='queue'?'pending':'partial',JSON.stringify({imagemOriginal:refUrl})]);
+    }
+    const result=await referenciasMagaluWorkerPostgres({pool});
+    assert.equal(result.complete,true,source);assert(result.refs.has(refKey),source+' must protect its shared source');
+  }
+  await pool.query("INSERT INTO engine_jobs_cliente VALUES(2,'third_workspace','magalu','unknown_status','{}')");
+  assert.equal((await referenciasMagaluWorkerPostgres({pool})).complete,false,'unknown/unmapped consumer must block');
+  await pool.query('DELETE FROM engine_jobs_cliente');
+  await pool.query("INSERT INTO engine_jobs_cliente SELECT n,'third_workspace','magalu','pendente',$1 FROM generate_series(1,201)n",[JSON.stringify({imagem:refUrl})]);
+  assert.equal((await referenciasMagaluWorkerPostgres({pool})).complete,false,'truncated inventory must block');
+  console.log('magalu-shared-postgres: offer, cross-workspace queue, sending, reprocessing, unknown consumer and row budget PASS');
   console.log("local-worker-stale-captcha.postgres.test.cjs: ok");
 }
 

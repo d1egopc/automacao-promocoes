@@ -943,6 +943,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
           node tests/local-worker-stale-captcha.postgres.test.cjs
+            node --test --test-name-pattern='Magalu shared' tests/auto-clean-media-scoped-recovery.test.cjs
       - name: ML fast anchor and pre-send focal gates with disposable PostgreSQL 17
         if: github.ref == 'refs/heads/codex/ml-anchor-fast-local' || github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114' || github.ref == 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0'
         env:

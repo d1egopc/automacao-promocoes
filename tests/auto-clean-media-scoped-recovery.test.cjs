@@ -7,10 +7,38 @@ const path = require("node:path");
 const { runMediaPhysical, runMediaPhysicalBatch, RETENTION_MS, OBSERVATION_DELAY_MS } =
   require("../modules/engine/auto-clean/gc-media-physical.service");
 const { HOLD_MS } = require("../modules/engine/auto-clean/gc-media-quarantine");
+const { loadReferences } = require("../modules/engine/auto-clean/gc-media-physical.service");
+const { chavesFonteMagaluEmValor } = require("../modules/engine/auto-clean/gc-reference-index");
 const { coletarArquivosElegiveisAutoClean } = require("../modules/engine/auto-clean/auto-clean.service");
 
 const now = Date.parse("2026-10-30T12:00:00Z");
 const old = new Date(now - RETENTION_MS - 1000);
+
+test("Magalu shared: other workspace, official URL, legacy reference and incomplete DB", async () => {
+  const f=setup(), previous=process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+  process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS='user_safe';
+  const url='https://a-static.mlcdn.com.br/280x210/fixture/magazineluiza/234587800/test.jpg';
+  const key=chavesFonteMagaluEmValor(url)[0];
+  const consumer=path.join(f.dataDir,'clientes','other_workspace');fs.mkdirSync(consumer,{recursive:true});
+  fs.writeFileSync(path.join(consumer,'manual_achados_v2.json'),JSON.stringify([{id:'fixture',imagem:url}]));
+  const base=new Map([['b'.repeat(64),new Set(['legacy'])]]);
+  const opts={dataDir:f.dataDir,nowMs:now,fsApi:fs.promises,referenceIndexBuilder:async()=>({complete:true,refs:base}),
+    magaluReferenceProvider:async()=>({complete:true,refs:new Set(['c'.repeat(64)])})};
+  try {
+    let r=await loadReferences({id:'identity:user_safe',kind:'identity',workspace:'user_safe'},opts);
+    assert.equal(r.complete,true);assert(r.refs.has(key));assert(r.refs.has('b'.repeat(64)));assert(r.refs.has('c'.repeat(64)));
+    assert.equal(base.size,1,'legacy index must not be mutated');
+    r=await loadReferences({id:'identity:user_safe',kind:'identity',workspace:'user_safe'}, {...opts,magaluReferenceProvider:async()=>({complete:false})});
+    assert.equal(r.complete,false);
+    const untouched=await loadReferences({kind:'identity',workspace:'unrelated'}, {...opts,magaluReferenceProvider:async()=>{throw Error('must not query')}});
+    assert.equal(untouched.refs,base,'unrelated owners retain their existing behavior');
+    fs.writeFileSync(path.join(consumer,'manual_achados_v2.json'),'{invalid');
+    r=await loadReferences({kind:'identity',workspace:'user_safe'},opts);assert.equal(r.complete,false);
+  } finally {
+    if(previous===undefined)delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;else process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS=previous;
+    fs.rmSync(f.dataDir,{recursive:true,force:true});
+  }
+});
 
 function setup() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-clean-scoped-media-"));

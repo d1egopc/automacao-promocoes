@@ -4,7 +4,8 @@ const fs = require("fs");
 const path = require("path");
 const { selecionarRoundRobin } = require("./workspace-rotation");
 const { buildOrLoadReferenceIndex } = require("./gc-reference-index-builder");
-const { referenciasSocialPostgres } = require("./gc-social-reference-index");
+const { referenciasSocialPostgres, referenciasMagaluWorkerPostgres } = require("./gc-social-reference-index");
+const { inventariarReferenciasVivas } = require("./gc-reference-index");
 const { MEDIA_RELEASE, released } = require("./deletion-release");
 const quarantine = require("./gc-media-quarantine");
 
@@ -143,7 +144,29 @@ async function loadReferences(target, options) {
   const common = { dataDir: options.dataDir, nowMs: options.nowMs, fsApi: options.fsApi,
     maxBytesPerRun: options.maxReferenceBytes, maxDurationMs: options.maxReferenceDurationMs,
     maxIndexAgeMs: options.maxIndexAgeMs, logger: options.logger };
-  if (target.kind === "identity") return builder({ ...common, workspaceId: target.workspace });
+  if (target.kind === "identity") {
+    const index = await builder({ ...common, workspaceId: target.workspace });
+    const owners=String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS||"").split(",").map(v=>v.trim());
+    if (!index?.complete || !owners.includes(target.workspace)) return index;
+    // Preserve legacy behavior for every non-Worker owner and every other marketplace.
+    const started=Date.now(), refs=new Map(index.refs), clients=await listDirs(path.join(options.dataDir,"clientes"),options.fsApi);
+    if (clients.length>64) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
+    let bytes=0;
+    for (const workspaceId of clients) {
+      const shared=await inventariarReferenciasVivas({dataDir:options.dataDir,workspaceId,
+        referenceOwnerId:target.workspace,nowMs:options.nowMs,fsApi:options.fsApi,
+        maxBytes:Math.max(1,16*1024*1024-bytes)});
+      bytes+=shared.bytesRead||0;
+      if (!shared.complete || bytes>=16*1024*1024 || Date.now()-started>MAX_DURATION_MS)
+        return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+      for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
+    }
+    const db=await (options.magaluReferenceProvider||referenciasMagaluWorkerPostgres)({pool:options.magaluReferencePool});
+    if (!db?.complete) return {complete:false,refs:new Map(),reasonCode:db?.reasonCode||"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+    for(const key of db.refs) refs.set(key,new Set([...(refs.get(key)||[]),"magalu-postgres"]));
+    if(Date.now()-started>MAX_DURATION_MS) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
+    return {...index,refs};
+  }
 
   const refs = new Map();
   const clients = await listDirs(path.join(options.dataDir, "clientes"), options.fsApi);

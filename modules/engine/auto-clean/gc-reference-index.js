@@ -2,6 +2,22 @@
 
 const fs = require("fs");
 const path = require("path");
+const { createHash } = require("node:crypto");
+
+// Only the opt-in Worker source inventory uses these keys. Legacy indexes stay unchanged.
+function chavesFonteMagaluEmValor(value) {
+  const found = [];
+  for (const raw of String(value || "").match(/https:\/\/[^\s"'<>\\]+/g) || []) {
+    try {
+      const u = new URL(raw);
+      if (!u.username && !u.password && !u.port &&
+          (u.hostname === "mlcdn.com.br" || u.hostname.endsWith(".mlcdn.com.br"))) {
+        found.push(createHash("sha256").update("magalu-source-v1|" + raw).digest("hex"));
+      }
+    } catch (_) {}
+  }
+  return found;
+}
 
 const DEFAULT_MAX_REFERENCE_BYTES = 16 * 1024 * 1024;
 const VITRINE_RETENTION_MS = 72 * 60 * 60 * 1000;
@@ -48,7 +64,7 @@ function coletarObjeto(value, workspaceId, source, refs, budget, depth = 0) {
     throw error;
   }
   if (typeof value === "string") {
-    for (const hash of hashRenderEmValor(value, workspaceId)) {
+    for (const hash of [...hashRenderEmValor(value, workspaceId), ...(budget.magaluSources ? chavesFonteMagaluEmValor(value) : [])]) {
       if (!refs.has(hash)) refs.set(hash, new Set());
       refs.get(hash).add(source);
     }
@@ -231,14 +247,15 @@ function fontesWorkspace(dataDir, workspaceId, nowMs) {
   return sources;
 }
 
-async function inventariarReferenciasVivas({ dataDir, workspaceId, nowMs = Date.now(),
+async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwnerId, nowMs = Date.now(),
   maxBytes = DEFAULT_MAX_REFERENCE_BYTES, fsApi = fs.promises } = {}) {
   if (!/^[a-zA-Z0-9_-]+$/.test(String(workspaceId || ""))) throw new Error("GC_WORKSPACE_INVALID");
+  if (referenceOwnerId !== undefined && !/^[a-zA-Z0-9_-]+$/.test(referenceOwnerId)) throw new Error("GC_REFERENCE_OWNER_INVALID");
   const refs = new Map();
-  const budget = { max: maxBytes, remaining: maxBytes, bytes: 0, sources: 0, nodes: 0 };
+  const budget = { max: maxBytes, remaining: maxBytes, bytes: 0, sources: 0, nodes: 0, magaluSources: referenceOwnerId !== undefined };
   try {
     for (const { file, source } of fontesWorkspace(dataDir, workspaceId, nowMs)) {
-      await lerFonte(file, source, workspaceId, refs, budget, fsApi, nowMs);
+      await lerFonte(file, source, referenceOwnerId || workspaceId, refs, budget, fsApi, nowMs);
     }
     return { complete: true, refs, bytesRead: budget.bytes, sourcesRead: budget.sources };
   } catch (error) {
@@ -252,6 +269,6 @@ async function inventariarReferenciasVivas({ dataDir, workspaceId, nowMs = Date.
   }
 }
 
-module.exports = { inventariarReferenciasVivas, hashRenderEmValor, ofertasVitrineVivas,
+module.exports = { inventariarReferenciasVivas, hashRenderEmValor, chavesFonteMagaluEmValor, ofertasVitrineVivas,
   selecionarConteudoVivo, DEFAULT_MAX_REFERENCE_BYTES, VITRINE_RETENTION_MS, HISTORY_RETENTION_MS,
   REFERENCE_REASON, chavesMidiaSocialEmValor, oportunidadesSociaisValidas };

@@ -42,4 +42,59 @@ async function referenciasSocialPostgres({ bucket, query = queryEngine } = {}) {
     reasonCode: "" };
 }
 
-module.exports = { referenciasSocialPostgres, bucketSeguro, TERMINAL };
+// Worker images are public technical data shared across tenants. This opt-in
+// reader returns hashes only, never workspace IDs, payloads or credentials.
+async function referenciasMagaluWorkerPostgres({ pool } = {}) {
+  const { chavesFonteMagaluEmValor } = require("./gc-reference-index");
+  const refs = new Set();
+  let client;
+  try {
+    const db = pool || require("../database").getEnginePool();
+    if (!db) throw Error("unavailable");
+    client = await db.connect();
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await client.query("SET LOCAL statement_timeout='1500ms'");
+    await client.query("SET LOCAL lock_timeout='100ms'");
+    const result = await client.query(`WITH consumers AS MATERIALIZED (
+      SELECT 'offer' AS source, coalesce(imagem,'')||' '||coalesce(metadata::text,'') AS body
+        FROM engine_ofertas WHERE lower(marketplace)='magalu' AND lower(coalesce(status,''))<>ALL($1::text[])
+      UNION ALL SELECT 'job', coalesce(metadata::text,'') FROM engine_jobs_cliente
+        WHERE lower(marketplace)='magalu' AND lower(coalesce(status,''))<>ALL($1::text[])
+      UNION ALL SELECT 'queue', q.item_payload::text FROM engine_universal_queue_items q
+        JOIN engine_ofertas o ON o.id=q.oferta_id
+        WHERE lower(o.marketplace)='magalu' AND (q.terminal_at IS NULL OR q.status IN ('pending','partial'))
+      UNION ALL SELECT 'cache', image_url FROM local_worker_image_cache
+        WHERE marketplace='magalu' AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+      UNION ALL SELECT 'task', result_metadata::text FROM local_worker_tasks
+        WHERE marketplace='magalu' AND status NOT IN ('completed','failed','expired','cancelled')
+      LIMIT 201
+    ) SELECT source, octet_length(body)>131072 AS too_large,
+      CASE WHEN octet_length(body)<=131072 THEN ARRAY(
+        SELECT m[1] FROM regexp_matches(body,$2,'g') m LIMIT 17
+      ) ELSE ARRAY[]::text[] END AS urls FROM consumers`, [TERMINAL, 'https://[^[:space:]"<>\\\\]+']);
+    if (!Array.isArray(result.rows) || result.rows.length>200) throw Error("coverage");
+    let bytes=0;
+    for (const row of result.rows) {
+      if (row.too_large || !Array.isArray(row.urls) || row.urls.length>16) throw Error("coverage");
+      const keys = row.urls.flatMap(url => {
+        bytes += Buffer.byteLength(String(url));
+        if (String(url).length>2048 || bytes>1024*1024) throw Error("coverage");
+        return chavesFonteMagaluEmValor(url);
+      });
+      // A live consumer without a provable source cannot authorize collection.
+      if (!keys.length) throw Error("coverage");
+      for (const key of keys) refs.add(key);
+    }
+    await client.query("COMMIT");
+    return { complete:true, refs, reasonCode:"" };
+  } catch (_) {
+    return { complete:false, refs:new Set(), reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE" };
+  } finally {
+    if (client) {
+      let broken=false;try { await client.query("ROLLBACK"); } catch (_) { broken=true; }
+      client.release(broken);
+    }
+  }
+}
+
+module.exports = { referenciasSocialPostgres, referenciasMagaluWorkerPostgres, bucketSeguro, TERMINAL };
