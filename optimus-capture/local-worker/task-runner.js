@@ -81,6 +81,28 @@
         : "";
     } catch (_) { return ""; }
   }
+  function urlTecnicaMagalu(valor) {
+    try {
+      const url = new URL(texto(valor));
+      const host = url.hostname.toLowerCase().replace(/\.$/, "");
+      const hostOk = host === "magazineluiza.com.br" || host.endsWith(".magazineluiza.com.br") ||
+        host === "magazinevoce.com.br" || host.endsWith(".magazinevoce.com.br") ||
+        host === "magalu.com" || host.endsWith(".magalu.com");
+      const productId = texto(url.pathname.match(/\/p\/([^/]+)/i)?.[1]);
+      if (url.protocol !== "https:" || !hostOk || url.username || url.password || url.port || url.hash ||
+          !/^[a-z0-9-]{5,80}$/i.test(productId)) return "";
+      const params = new URLSearchParams();
+      const sellerId = texto(url.searchParams.get("seller_id"));
+      if (/^[a-z0-9_-]{1,80}$/i.test(sellerId)) params.set("seller_id", sellerId);
+      const variantKeys = new Set(["variantid", "variant_id", "variant", "skuid", "sku_id", "variationid", "variation_id", "variation"]);
+      const variants = [...url.searchParams.entries()].filter(([key]) => variantKeys.has(key.toLowerCase())).map(([, value]) => texto(value));
+      if (variants.some(value => !/^[a-z0-9_-]{1,80}$/i.test(value)) ||
+          new Set(variants.map(value => value.toLowerCase())).size > 1) return "";
+      if (variants.length) params.set("variantId", variants[0]);
+      const query = params.toString();
+      return `https://${host}${url.pathname.slice(0, 512)}${query ? `?${query}` : ""}`;
+    } catch (_) { return ""; }
+  }
   function hostTecnico(valor) {
     try { return new URL(texto(valor)).hostname.toLowerCase(); } catch (_) { return ""; }
   }
@@ -121,8 +143,8 @@
       hostFinal: texto(prova.hostFinal),
       imagemOficialUrl: texto(prova.imagemOficialUrl),
     };
-    // Campos adicionais só fazem parte da prova quando o resolver os produz.
-    // Isso preserva o contrato/shape histórico das provas Magalu.
+    // Campos adicionais sÃ³ fazem parte da prova quando o resolver os produz.
+    // Isso preserva o contrato/shape histÃ³rico das provas Magalu.
     if (prova.provenance !== undefined) resultado.provenance = texto(prova.provenance);
     if (prova.productIdObserved !== undefined) resultado.productIdObserved = texto(prova.productIdObserved);
     if (prova.sameProductObject !== undefined) resultado.sameProductObject = prova.sameProductObject === true;
@@ -149,6 +171,35 @@
     if (prova.provenance === "local_worker.magalu_image_v1") {
       resultado.sha256Imagem = texto(prova.sha256Imagem);
       resultado.bytesImagem = Number(prova.bytesImagem || 0);
+    }
+    if (prova.pageLoaded !== undefined) resultado.pageLoaded = prova.pageLoaded === true;
+    if (prova.titulo && typeof prova.titulo === "object") {
+      const titulo = prova.titulo;
+      const valor = texto(titulo.valor);
+      const fonte = texto(titulo.fonte);
+      const productId = texto(titulo.productId).toLowerCase();
+      const variantId = texto(titulo.variantId);
+      const canonicalUrl = urlTecnicaMagalu(titulo.canonicalUrl);
+      const collectedAt = texto(titulo.collectedAt);
+      const sha256 = texto(titulo.sha256).toLowerCase();
+      if (valor.length >= 8 && valor.length <= 180 && ["jsonld.name", "dom_magalu_v1"].includes(fonte) &&
+          /^[a-z0-9-]{5,80}$/.test(productId) && (!variantId || /^[a-z0-9_-]{1,80}$/i.test(variantId)) &&
+          titulo.variantConfirmed === true && canonicalUrl && collectedAt && /^[a-f0-9]{64}$/.test(sha256)) {
+        resultado.titulo = { valor, fonte, productId, identityKey: texto(titulo.identityKey), variantId,
+          variantConfirmed: true, canonicalUrl, collectedAt, sha256 };
+      }
+    }
+    if (prova.associacaoPagina && typeof prova.associacaoPagina === "object") {
+      const associacao = prova.associacaoPagina;
+      resultado.associacaoPagina = {
+        source: texto(associacao.source),
+        pageMlbu: texto(associacao.pageMlbu),
+        mlb: texto(associacao.mlb),
+        bookmarkItem: texto(associacao.bookmarkItem),
+        trackItem: texto(associacao.trackItem),
+        bookmarkPage: texto(associacao.bookmarkPage),
+        trackPage: texto(associacao.trackPage)
+      };
     }
     return resultado;
   }

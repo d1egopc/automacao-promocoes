@@ -73,6 +73,70 @@ async function main() {
   assert.equal(captcha.task.resultMetadata.terminal, true);
   assert.equal(captcha.task.resultMetadata.retryable, false);
 
+  // Magalu: the existing transaction owns lease, local materialization and cache.
+  const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto");
+  const sharp = require("sharp");
+  const { criarLocalWorkerService } = require("../modules/local-worker/local-worker.service");
+  const storage = require("../modules/identidade-visual-ofertas/storage");
+  const renderer = require("../modules/identidade-visual-ofertas/renderer");
+  const gc = require("../modules/engine/auto-clean/gc-media-physical.service");
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "magalu-pg17-image-"));
+  const originalPath = storage.caminhoRenderizado;
+  try {
+    const renderDir = path.join(temp, "identidade-visual-ofertas", "clientes", "local_worker_magalu", "renderizados");
+    storage.caminhoRenderizado = (_owner, key) => ({ path: path.join(renderDir, key + ".png"),
+      relativo: "clientes/local_worker_magalu/renderizados/" + key + ".png", url: "https://fixture.invalid/" + key });
+    const productId = "234587800", imageUrl = "https://a-static.mlcdn.com.br/280x210/fixture/magazineluiza/234587800/image.jpg";
+    await repo.garantirTask({ type: "imagem_oficial", marketplace: "magalu", productId,
+      technicalSlug: "d1egopc", sourceUrl: "https://www.magazineluiza.com.br/fralda/p/234587800/",
+      capability: "magalu_image_v1", idempotencyKey: "fixture:magalu:bytes", ttlMs: 15 * 60_000 });
+    const claimed = await repo.claim({ workerId: "worker-magalu", capabilities: ["magalu_image_v1"] });
+    assert(claimed.task);
+    const bytes = await sharp({ create: { width: 32, height: 24, channels: 3, background: "white" } }).jpeg().toBuffer();
+    const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+    const worker = { ok: true, workerType: "dedicated", ownerId: "owner-fixture", workerId: "worker-magalu", capabilities: ["magalu_image_v1"] };
+    const service = criarLocalWorkerService({ repository: repo, dedicatedOwnerIds: ["owner-fixture"],
+      fetchFn: async () => { throw Error("NETWORK_FORBIDDEN"); } });
+    const request = { worker, taskId: claimed.task.id, leaseToken: claimed.task.leaseToken,
+      marketplace: "magalu", productId, imagemOficialUrl: imageUrl,
+      imagemLocal: { base64: bytes.toString("base64"), bytes: bytes.length, sha256: digest, mimeType: "image/jpeg" },
+      provaTecnica: { origem: "local_first_party", source: "magazinevoce_busca", productId, skuConfirmado: true,
+        hrefConfirmado: true, hrefProduto: "https://www.magazinevoce.com.br/d1egopc/fralda/p/234587800/",
+        hostFinal: "a-static.mlcdn.com.br", imagemOficialUrl: imageUrl, provenance: "local_worker.magalu_image_v1",
+        capability: "magalu_image_v1", contractVersion: 1, statusHttp: 200, contentType: "image/jpeg",
+        checkedAt: new Date().toISOString(), sha256Imagem: digest, bytesImagem: bytes.length } };
+    assert.equal((await service.resultado({ ...request, leaseToken: "wrong-fixture" })).motivo, "lease_invalido");
+    assert(!fs.existsSync(renderDir), "invalid lease cannot write the image");
+    const failed = await repo.completar({ taskId: claimed.task.id, workerId: worker.workerId, leaseToken: claimed.task.leaseToken,
+      imageUrl, persistirImagem: async () => { throw Error("fixture_storage_failure"); } });
+    assert.equal(failed.ok, false);
+    assert.equal((await repo.obterTask(claimed.task.id)).status, "leased");
+    assert.equal(await repo.obterCache({ marketplace: "magalu", productId }), null, "materialization failure rolls back cache");
+    assert.equal((await service.resultado(request)).ok, true);
+    const cache = await repo.obterCache({ marketplace: "magalu", productId });
+    assert.equal(cache.imageUrl, imageUrl);
+    assert.equal(cache.proof.imagemMaterializada.sha256Original, digest);
+    assert(!JSON.stringify(cache).includes("base64"));
+    const before = fs.statSync(path.join(temp, "identidade-visual-ofertas", cache.proof.imagemMaterializada.arquivo)).mtimeMs;
+    assert.equal((await service.resultado(request)).idempotente, true);
+    assert.equal(fs.statSync(path.join(temp, "identidade-visual-ofertas", cache.proof.imagemMaterializada.arquivo)).mtimeMs, before);
+    const renderedSource = await renderer.baixarImagemComoBuffer(imageUrl, { httpClient: { get() { throw Error("VPS_403"); } } });
+    assert.deepEqual(await sharp(renderedSource).raw().toBuffer(), await sharp(bytes).raw().toBuffer());
+    await pool.query("UPDATE local_worker_image_cache SET expires_at=NOW()-INTERVAL '1 second' WHERE marketplace='magalu' AND product_id=$1", [productId]);
+    assert.equal(await repo.obterCache({ marketplace: "magalu", productId }), null);
+    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "identity:local_worker_magalu", execute: false,
+      nowMs: Date.now() + gc.RETENTION_MS + 1000, maxDurationMs: 2000 });
+    assert.equal(summary.target, "identity:local_worker_magalu");
+    assert.equal(summary.candidates, 1, "existing physical cleaner discovers the source PNG after retention");
+    assert.equal(summary.dryRun, true);
+    console.log("magalu-pg17: invalid lease, materialization rollback, cache, idempotency, offline renderer, expiry and existing cleanup PASS");
+  } finally {
+    storage.caminhoRenderizado = originalPath;
+    assert(path.resolve(temp).startsWith(path.resolve(os.tmpdir()) + path.sep));
+    assert(path.basename(temp).startsWith("magalu-pg17-image-"));
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+
   console.log("local-worker-stale-captcha.postgres.test.cjs: ok");
 }
 
