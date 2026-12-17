@@ -5,6 +5,7 @@ on:
     branches:
       - validation/guardian-v1-*
       - fix/marketplaces-g81
+      - fix/marketplaces-g81-receipt
       - codex/ml-anchor-fast-local
       - validation/ml-factual-capture-p0-20261114
       - validation/commercial-recovery-p0-20261110
@@ -607,7 +608,7 @@ jobs:
           set -euo pipefail
           base="$(git merge-base origin/main HEAD)"
           case "$GITHUB_REF" in
-            refs/heads/fix/marketplaces-g81) base=d83c8c97a972642d608b04cf9cab2e9ff348b9d7 ;;
+            refs/heads/fix/marketplaces-g81|refs/heads/fix/marketplaces-g81-receipt) base=d83c8c97a972642d608b04cf9cab2e9ff348b9d7 ;;
             refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116) base=681031f559e3d6632f98b2afa0bf9fba8e54ae42 ;;
             refs/heads/validation/guardian-v1-inteligencia-universal-p0) base=757d6258e4baf3a57903c20af2b8637568606c3a ;;
             refs/heads/codex/ml-anchor-fast-local) base=f7a559c5a124ddd54521085e661d8452c6ff8d66 ;;
