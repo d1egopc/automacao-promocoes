@@ -42,6 +42,14 @@ function storageFake(dados) {
   });
   delete require.cache[require.resolve("../optimus-capture/local-worker/magalu-identity.js")];
   const resolver = require("../optimus-capture/local-worker/magalu-identity.js");
+  // Preserve the existing variant contract from the functional 04/12 backup.
+  const withVariant=resolver.produtoFinal(finalUrl+"?variantId=220v&seller_id=loja&token=nao-retornar");
+  assert.strictEqual(withVariant.variantId,"220v");
+  assert.strictEqual(new URL(withVariant.url).searchParams.get("variantId"),"220v");
+  assert.strictEqual(new URL(withVariant.url).searchParams.has("token"),false);
+  assert.strictEqual(resolver.produtoFinal(finalUrl+"?variantId=220v&sku_id=127v"),null);
+  assert.strictEqual(resolver.produtoFinal(finalUrl+"?variantId=%2Fsegredo"),null);
+
   let resolvido;
   try {
     resolvido = await resolver.resolver({ sourceUrl, identityKey });

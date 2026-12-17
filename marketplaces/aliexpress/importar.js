@@ -55,7 +55,7 @@ async function importarAliExpressLegado(urlEntrada, config = {}) {
       format: "json",
       v: "2.0",
       product_ids: productId,
-      fields: "product_title,product_main_image_url,product_small_image_urls,target_sale_price,sale_price,target_app_sale_price,app_sale_price,target_min_sale_price,min_sale_price,target_original_price,original_price,discount,promotion_link,promotion_link_short,product_detail_url,product_url,first_level_category_name,second_level_category_name",
+      fields: "product_id,product_title,product_main_image_url,product_small_image_urls,target_sale_price,sale_price,target_app_sale_price,app_sale_price,target_min_sale_price,min_sale_price,target_original_price,original_price,discount,promotion_link,promotion_link_short,product_detail_url,product_url,first_level_category_name,second_level_category_name",
       target_currency: "BRL",
       target_language: "PT",
       ship_to_country: "BR",
@@ -432,6 +432,14 @@ async function expandirShortlinkAliExpressSeguro(urlEntrada = "", opcoes = {}) {
         if (!proxima) return { ok: false, url: atual, motivo: "redirect_location_invalido" };
         const idPaginaCom = urlAliExpressSegura(atual, { permitirShortlink: false })
           ? new URL(atual).pathname.match(/^\/item\/(\d{12,20})\.html$/i)?.[1] || "" : "";
+        const idRegional = extrairProductIdAliExpressManual(proxima);
+        if (!produtoRegionalId && idPaginaCom && idRegional !== idPaginaCom &&
+            produtoRegionalAliExpress(proxima, idRegional)) {
+          // Do not infer equivalence between regional IDs. Keep the official
+          // .com PDP already observed; the existing API must confirm that ID.
+          // Never request the regional target or use its identity/affiliate URL.
+          return { ok: true, url: atual, motivo: "pdp_com_para_validacao_api" };
+        }
         const regionalVinculado = produtoRegionalAliExpress(proxima, produtoRegionalId || idPaginaCom);
         if (produtoRegionalId
           ? !regionalVinculado
@@ -739,7 +747,7 @@ async function consultarDetalheAliExpress(productId, credenciais = {}) {
     format: "json",
     v: "2.0",
     product_ids: productId,
-    fields: "product_title,product_main_image_url,product_small_image_urls,target_sale_price,sale_price,target_app_sale_price,app_sale_price,target_min_sale_price,min_sale_price,target_original_price,original_price,discount,promotion_link,promotion_link_short,product_detail_url,product_url,first_level_category_name,second_level_category_name",
+    fields: "product_id,product_title,product_main_image_url,product_small_image_urls,target_sale_price,sale_price,target_app_sale_price,app_sale_price,target_min_sale_price,min_sale_price,target_original_price,original_price,discount,promotion_link,promotion_link_short,product_detail_url,product_url,first_level_category_name,second_level_category_name",
     target_currency: "BRL",
     target_language: "PT",
     ship_to_country: "BR",
