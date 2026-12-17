@@ -64,7 +64,7 @@ function coletarObjeto(value, workspaceId, source, refs, budget, depth = 0) {
     throw error;
   }
   if (typeof value === "string") {
-    for (const hash of [...hashRenderEmValor(value, workspaceId), ...(budget.magaluSources ? chavesFonteMagaluEmValor(value) : [])]) {
+    for (const hash of [...hashRenderEmValor(value, budget.referenceOwnerId || workspaceId), ...(budget.magaluSources ? chavesFonteMagaluEmValor(value) : [])]) {
       if (!refs.has(hash)) refs.set(hash, new Set());
       refs.get(hash).add(source);
     }
@@ -252,10 +252,10 @@ async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwne
   if (!/^[a-zA-Z0-9_-]+$/.test(String(workspaceId || ""))) throw new Error("GC_WORKSPACE_INVALID");
   if (referenceOwnerId !== undefined && !/^[a-zA-Z0-9_-]+$/.test(referenceOwnerId)) throw new Error("GC_REFERENCE_OWNER_INVALID");
   const refs = new Map();
-  const budget = { max: maxBytes, remaining: maxBytes, bytes: 0, sources: 0, nodes: 0, magaluSources: referenceOwnerId !== undefined };
+  const budget = { max: maxBytes, remaining: maxBytes, bytes: 0, sources: 0, nodes: 0, magaluSources: referenceOwnerId !== undefined, referenceOwnerId };
   try {
     for (const { file, source } of fontesWorkspace(dataDir, workspaceId, nowMs)) {
-      await lerFonte(file, source, referenceOwnerId || workspaceId, refs, budget, fsApi, nowMs);
+      await lerFonte(file, source, workspaceId, refs, budget, fsApi, nowMs);
     }
     return { complete: true, refs, bytesRead: budget.bytes, sourcesRead: budget.sources };
   } catch (error) {

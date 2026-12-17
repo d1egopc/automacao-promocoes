@@ -44,16 +44,21 @@ async function referenciasSocialPostgres({ bucket, query = queryEngine } = {}) {
 
 // Worker images are public technical data shared across tenants. This opt-in
 // reader returns hashes only, never workspace IDs, payloads or credentials.
-async function referenciasMagaluWorkerPostgres({ pool } = {}) {
+async function referenciasMagaluWorkerPostgres({ pool, timeoutMs = 1500 } = {}) {
   const { chavesFonteMagaluEmValor } = require("./gc-reference-index");
   const refs = new Set();
-  let client;
+  let client, timer, expired=false;
   try {
     const db = pool || require("../database").getEnginePool();
     if (!db) throw Error("unavailable");
-    client = await db.connect();
+    const acquiring=db.connect();
+    acquiring.then(c=>{if(expired)c.release(true);},()=>{});
+    client = await Promise.race([acquiring,new Promise((_,reject)=>{
+      timer=setTimeout(()=>{expired=true;reject(Error('acquire_budget'));},100);
+    })]);
+    clearTimeout(timer);
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    await client.query("SET LOCAL statement_timeout='1500ms'");
+    await client.query("SELECT set_config('statement_timeout',$1,true)",[String(Math.min(1500,Math.max(1,Math.floor(timeoutMs))))]);
     await client.query("SET LOCAL lock_timeout='100ms'");
     const result = await client.query(`WITH consumers AS MATERIALIZED (
       SELECT 'offer' AS source, coalesce(imagem,'')||' '||coalesce(metadata::text,'') AS body
@@ -90,8 +95,9 @@ async function referenciasMagaluWorkerPostgres({ pool } = {}) {
   } catch (_) {
     return { complete:false, refs:new Set(), reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE" };
   } finally {
+    clearTimeout(timer);
     if (client) {
-      let broken=false;try { await client.query("ROLLBACK"); } catch (_) { broken=true; }
+      let broken=false;try { await client.query({text:"ROLLBACK",query_timeout:100}); } catch (_) { broken=true; }
       client.release(broken);
     }
   }

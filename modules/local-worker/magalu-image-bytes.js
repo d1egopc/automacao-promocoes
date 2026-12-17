@@ -2,13 +2,40 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const path = require("node:path");
 const sharp = require("sharp");
 const storage = require("../identidade-visual-ofertas/storage");
+const capacity = require("../engine/auto-clean/gc-media-quarantine");
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MIMES = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 function hash(buffer) { return crypto.createHash("sha256").update(buffer).digest("hex"); }
+function verificarCapacidade(file, bytes, io = fs) {
+  // Reuse the existing quarantine's capacity envelope. No eviction or new cleaner.
+  const dir=path.dirname(file), started=Date.now();
+  let count=0,total=0;
+  if(io.existsSync(dir)) {
+    if(io.lstatSync(dir).isSymbolicLink()) throw Error("magalu_imagem_storage_inseguro");
+    const handle=io.opendirSync(dir);
+    try { let entry;while((entry=handle.readSync())!==null) {
+      if(++count>capacity.MAX_FILES || Date.now()-started>2000) throw Error("magalu_imagem_storage_limite");
+      const st=io.lstatSync(path.join(dir,entry.name));
+      if(!st.isFile()||st.isSymbolicLink()) throw Error("magalu_imagem_storage_inseguro");
+      total+=st.size;
+      if(total+bytes>capacity.MAX_BYTES) throw Error("magalu_imagem_storage_limite");
+    }} finally {handle.closeSync();}
+  }
+  if(count+1>capacity.MAX_FILES || total+bytes>capacity.MAX_BYTES) throw Error("magalu_imagem_storage_limite");
+  let ancestor=dir;
+  while(!io.existsSync(ancestor)) {
+    const parent=path.dirname(ancestor);if(parent===ancestor)throw Error("magalu_imagem_storage_inseguro");ancestor=parent;
+  }
+  const free=io.statfsSync(ancestor);
+  // Preserve a full existing capacity envelope as free space for shared services.
+  if(Number(free.bavail)*Number(free.bsize)<capacity.MAX_BYTES+bytes) throw Error("magalu_imagem_storage_sem_reserva");
+  return {files:count,bytes:total};
+}
 function destino(url, ownerId) {
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(ownerId || "")) throw new Error("magalu_imagem_owner_invalido");
   return storage.caminhoRenderizado(ownerId, hash("magalu-source-v1|" + url));
@@ -43,6 +70,7 @@ async function persistirImagemLocal(url, validada, { ownerId } = {}) {
   const { data: png, info } = await sharp(validada.buffer, { limitInputPixels: 40_000_000 }).rotate().png().toBuffer({ resolveWithObject: true });
   if (png.length > 8 * 1024 * 1024) throw new Error("magalu_imagem_materializada_muito_grande");
   const alvo = destino(url, ownerId);
+  verificarCapacidade(alvo.path, png.length);
   const temporario = { ...alvo, path: alvo.path + "." + crypto.randomUUID() + ".tmp" };
   try {
     storage.salvarBufferPublico(temporario, png);
@@ -66,4 +94,4 @@ function lerImagemLocal(url) {
   }
   return null;
 }
-module.exports = { MAX_BYTES, validarImagemLocal, persistirImagemLocal, lerImagemLocal };
+module.exports = { MAX_BYTES, validarImagemLocal, persistirImagemLocal, lerImagemLocal, verificarCapacidade };

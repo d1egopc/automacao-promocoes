@@ -161,7 +161,9 @@ async function loadReferences(target, options) {
         return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
       for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
     }
-    const db=await (options.magaluReferenceProvider||referenciasMagaluWorkerPostgres)({pool:options.magaluReferencePool});
+    const remaining=MAX_DURATION_MS-(Date.now()-started)-200;
+    if(remaining<=0)return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
+    const db=await (options.magaluReferenceProvider||referenciasMagaluWorkerPostgres)({pool:options.magaluReferencePool,timeoutMs:remaining});
     if (!db?.complete) return {complete:false,refs:new Map(),reasonCode:db?.reasonCode||"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
     for(const key of db.refs) refs.set(key,new Set([...(refs.get(key)||[]),"magalu-postgres"]));
     if(Date.now()-started>MAX_DURATION_MS) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};

@@ -149,6 +149,17 @@ async function main() {
   const {chavesFonteMagaluEmValor}=require('../modules/engine/auto-clean/gc-reference-index');
   const refUrl='https://a-static.mlcdn.com.br/280x210/ref/magazineluiza/234587800/test.jpg';
   const refKey=chavesFonteMagaluEmValor(refUrl)[0];
+  const sourceTemp=require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'magalu-shared-pg-'));
+  const sourceFs=require('node:fs'),sourcePath=require('node:path'),sourceGc=require('../modules/engine/auto-clean/gc-media-physical.service');
+  const savedEnv={};
+  const scopeEnv={LOCAL_WORKER_DEDICATED_OWNER_IDS:'owner_fixture',OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE:'approved',
+    OPTIMUS_AUTO_CLEAN_MEDIA_SCOPES:'identity:owner_fixture',OPTIMUS_AUTO_CLEAN_MEDIA_DELETE_RELEASE:undefined,
+    OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_UNLINK_RELEASE:undefined,OPTIMUS_AUTO_CLEAN_MEDIA_UNLINK_SCOPES:undefined};
+  for(const [k,v]of Object.entries(scopeEnv)){savedEnv[k]=process.env[k];if(v===undefined)delete process.env[k];else process.env[k]=v;}
+  try {
+  const sourceDir=sourcePath.join(sourceTemp,'identidade-visual-ofertas/clientes/owner_fixture/renderizados');
+  sourceFs.mkdirSync(sourceDir,{recursive:true});const sourceFile=sourcePath.join(sourceDir,refKey+'.png');sourceFs.writeFileSync(sourceFile,'synthetic PNG');
+  const aged=new Date(Date.now()-sourceGc.RETENTION_MS-1000);sourceFs.utimesSync(sourceFile,aged,aged);
   for(const source of ['offer','reprocess','queue','sending']){
     await pool.query('TRUNCATE engine_universal_queue_items,engine_jobs_cliente,engine_ofertas');
     if(source==='offer')await pool.query("INSERT INTO engine_ofertas VALUES(1,'magalu','fila',$1,'{}')",[refUrl]);
@@ -159,12 +170,20 @@ async function main() {
     }
     const result=await referenciasMagaluWorkerPostgres({pool});
     assert.equal(result.complete,true,source);assert(result.refs.has(refKey),source+' must protect its shared source');
+    const gcResult=await sourceGc.runMediaPhysical({dataDir:sourceTemp,targetId:'identity:owner_fixture',execute:true,magaluReferencePool:pool});
+    assert.equal(gcResult.referenceComplete,true,source);assert.equal(gcResult.quarantined,0);assert.equal(gcResult.removed,0);
+    assert(sourceFs.existsSync(sourceFile),source+' PNG must remain available');
   }
   await pool.query("INSERT INTO engine_jobs_cliente VALUES(2,'third_workspace','magalu','unknown_status','{}')");
   assert.equal((await referenciasMagaluWorkerPostgres({pool})).complete,false,'unknown/unmapped consumer must block');
   await pool.query('DELETE FROM engine_jobs_cliente');
   await pool.query("INSERT INTO engine_jobs_cliente SELECT n,'third_workspace','magalu','pendente',$1 FROM generate_series(1,201)n",[JSON.stringify({imagem:refUrl})]);
   assert.equal((await referenciasMagaluWorkerPostgres({pool})).complete,false,'truncated inventory must block');
+  } finally {
+    for(const[k,v]of Object.entries(savedEnv))if(v===undefined)delete process.env[k];else process.env[k]=v;
+    assert(sourcePath.resolve(sourceTemp).startsWith(sourcePath.resolve(require('node:os').tmpdir())+sourcePath.sep));
+    sourceFs.rmSync(sourceTemp,{recursive:true,force:true});
+  }
   console.log('magalu-shared-postgres: offer, cross-workspace queue, sending, reprocessing, unknown consumer and row budget PASS');
   console.log("local-worker-stale-captcha.postgres.test.cjs: ok");
 }

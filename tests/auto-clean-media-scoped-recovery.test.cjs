@@ -14,6 +14,19 @@ const { coletarArquivosElegiveisAutoClean } = require("../modules/engine/auto-cl
 const now = Date.parse("2026-10-30T12:00:00Z");
 const old = new Date(now - RETENTION_MS - 1000);
 
+test("Magalu shared: bounded admission needs no deletion release", () => {
+  const {verificarCapacidade}=require('../modules/local-worker/magalu-image-bytes');
+  const {MAX_BYTES,MAX_FILES}=require('../modules/engine/auto-clean/gc-media-quarantine');
+  function io({count=0,size=1,free=2*MAX_BYTES}={}){
+    let n=0;return {existsSync:()=>true,lstatSync:()=>({isFile:()=>true,isSymbolicLink:()=>false,size}),
+      statfsSync:()=>({bavail:free,bsize:1}),opendirSync:()=>({readSync:()=>n++<count?{name:'fixture.png'}:null,closeSync(){}})};
+  }
+  assert.deepEqual(verificarCapacidade('/fixture/renderizados/new.png',8,io()),{files:0,bytes:0});
+  assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({count:MAX_FILES})),/storage_limite/);
+  assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({count:1,size:MAX_BYTES})),/storage_limite/);
+  assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({free:MAX_BYTES})),/storage_sem_reserva/);
+});
+
 test("Magalu shared: other workspace, official URL, legacy reference and incomplete DB", async () => {
   const f=setup(), previous=process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
   process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS='user_safe';
