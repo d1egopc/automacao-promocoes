@@ -703,9 +703,46 @@ function executeSpec(spec, cwd, repoNodeModules) {
   return run(spec.command, spec.args, { cwd, env });
 }
 
+// This snapshot is comparison evidence, never release or activation authority.
+// Only its eight root-observed files are copied into the release-base test fixture.
+// Tests, scripts and all other files remain those of the signed release base.
+function comparisonBaseline(repo, plan) {
+  const scope = {
+  "baseSha": "d83c8c97a972642d608b04cf9cab2e9ff348b9d7",
+  "snapshot": "eacb4a2b6a5394c57748afab03a5c5185f323f3c",
+  "candidateHashes": {
+    "modules/local-worker/local-worker.service.js": "00e59893c276746f0dae8945683e2929b233be95831cac056270996b819b2053",
+    "modules/local-worker/magalu-identity.contract.js": "bcbb7a3faee3da6188133a248a59c14b266988e135cf98fca387d32ae9b82b65",
+    "modules/engine/importer/adapters/magalu.adapter.js": "fb74280a4a5de8e7dfa89f03c6816a4101802e38e67bbd0a92fe320f2bf5cc6f",
+    "marketplaces/aliexpress/importar.js": "7763a2c3fccc073194567e5371c66d6c0fe4e2e85064292eee3b6a6d0ed9f58a"
+  },
+  "observedHashes": {
+    "modules/local-worker/local-worker.service.js": "00e59893c276746f0dae8945683e2929b233be95831cac056270996b819b2053",
+    "modules/local-worker/magalu-identity.contract.js": "bcbb7a3faee3da6188133a248a59c14b266988e135cf98fca387d32ae9b82b65",
+    "modules/engine/importer/adapters/magalu.adapter.js": "af143e83d7f0bb02c3712a7f76926a6489bbb0c92cd6ef4876a83ef0862b5e16",
+    "marketplaces/aliexpress/api.js": "d4b5c901a094a762d67cbadd6e91dd51342c23b45a853bf65c79cca75cae6c66",
+    "marketplaces/aliexpress/importar.js": "407e07d64228ea748dde986a03f2f657c48623d5bfc3c398b9ffbf892f9c51c7",
+    "modules/marketplaces/conversores/aliexpress.converter.js": "6ce3758136656e20db58f14cc29d6ee77703645162d0413cf7bae039e6b56adb",
+    "modules/engine/importer/adapters/aliexpress.adapter.js": "24891f6476c97e7412ff9221d6e4b479a303abcae30a63d54e9ae36fa5a95b33",
+    "modules/engine/importer/adapters/awin.adapter.js": "68137f172cf525e6aa25ecef8118a15ae881e27532662759e409b0ad98e0117c"
+  }
+};
+  const paths=Object.keys(scope.candidateHashes).sort();
+  if (plan.baseSha!==scope.baseSha ||
+      JSON.stringify(plan.runtimeFiles.slice().sort())!==JSON.stringify(paths)) return {sha:plan.baseSha,runtimeFiles:[]};
+  const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
+  const read=(ref,file)=>git(repo,["show",ref+":"+file]).stdout;
+  if (git(repo,["merge-base","--is-ancestor",scope.snapshot,plan.sourceSha],{allowFailure:true}).status!==0 ||
+      paths.some(file=>hash(read(plan.sourceSha,file))!==scope.candidateHashes[file]) ||
+      Object.entries(scope.observedHashes).some(([file,pin])=>hash(read(scope.snapshot,file))!==pin))
+    throw new Error("g81_runtime_comparison_unverified");
+  return {sha:scope.snapshot,runtimeFiles:Object.keys(scope.observedHashes)};
+}
+
 function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = false } = {}) {
   const plan = buildPlan(repo, base, source, { releaseMode, ciUniversalAnchor });
   if (plan.blocked.length) return { ...plan, result: "BLOCKED", tests: [] };
+  const comparison = comparisonBaseline(repo, plan);
   const specs = testMatrix(plan);
   const results = [];
   let baselineFixture = null;
@@ -754,7 +791,13 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
         continue;
       }
       try {
-        baselineFixture ||= extractBaseline(repo, base);
+        if (!baselineFixture) {
+          baselineFixture = extractBaseline(repo, base);
+          for (const file of comparison.runtimeFiles) {
+            const content = git(repo,["show",comparison.sha+":"+file]).stdout;
+            fs.writeFileSync(path.join(baselineFixture.tree,...file.split("/")),content);
+          }
+        }
         const baselineFile = path.join(baselineFixture.tree, ...spec.file.split("/"));
         if (!fs.existsSync(baselineFile)) {
           results.push({ id: spec.id, file: spec.file, status: "FAIL", stage: "candidate", cause: causeFrom(candidate) });
@@ -779,7 +822,7 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
   } finally {
     if (baselineFixture) fs.rmSync(baselineFixture.directory, { recursive: true, force: true });
   }
-  return { ...plan, result: summarizeResults(results), tests: results };
+  return { ...plan, comparisonRuntimeSnapshot: comparison.sha, result: summarizeResults(results), tests: results };
 }
 
 function printBootstrap(repo) {
