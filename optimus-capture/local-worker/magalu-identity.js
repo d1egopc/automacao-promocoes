@@ -5,19 +5,9 @@
   const CONTRACT_VERSION = 1;
   const TIMEOUT_MS = 6500;
   const BROWSER_TIMEOUT_MS = 12000;
-  const VARIANT_QUERY_KEYS = new Set(["variantid", "variant_id", "variant", "skuid", "sku_id", "variationid", "variation_id", "variation"]);
   const CAMINHO_SENSIVEL = /(?:^|\/)(?:token|secret|api[_-]?key|authorization|bearer|password|session|cookie|signature|access[_-]?token)(?:\/|$)/i;
 
   function texto(valor = "") { return String(valor ?? "").trim(); }
-  function varianteUrl(valor) {
-    try {
-      const url = valor instanceof URL ? valor : new URL(texto(valor));
-      const ids = [...url.searchParams.entries()].filter(([key]) => VARIANT_QUERY_KEYS.has(key.toLowerCase())).map(([, value]) => texto(value));
-      if (ids.some(value => !/^[a-z0-9_-]{1,80}$/i.test(value))) return null;
-      const unique = [...new Set(ids.map(value => value.toLowerCase()))];
-      return unique.length > 1 ? null : (unique[0] || "");
-    } catch (_) { return ""; }
-  }
   function sourceUrlSegura(valor = "") {
     try {
       const url = new URL(texto(valor));
@@ -40,14 +30,9 @@
       if (CAMINHO_SENSIVEL.test(decodeURIComponent(url.pathname))) return null;
       const productId = texto(url.pathname.match(/\/p\/([^/]+)/i)?.[1]).toLowerCase();
       if (!/^[a-z0-9-]{5,80}$/.test(productId)) return null;
-      const variantId = varianteUrl(url);
-      if (variantId === null) return null;
       const sellerId = texto(url.searchParams.get("seller_id"));
-      const params = new URLSearchParams();
-      if (/^[a-z0-9_-]{1,80}$/i.test(sellerId)) params.set("seller_id", sellerId);
-      if (variantId) params.set("variantId", variantId);
-      const query = params.toString();
-      return { productId, variantId, url: `https://${url.hostname.toLowerCase()}${url.pathname.slice(0, 512)}${query ? `?${query}` : ""}` };
+      const sellerQuery = /^[a-z0-9_-]{1,80}$/i.test(sellerId) ? "?seller_id=" + encodeURIComponent(sellerId) : "";
+      return { productId, url: "https://" + url.hostname.toLowerCase() + url.pathname.slice(0, 512) + sellerQuery };
     } catch (_) { return null; }
   }
   async function comPrazo(promise, motivo) {

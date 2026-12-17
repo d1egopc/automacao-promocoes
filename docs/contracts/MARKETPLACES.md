@@ -149,8 +149,8 @@ A base de comparação deve reproduzir o conteúdo efetivamente instalado: quand
 
 O relatório não transforma dívida anterior em PASS. Assertion nova, mudança de fingerprint, erro de ambiente ou teste omitido bloqueiam. PostgreSQL isolado é obrigatório se houver mudança de seleção/claim/persistência SQL; o delta focal não altera SQL ou schema.
 
-## Recuperação focal sobre G82 — validação pendente
+## Correção AliExpress independente sobre G82
 
-AliExpress: um salto da PDP oficial .com para .us com outro ID não comprova equivalência entre produtos. Não seguir esse destino nem usar seu ID. Conservar a PDP .com observada e exigir que productdetail/query confirmem exatamente o ID original; sem confirmação, não converter. Solicitar product_id explicitamente. PC/APP/moedas mantêm source_values e conversão individual da ocorrência original, com prova assinada do workspace.
+Um salto da PDP oficial .com para .us com outro ID não comprova equivalência entre produtos. Não seguir esse destino nem usar seu ID. Conservar a PDP .com observada e exigir que productdetail/query confirmem exatamente o ID original; sem confirmação, não converter. Solicitar product_id explicitamente. PC/APP/moedas mantêm source_values e conversão individual da ocorrência original, com prova assinada do workspace.
 
-Worker Magalu: preservar os parâmetros de variante permitidos, rejeitar valores conflitantes e retirar parâmetros sensíveis. Identidade, título e imagem continuam provas independentes. O retorno de identidade pode ser válido sem título. Não renovar cache expirado nem aceitar HTTP403 como imagem válida. O 403 registrado no validador backend exige correção comprovada de acesso/transporte, não afrouxamento da validação ou restauração integral de backup.
+O delta desta entrega não altera Magalu, a extensão Worker, os demais marketplaces, o classificador ou as exclusões. HTTP403/CAPTCHA Magalu permanece uma investigação independente, sem flexibilização de identidade, variante, host, conteúdo ou qualidade da imagem.
