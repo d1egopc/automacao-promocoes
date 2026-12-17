@@ -467,6 +467,19 @@ function bashCommand() {
   return fs.existsSync(candidate) ? candidate : "bash";
 }
 
+// Multiple affected areas can select the same execution. Keep every distinct
+// invocation and criticality; only its area-specific alias is redundant.
+function deduplicateTestSpecs(specs) {
+  const seen = new Set();
+  return specs.filter(spec => {
+    const { id, ...execution } = spec;
+    const key = JSON.stringify(execution);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function testMatrix(plan) {
   const specs = new Map();
   const add = (id, file, command, args, compareBaseline = true, requiresBash = false) =>
@@ -655,7 +668,7 @@ function testMatrix(plan) {
     add("whatsapp:ingress-journal", "tests/whatsapp-ingress-observation-journal.test.cjs", process.execPath, ["--test", "tests/whatsapp-ingress-observation-journal.test.cjs"], false);
     add("whatsapp:listener-baileys", "tests/whatsapp-socket-listener-baileys-real.test.cjs", process.execPath, ["tests/whatsapp-socket-listener-baileys-real.test.cjs"], false);
   }
-  return [...specs.values()];
+  return deduplicateTestSpecs([...specs.values()]);
 }
 
 function causeFrom(result) {
@@ -937,6 +950,7 @@ module.exports = {
   isOverlayRuntime,
   normalizeRuntimePath,
   testMatrix,
+  deduplicateTestSpecs,
   classifyTestOutcome,
   environmentBlocked,
   summarizeResults

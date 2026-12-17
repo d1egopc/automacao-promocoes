@@ -286,3 +286,52 @@ test("classificação de resultado distingue regressão, dívida e bloqueio", ()
   assert.equal(summarizeResults([{ status: "BLOCKED" }]), "BLOCKED");
   assert.equal(summarizeResults([{ status: "BLOCKED" }, { status: "FAIL" }]), "FAIL");
 });
+
+
+test("matriz remove somente aliases de execucoes integralmente identicas", () => {
+  const {deduplicateTestSpecs}=require(guardian);
+  const original={id:"area:a",file:"tests/demo.cjs",command:process.execPath,args:["--test","tests/demo.cjs"],compareBaseline:true,requiresBash:false};
+  const changes=[{file:"tests/other.cjs"},{command:"another-node"},{args:["tests/demo.cjs"]},{compareBaseline:false},{requiresBash:true},{env:{ONLY_FIXTURE:"true"}}];
+  const specs=[original,{...original,id:"area:b"},...changes.map((change,i)=>({...original,...change,id:"distinct:"+i}))];
+  const before=JSON.stringify(specs),unique=deduplicateTestSpecs(specs);
+  assert.equal(unique.length,7);
+  assert.equal(unique[0].id,"area:a");
+  assert.equal(unique.filter(s=>!s.compareBaseline).length,1);
+  assert.equal(JSON.stringify(specs),before);
+});
+
+test("recibo real dos marketplaces cabe em 16 KiB e preserva os 14 gates criticos", () => {
+  const {testMatrix}=require(guardian),crypto=require("node:crypto"),vm=require("node:vm"),os=require("node:os");
+  const plan={runtimeFiles:["marketplaces/aliexpress/importar.js","modules/engine/importer/adapters/magalu.adapter.js","modules/local-worker/local-worker.service.js","modules/local-worker/magalu-identity.contract.js"],ignoredFiles:["scripts/guardian-v1.cjs","scripts/deploy-backend-vps-manual.sh",".github/workflows/guardian-v1-ci.yml"]};
+  const matrix=testMatrix(plan);
+  assert.equal(matrix.length,76);
+  assert.equal(matrix.filter(s=>!s.compareBaseline).length,14);
+  const debts=new Set(["tests/amazon-rio-captcha-guard.test.js","tests/engine-v2-marketplaces-fidelidade.test.js","tests/template-universal-visual-contract.test.js","tests/magalu-v2-golden-path.test.js","tests/magalu-identity-engine-importer.test.js","tests/kabum-hotfix.test.js","tests/imagem-candidatos-universal.test.js"]);
+  const H=b=>crypto.createHash("sha256").update(b).digest("hex"),source="a".repeat(40),base="b".repeat(40),run="49943376550";
+  const tests=matrix.map(s=>({id:s.id,status:debts.has(s.file)?"BASELINE_DEBT":"PASS",critical:!s.compareBaseline,testFileSha256:H(fs.readFileSync(path.join(root,s.file))),...(debts.has(s.file)?{candidateFingerprint:"d".repeat(64),baselineFingerprint:"d".repeat(64)}:{})}));
+  const report={sourceSha:source,baseSha:base,runtimeFiles:plan.runtimeFiles,result:"BASELINE_DEBT",tests};
+  const e={id:`auto-${source.slice(0,12)}-${run}-1`,sourceSha:source,baseSha:base,runtimeFiles:plan.runtimeFiles,runId:run,runAttempt:"1",baseImage:"sha256:"+"b".repeat(64),candidateImage:"sha256:"+"c".repeat(64),baseRef:"local/optimus-deploy-base:"+"b".repeat(100),candidateRef:"local/optimus-backend:"+"c".repeat(100),guardianMatrix:tests.map(({id,critical,testFileSha256})=>({id,critical,testFileSha256}))};
+  const signer=fs.readFileSync(path.join(root,"scripts/maintenance-ci-sign.cjs"),"utf8");
+  assert.match(signer,/if \(payload.length > 16384\) fail\("approval_payload_too_large"\)/);
+  const fragment=signer.slice(signer.indexOf("function signBuiltRelease("),signer.indexOf("\nif (require.main === module)"));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"guardian-receipt-fixture-"));
+  try {
+    const evidence=path.join(dir,"evidence.json"),reportFile=path.join(dir,"report.json"),payload=path.join(dir,"payload.json");
+    fs.writeFileSync(evidence,JSON.stringify(e));fs.writeFileSync(reportFile,JSON.stringify(report));
+    let bytes=0;
+    const sign=payloadFile=>{
+      const original=JSON.parse(fs.readFileSync(payloadFile));
+      const release={...original,approvalMode:"ci-incremental",provenance:{repo:"d1egopc/automacao-promocoes",branch:"main",workflow:"Deploy Backend VPS"}};
+      bytes=Buffer.byteLength(JSON.stringify(release)+"\n");
+      assert.ok(bytes<=16384,`recibo=${bytes}`);
+      assert.equal(release.ci.nativeGuardian.tests.length,76);
+      assert.equal(release.ci.nativeGuardian.tests.filter(t=>t.critical&&t.status==="PASS").length,14);
+      return {payloadBytes:bytes,fixtureOnly:true};
+    };
+    const environment={GITHUB_REPOSITORY:"d1egopc/automacao-promocoes",GITHUB_REF:"refs/heads/main",GITHUB_WORKFLOW:"Deploy Backend VPS",GITHUB_SHA:source,GITHUB_RUN_ID:run,GITHUB_RUN_ATTEMPT:"1"};
+    const fn=vm.runInNewContext(fragment+";signBuiltRelease",{fs,crypto,process:{env:environment},sign,fail:r=>{throw Error(r)},Buffer,Date});
+    const result=fn(evidence,reportFile,payload,path.join(dir,"unused-envelope.json"));
+    assert.equal(result.fixtureOnly,true);assert.ok(bytes>0);
+    assert.equal(fs.existsSync(path.join(dir,"unused-envelope.json")),false);
+  } finally {fs.rmSync(dir,{recursive:true,force:true,maxRetries:5});}
+});
