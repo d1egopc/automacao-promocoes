@@ -2,7 +2,8 @@
 
 const { normalizarNumeroMoeda } = require("../../../../utils/moeda");
 const {
-  produtoIdPorUrl
+  produtoIdPorUrl,
+  hostMagaluValido
 } = require("../../../marketplaces/magalu/magalu-parser");
 const {
   resolverFatosMagalu
@@ -26,12 +27,18 @@ const {
   resumoLinksClassificados
 } = require("../../link-role.service");
 const {
+  sanitizarUrlFonteMagalu,
   sanitizarUrlOneLinkMagalu,
   sanitizarUrlProdutoMagalu,
   produtoIdUrlMagalu,
-  chaveIdentidadeMagalu
+  varianteIdMagaluUrl,
+  chaveIdentidadeMagalu,
+  validarResultadoMagaluIdentity,
+  MAGALU_IDENTITY_RESULT_TTL_MS,
+  MAGALU_IDENTITY_CACHE_TTL_MS
 } = require("../../../local-worker/magalu-identity.contract");
-const { tituloComercialUniversalValido, tituloCapturadoCompativel } = require("../../../radar/comercial-precedencia");
+const { resolverRedirectUniversal } = require("../../../radar/redirect/redirect-resolver");
+const { tituloComercialUniversalValido } = require("../../../radar/comercial-precedencia");
 const { montarProvaTituloTecnico } = require("./prova-identidade-tecnica");
 
 const POLITICA_MAGALU_ENGINE = Object.freeze({
@@ -231,42 +238,186 @@ function tituloRadarSeguroMagalu(valor = "") {
   return titulo;
 }
 
-function extrairTituloTextoRadarMagalu(textoRadar = "") {
-  const linhas = String(textoRadar || "")
-    .split(/\r?\n/)
-    .map(linha => linha.trim())
-    .filter(Boolean);
+function limparTituloCapturadoMagalu(valor = "") {
+  if (typeof valor !== "string" || valor.length > 500 || /[\r\n]/.test(valor)) return "";
+  const semEmojis = valor
+    .replace(/([#*0-9])\uFE0F?\u20E3/gu, "$1")
+    .replace(/\p{Regional_Indicator}{2}|\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u200D\uFE0E\uFE0F]/gu, "")
+    .normalize("NFC");
+  const separador = /\s*(?:[|:!–—]+|\s+-\s+)\s*/u;
+  const chamada = /^(?:(?:oferta|promo[çc][ãa]o)(?:\s+(?:do dia|imperd[ií]vel|rel[âa]mpago))?|imperd[ií]vel|aproveite|garanta j[áa]|[úu]ltimas unidades|frete gr[áa]tis|\d{1,3}\s*%\s*(?:off|de desconto))$/iu;
+  const condicao = /^(?:(?:use\s+o\s+)?cupom\s*:?\s*[a-z][a-z0-9_-]{2,29}|(?:s[oó]\s+|a\s+partir\s+de\s+)?(?:por\s+)?r\$\s*[0-9][0-9.]*,[0-9]{2}(?:\s+no pix)?)$/iu;
+  const formatado = semEmojis.replace(/^[\s*_]+|[\s*_]+$/gu, "");
+  const segmentos = formatado.split(new RegExp("(" + separador.source + ")", "u"));
+  while (segmentos.length > 1 && chamada.test(segmentos[0].trim())) segmentos.splice(0, 2);
+  while (segmentos.length > 1) {
+    const ultimo = segmentos.at(-1).trim();
+    if (chamada.test(ultimo) || condicao.test(ultimo)) {
+      segmentos.splice(-2);
+    } else if (segmentos.length >= 5 && segmentos.at(-2).trim() === ":" &&
+        condicao.test(segmentos.slice(-3).join("").trim())) {
+      segmentos.splice(-4);
+    } else {
+      break;
+    }
+  }
+  const candidato = segmentos.join("").replace(/^[\s*_]+|[\s*_]+$/gu, "").replace(/\s+/gu, " ");
+  if (chamada.test(candidato) || condicao.test(candidato)) return "";
+  return tituloRadarSeguroMagalu(candidato);
+}
 
-  for (const linha of linhas) {
-    const titulo = tituloRadarSeguroMagalu(linha);
-    if (titulo) return titulo;
+function extrairTitulosCapturadosMagalu(evento = {}) {
+  const candidatos = [
+    [evento.titulo, "campo_titulo"],
+    [evento.nome, "campo_nome"],
+    [evento.produto, "campo_produto"],
+    [evento.metadata?.titulo, "metadata_titulo"],
+    [evento.metadata?.nome, "metadata_nome"],
+    [evento.metadata?.produto?.titulo, "metadata_produto"],
+    [evento.radarMirror?.produto?.tituloCapturado, "radar_mirror"],
+    [evento.metadata?.radarMirror?.produto?.tituloCapturado, "metadata_radar_mirror"],
+    [evento.metadata?.radarEspelhoComercial?.titulo, "radar_espelho"],
+    [evento.metadata?.ofcV24?.comercialNormalizado?.titulo, "ofc_comercial"],
+    [evento.metadata?.ofcV24?.documentoComercialCanonico?.titulo, "ofc_documento"],
+    [evento.metadata?.ofcV24?.documentoComercialCanonico?.tituloOriginal, "ofc_titulo_original"]
+  ];
+
+  let tituloCaptura = "";
+  for (const [candidato, fonte] of candidatos) {
+    if (typeof candidato !== "string" || !candidato.trim() || candidato.length > 500 || /[\r\n]|https?:\/\//i.test(candidato)) continue;
+    tituloCaptura ||= candidato.trim();
+    const tituloLimpo = limparTituloCapturadoMagalu(candidato);
+    if (tituloLimpo) return { tituloCaptura: candidato.trim(), tituloLimpo, fonte };
   }
 
-  return "";
+  for (const linha of textoOriginalEvento(evento).split(/\r?\n/).map(item => item.trim()).filter(Boolean)) {
+    if (linha.length > 500 || /https?:\/\//i.test(linha)) continue;
+    tituloCaptura ||= linha;
+    const tituloLimpo = limparTituloCapturadoMagalu(linha);
+    if (tituloLimpo) return { tituloCaptura: linha, tituloLimpo, fonte: "texto_capturado" };
+  }
+  return { tituloCaptura, tituloLimpo: "", fonte: "" };
 }
 
 function extrairTituloRadarSeguroMagalu(evento = {}) {
-  const candidatos = [
-    evento.titulo,
-    evento.nome,
-    evento.produto,
-    evento.metadata?.titulo,
-    evento.metadata?.nome,
-    evento.metadata?.produto?.titulo,
-    evento.radarMirror?.produto?.tituloCapturado,
-    evento.metadata?.radarMirror?.produto?.tituloCapturado,
-    evento.metadata?.radarEspelhoComercial?.titulo,
-    evento.metadata?.ofcV24?.comercialNormalizado?.titulo,
-    evento.metadata?.ofcV24?.documentoComercialCanonico?.titulo,
-    evento.metadata?.ofcV24?.documentoComercialCanonico?.tituloOriginal
-  ];
+  return extrairTitulosCapturadosMagalu(evento).tituloLimpo;
+}
 
-  for (const candidato of candidatos) {
-    const titulo = tituloRadarSeguroMagalu(candidato);
-    if (titulo) return titulo;
+function atributosCriticosTituloMagalu(valor = "") {
+  const titulo = normalizarTextoComparacaoMagalu(valor).replace(/\s+/g, " ");
+  const modelos = new Set();
+  for (const match of titulo.matchAll(/\b([a-z]{1,12})[- ]?(\d{1,6}[a-z0-9-]*)\b/giu)) {
+    const prefixo = match[1].toLowerCase();
+    if (["de", "por", "com", "para", "em", "kg", "cm", "mm", "ml", "mah"].includes(prefixo)) continue;
+    modelos.add((prefixo + match[2]).replace(/[^a-z0-9]/g, ""));
   }
+  const medidas = new Map();
+  const dimensao = { ml: "volume", l: "volume", g: "massa", kg: "massa", mm: "comprimento", cm: "comprimento", m: "comprimento", w: "potencia", kw: "potencia", v: "voltagem", mah: "capacidade", gb: "armazenamento", tb: "armazenamento", pol: "tela", polegadas: "tela" };
+  for (const match of titulo.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(ml|kg|mah|gb|tb|kw|cm|mm|pol|polegadas|l|g|m|w|v)\b/giu)) {
+    const numero = Number(match[1].replace(",", "."));
+    const unidade = match[2].toLowerCase();
+    if (!Number.isFinite(numero)) continue;
+    let valorNormalizado = numero;
+    if (unidade === "l") valorNormalizado *= 1000;
+    if (unidade === "kg") valorNormalizado *= 1000;
+    if (unidade === "m") valorNormalizado *= 100;
+    if (unidade === "kw") valorNormalizado *= 1000;
+    if (unidade === "tb") valorNormalizado *= 1000;
+    medidas.set(dimensao[unidade], [...(medidas.get(dimensao[unidade]) || []), valorNormalizado]);
+  }
+  return { modelos, medidas };
+}
 
-  return extrairTituloTextoRadarMagalu(textoOriginalEvento(evento));
+function divergenciaAtributoCriticoTituloMagalu(tituloCapturado = "", tituloReferencia = "") {
+  const capturado = atributosCriticosTituloMagalu(tituloCapturado);
+  const referencia = atributosCriticosTituloMagalu(tituloReferencia);
+  if (capturado.modelos.size && referencia.modelos.size &&
+      ![...capturado.modelos].some(item => referencia.modelos.has(item))) return "modelo_divergente";
+  for (const [campo, valores] of capturado.medidas.entries()) {
+    const esperados = referencia.medidas.get(campo);
+    if (esperados?.length && !valores.some(item => esperados.some(valor => Math.abs(valor - item) < 0.001))) return campo + "_divergente";
+  }
+  const marcaCapturada = normalizarTextoComparacaoMagalu(tituloCapturado).match(/\bmarca\s+([a-z0-9][a-z0-9-]*)\b/i)?.[1];
+  const marcaReferencia = normalizarTextoComparacaoMagalu(tituloReferencia).match(/\bmarca\s+([a-z0-9][a-z0-9-]*)\b/i)?.[1];
+  if (marcaCapturada && marcaReferencia && marcaCapturada !== marcaReferencia) return "marca_divergente";
+  return "";
+}
+
+function atributosVarianteTituloMagalu(valor = "") {
+  const titulo = normalizarTextoComparacaoMagalu(valor).replace(/\s+/g, " ");
+  const atributos = [];
+  for (const match of titulo.matchAll(/\b(110|127|220)\s*v\b/giu)) {
+    atributos.push({ tipo: "voltagem", valor: `${match[1]}v` });
+  }
+  for (const match of titulo.matchAll(/\b(cor|tamanho|voltagem)\s*[:=-]?\s*([a-z0-9-]+)\b/giu)) {
+    atributos.push({ tipo: match[1].toLowerCase(), valor: match[2].toLowerCase() });
+  }
+  return atributos;
+}
+
+function varianteDescritaConfirmadaMagalu(titulo = "", urlOriginal = "", urlCanonica = "", tituloOficial = "") {
+  const atributosCapturados = atributosVarianteTituloMagalu(titulo);
+  if (!atributosCapturados.length) return true;
+  const original = varianteIdMagaluUrl(urlOriginal);
+  const canonica = varianteIdMagaluUrl(urlCanonica);
+  if (!original || !canonica || original.toLowerCase() !== canonica.toLowerCase()) return false;
+
+  const atributosOficiais = atributosVarianteTituloMagalu(tituloOficial);
+  const identificador = original.toLowerCase().split(/[^a-z0-9]+/u).filter(Boolean);
+  return atributosCapturados.every(atributo => {
+    const oficiaisDoTipo = atributosOficiais.filter(item => item.tipo === atributo.tipo);
+    if (oficiaisDoTipo.length) return oficiaisDoTipo.every(item => item.valor === atributo.valor);
+    return identificador.includes(atributo.valor);
+  });
+}
+
+function identidadeCanonicalMagaluConfirmada({
+  produto = {}, identidadeWork = null, provaAfiliado = null, produtoIdEsperado = "", urlOriginal = ""
+} = {}) {
+  const esperado = texto(produtoIdEsperado || produtoIdPorUrl(urlOriginal)).toLowerCase();
+  if (!esperado || !identidadeProdutoMagaluConfirmada({ produto, urlOriginal, produtoIdRadar: esperado })) return false;
+  const workCanonical = sanitizarUrlProdutoMagalu(identidadeWork?.canonicalUrl || identidadeWork?.finalUrl || "");
+  const workSource = sanitizarUrlFonteMagalu(identidadeWork?.sourceUrl || "");
+  const workConfirmado = identidadeWork?.identidadeValidada === true &&
+    texto(identidadeWork.observedProductId).toLowerCase() === esperado &&
+    Boolean(workSource) && identidadeWork.identityKey === chaveIdentidadeMagalu(workSource) &&
+    produtoIdUrlMagalu(workCanonical) === esperado &&
+    identidadeWork.provaTecnica?.provenance === "local_worker.magalu_identity_v1";
+  const tentativas = Array.isArray(produto.metadata?.factualResolver?.tentativas)
+    ? produto.metadata.factualResolver.tentativas : [];
+  const factualConfirmado = produto.metadata?.factualResolver?.status === "ok" && tentativas.some(item =>
+    item?.statusFactual === "aceita" && item?.canonicalValida === true &&
+    texto(item.productIdObservado).toLowerCase() === esperado &&
+    ["canonical", "og:url"].includes(texto(item.canonicalOrigem))
+  );
+  // A prova de página do resolvedor também confirma o produto sem um histórico de tentativas.
+  const paginaWorkspaceConfirmada = produto.metadata?.factualResolver?.status === "ok" &&
+    /^magazinevoce_(?:promoter|magazine_promoter|original)$/.test(texto(produto.fonteWorkspaceValidada)) &&
+    ["canonical", "og:url"].includes(texto(produto.metadata?.fontes?.urlCanonica)) &&
+    produtoIdUrlMagalu(produto.urlCanonica) === esperado &&
+    [produto.produtoId, produto.codigo, produto.idExterno].map(texto).filter(Boolean)
+      .every(id => id.toLowerCase() === esperado) &&
+    provaAfiliado?.proofType === PROOF_TYPE_PAGE_VALIDATED &&
+    provaAfiliado.paginaValidada === true &&
+    provaAfiliado.conversaoStatus === "convertida" &&
+    produtoIdUrlMagalu(provaAfiliado.urlAfiliadaWorkspace) === esperado;
+  return workConfirmado || factualConfirmado || paginaWorkspaceConfirmada;
+}
+
+function tituloCapturadoVinculadoAoProdutoMagalu({ titulo = {}, links = [], linkEscolhido = {}, produtoIdEsperado = "", urlOriginal = "", sourceUrl = "" } = {}) {
+  if (!titulo.tituloLimpo || !produtoIdEsperado) return false;
+  const urls = [...new Set((Array.isArray(links) ? links : []).flatMap(link => [
+    link?.url_original, link?.urlOriginal, link?.url_normalizada, link?.urlNormalizada,
+    link?.url_expandida, link?.urlExpandida
+  ]).map(texto).filter(Boolean))];
+  const ids = [...new Set(urls.map(produtoIdPorUrl).filter(Boolean).map(item => item.toLowerCase()))];
+  if (ids.some(id => id !== texto(produtoIdEsperado).toLowerCase())) return false;
+  if (ids.length === 1) return true;
+  const linkSelecionadoId = produtoIdUrlMagalu(linkEscolhido.url || "");
+  if (linkSelecionadoId && linkSelecionadoId !== texto(produtoIdEsperado).toLowerCase()) return false;
+  if (urls.length !== 1 || ids.length || !texto(urlOriginal)) return false;
+  const origem = sanitizarUrlFonteMagalu(sourceUrl || "");
+  return Boolean(origem && origem === sanitizarUrlFonteMagalu(urls[0]));
 }
 
 function identidadeProdutoMagaluConfirmada({ produto = {}, urlOriginal = "", produtoIdRadar = "" } = {}) {
@@ -280,6 +431,41 @@ function identidadeProdutoMagaluConfirmada({ produto = {}, urlOriginal = "", pro
     .map(url => texto(produtoIdPorUrl(url)).toLowerCase())
     .filter(Boolean);
   return idsUrl.length > 0 && idsUrl.every(id => id === esperado);
+}
+
+function validarIdentidadeWorkMagalu({ identidade = {}, sourceUrl = "", produtoIdEsperado = "", canonicalEsperada = "", cacheBackend = false } = {}) {
+  const origem = sanitizarUrlFonteMagalu(sourceUrl || identidade?.sourceUrl || "");
+  const identityKey = chaveIdentidadeMagalu(origem);
+  if (!origem || !identityKey) return null;
+  let validada;
+  try {
+    const agoraMs = Date.now();
+    let ttlMs = MAGALU_IDENTITY_RESULT_TTL_MS;
+    if (cacheBackend) {
+      // Only callers consuming the authenticated backend cache opt into its TTL.
+      // Incoming worker results retain their separate ten-minute contract.
+      const validatedAt = Date.parse(identidade.cacheValidatedAt);
+      const expiresAt = Date.parse(identidade.cacheExpiresAt);
+      if (!Number.isFinite(validatedAt) || !Number.isFinite(expiresAt) ||
+          validatedAt > agoraMs + 30_000 || expiresAt <= agoraMs || expiresAt <= validatedAt ||
+          expiresAt - validatedAt > MAGALU_IDENTITY_CACHE_TTL_MS) return null;
+      ttlMs = MAGALU_IDENTITY_CACHE_TTL_MS;
+    }
+    validada = validarResultadoMagaluIdentity(identidade, { sourceUrl: origem, identityKey, agoraMs, ttlMs });
+  } catch (_) {
+    return null;
+  }
+  const esperado = texto(produtoIdEsperado).toLowerCase();
+  const canonical = sanitizarUrlProdutoMagalu(canonicalEsperada || validada.canonicalUrl);
+  const idCanonical = produtoIdUrlMagalu(canonical);
+  const variantExpected = varianteIdMagaluUrl(origem);
+  const variantCanonical = varianteIdMagaluUrl(canonical);
+  if (esperado && validada.observedProductId !== esperado) return null;
+  if (!canonical || idCanonical !== validada.observedProductId || variantExpected === null || variantCanonical === null ||
+      (variantExpected && variantExpected.toLowerCase() !== variantCanonical.toLowerCase())) return null;
+  return cacheBackend ? { ...validada,
+    cacheValidatedAt: identidade.cacheValidatedAt, cacheExpiresAt: identidade.cacheExpiresAt
+  } : validada;
 }
 
 function tituloOficialMagaluVinculadoProduto(produto = {}, produtoIdEsperado = "") {
@@ -303,6 +489,16 @@ function tituloOficialMagaluVinculadoProduto(produto = {}, produtoIdEsperado = "
     produtoIdPorUrl(produto.urlAfiliavelComprovada)
   ].map(texto).filter(Boolean).map(id => id.toLowerCase());
   const tituloOficial = ["jsonld.name", "meta_ou_title"].includes(texto(fontes.titulo));
+  const workTitle = validarIdentidadeWorkMagalu({
+    identidade: produto.metadata?.magaluIdentityWork,
+    sourceUrl: produto.metadata?.magaluIdentityWork?.sourceUrl,
+    produtoIdEsperado: esperado,
+    canonicalEsperada: produto.urlCanonica
+  });
+
+  if (workTitle?.tituloOficial && workTitle.tituloOficial === titulo && texto(fontes.titulo) === "jsonld.name") {
+    return titulo;
+  }
 
   if (!esperado || !titulo || !tituloOficial || !resolverFactualOk || !identidadeAceita || idsObservados.length < 4) return "";
   if (idsObservados.some(id => id !== esperado)) return "";
@@ -326,7 +522,7 @@ function escolherLinkMagalu(links = [], evento = {}) {
 
   const validos = candidatos
     .map(candidato => ({ ...candidato, url: texto(candidato.url) }))
-    .filter(candidato => /magazineluiza\.com\.br|magazinevoce\.com\.br|magalu\.com|magazineluiza\.onelink\.me/i.test(candidato.url));
+    .filter(candidato => /magazineluiza\.com\.br|magazinevoce\.com\.br|magalu\.com|magazineluiza\.onelink\.me|magalu\.divulgador\.shop/i.test(candidato.url));
 
   if (!validos.length) return { url: "", link: null, campo: "" };
   return escolherProdutoPrincipal(validos, "magalu", evento);
@@ -335,6 +531,7 @@ function escolherLinkMagalu(links = [], evento = {}) {
 function escolherOneLinkMagalu(links = [], evento = {}) {
   const candidatos = [];
   for (const link of Array.isArray(links) ? links : []) {
+    candidatos.push({ url: link.url_expandida, link, campo: "url_expandida" });
     candidatos.push({ url: link.url_original, link, campo: "url_original" });
     candidatos.push({ url: link.url_normalizada, link, campo: "url_normalizada" });
   }
@@ -346,6 +543,53 @@ function escolherOneLinkMagalu(links = [], evento = {}) {
     if (url) return { ...candidato, url };
   }
   return { url: "", link: null, campo: "" };
+}
+
+function urlProdutoMagaluConfirmada(valor = "") {
+  const url = texto(valor);
+  if (!url || !/^https:\/\//i.test(url) || !hostMagaluValido(url) || !produtoIdPorUrl(url)) return "";
+  return url;
+}
+
+function varianteUnicaMagalu(...urls) {
+  const variantes = urls.map(url => texto(url)).filter(Boolean).map(url => varianteIdMagaluUrl(url));
+  if (variantes.some(variant => variant === null)) return null;
+  const unicas = [...new Set(variantes.filter(Boolean).map(variant => variant.toLowerCase()))];
+  return unicas.length > 1 ? null : (unicas[0] || "");
+}
+
+function varianteTituloMagaluConfirmada(urlReferencia = "", urlCanonica = "") {
+  if (!texto(urlReferencia)) return true;
+  const varianteReferencia = varianteIdMagaluUrl(urlReferencia);
+  const varianteCanonica = varianteIdMagaluUrl(urlCanonica);
+  if (varianteReferencia === null || varianteCanonica === null) return false;
+  if (varianteReferencia || varianteCanonica) {
+    return Boolean(varianteReferencia && varianteCanonica &&
+      varianteReferencia.toLowerCase() === varianteCanonica.toLowerCase());
+  }
+  return true;
+}
+
+function preservarVarianteLinkAfiliadoMagalu(urlAfiliada = "", productId = "", variantId = "") {
+  try {
+    const url = new URL(texto(urlAfiliada));
+    const id = texto(productId).toLowerCase();
+    if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "www.magazinevoce.com.br" ||
+        produtoIdUrlMagalu(url.toString()) !== id || variantId === null) return "";
+    const varianteAfiliada = varianteIdMagaluUrl(url);
+    if (varianteAfiliada === null || (varianteAfiliada && variantId && varianteAfiliada.toLowerCase() !== variantId.toLowerCase())) return "";
+    if (variantId && !varianteAfiliada) url.searchParams.set("variantId", variantId);
+    return url.toString();
+  } catch (_) { return ""; }
+}
+
+function urlShortlinkMagaluSegura(valor = "") {
+  try {
+    const url = new URL(texto(valor));
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && !url.hash &&
+      ["divulgador.magalu.com", "magalu.divulgador.shop"].includes(url.hostname.toLowerCase())
+      ? url.toString() : "";
+  } catch (_) { return ""; }
 }
 
 function credencialPromoterIdMagalu(integracao = {}) {
@@ -506,17 +750,72 @@ function registrarBuscaImagemMagazineVoce({ job = {}, clienteId = "", productId 
 async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], deps = {} } = {}) {
   const clienteId = texto(job.cliente_id || job.clienteId || "");
   let linkEscolhido = escolherLinkMagalu(links, evento);
-  let urlOriginalEngine = linkEscolhido.url;
-  const linksClassificados = resumoLinksClassificados(links, evento, "magalu");
+  const urlSelecionada = texto(linkEscolhido.url);
+  const urlAncoraCapturada = texto(linkEscolhido.link?.url_original || linkEscolhido.link?.urlOriginal || urlSelecionada);
+  let urlOriginalEngine = urlProdutoMagaluConfirmada(urlSelecionada);
+  let linksClassificados = resumoLinksClassificados(links, evento, "magalu");
   let integracao = null;
   let promoterId = "";
   let identidadeLocalWorker = null;
+  let provaRedirectMagalu = null;
 
   if (!clienteId) {
     return { ok: false, marketplace: "magalu", motivo: "cliente_invalido" };
   }
 
+  let linkOriginalOcorrencia = texto(urlAncoraCapturada || urlSelecionada || urlOriginalEngine);
+  if (urlShortlinkMagaluSegura(urlSelecionada) || urlShortlinkMagaluSegura(urlAncoraCapturada)) {
+    const shortlink = urlShortlinkMagaluSegura(urlSelecionada) || urlShortlinkMagaluSegura(urlAncoraCapturada);
+    const resolverRedirect = typeof deps.resolverRedirectUniversal === "function"
+      ? deps.resolverRedirectUniversal : resolverRedirectUniversal;
+    let redirect = null;
+    try {
+      redirect = await resolverRedirect(shortlink, {
+        timeout: 4500,
+        maxRedirects: 5,
+        ...(deps.magaluRedirectResolverOptions || {})
+      });
+    } catch (_) { /* Sem destino comprovado, o link curto continua fail-closed. */ }
+    const canonical = sanitizarUrlProdutoMagalu(redirect?.urlExpandida || redirect?.urlFinal || "");
+    const productId = produtoIdUrlMagalu(canonical);
+    const redirectProof = redirect?.provaProduto || {};
+    if (redirect?.ok !== true || redirect.marketplaceDetectado !== "magalu" || redirect.produtoConfirmado !== true ||
+        !canonical || redirectProof.origem !== "redirect_magalu_shortlink" ||
+        redirectProof.chave !== `magalu:${productId}` ||
+        (urlOriginalEngine && produtoIdUrlMagalu(urlOriginalEngine) !== productId)) {
+      return {
+        ok: false,
+        marketplace: "magalu",
+        motivo: "magalu_shortlink_produto_nao_confirmado",
+        linkOriginal: linkOriginalOcorrencia,
+        metadata: { adapter: "magalu", linksClassificados }
+      };
+    }
+    urlOriginalEngine = canonical;
+    linkOriginalOcorrencia = texto(urlAncoraCapturada || shortlink);
+    provaRedirectMagalu = { confirmed: true, sourceUrl: shortlink, canonicalUrl: canonical, productId, source: redirectProof.origem };
+    linkEscolhido = {
+      ...linkEscolhido,
+      url: canonical,
+      campo: "shortlink_resolved",
+      papelLink: "produto",
+      papelLinkMotivo: "magalu_shortlink_produto_confirmado"
+    };
+    linksClassificados = linksClassificados.map(item => item.urlOriginal === linkOriginalOcorrencia
+      ? {
+          ...item,
+          urlExpandida: canonical,
+          urlProduto: canonical,
+          papelLink: "produto",
+          papelLinkMotivo: "magalu_shortlink_produto_confirmado",
+          papelLinkConfianca: "alta",
+          provaRedirectMagalu
+        }
+      : item);
+  }
   const oneLinkPendente = !urlOriginalEngine ? escolherOneLinkMagalu(links, evento) : { url: "" };
+  const workSourceUrl = texto(oneLinkPendente.url || urlOriginalEngine);
+  if (oneLinkPendente.url) linkOriginalOcorrencia = texto(oneLinkPendente.link?.url_original || oneLinkPendente.link?.urlOriginal || oneLinkPendente.url);
   if (!urlOriginalEngine && oneLinkPendente.url &&
     typeof deps.obterIdentidadeMagaluLocalWorker === "function" &&
     typeof deps.garantirIdentidadeMagaluLocalWorker === "function") {
@@ -529,7 +828,9 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
       return { ok: false, marketplace: "magalu", motivo: "integracao_ausente", linkOriginal: oneLinkPendente.url };
     }
     try {
-      identidadeLocalWorker = await deps.obterIdentidadeMagaluLocalWorker({ sourceUrl: oneLinkPendente.url });
+      const cacheIdentidade = await deps.obterIdentidadeMagaluLocalWorker({ sourceUrl: oneLinkPendente.url });
+      identidadeLocalWorker = validarIdentidadeWorkMagalu({ identidade: cacheIdentidade, sourceUrl: oneLinkPendente.url,
+        canonicalEsperada: cacheIdentidade?.canonicalUrl || cacheIdentidade?.finalUrl, cacheBackend: true });
     } catch (erro) {
       logMagaluAdapter("[ENGINE-MAGALU-IDENTIDADE-LOCAL-CACHE-ERRO]", {
         jobId: job.id || null,
@@ -551,6 +852,15 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
         papelLink: "produto",
         papelLinkMotivo: "magalu_identity_v1"
       };
+      linksClassificados = linksClassificados.map(item => item.urlOriginal === oneLinkPendente.url
+        ? {
+            ...item,
+            papelLink: "produto",
+            papelLinkMotivo: "magalu_identity_v1",
+            papelLinkConfianca: "alta",
+            urlProduto: urlIdentificada
+          }
+        : item);
     } else {
       let taskIdentidade = null;
       try {
@@ -567,9 +877,9 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
       const task = taskIdentidade?.task;
       const identityKey = chaveIdentidadeMagalu(oneLinkPendente.url);
       const taskBinding = task && String(task.productId) === identityKey &&
-        sanitizarUrlOneLinkMagalu(task.sourceUrl) === sanitizarUrlOneLinkMagalu(oneLinkPendente.url) &&
-        task.capability === "magalu_identity_v1" && job.id && job.evento_id && clienteId &&
-        oneLinkPendente.link?.id && Number.isFinite(Date.parse(task.createdAt)) &&
+        sanitizarUrlFonteMagalu(task.sourceUrl) === sanitizarUrlFonteMagalu(oneLinkPendente.url) &&
+        task.capability === "magalu_identity_v1" && ["pending", "leased"].includes(texto(task.status)) &&
+        job.id && job.evento_id && clienteId && oneLinkPendente.link?.id && Number.isFinite(Date.parse(task.createdAt)) &&
         Number.isFinite(Date.parse(task.expiresAt))
         ? { taskId: String(task.id), status: task.status, expiresAt: task.expiresAt,
             createdAt: task.createdAt, identityKey, jobId: String(job.id),
@@ -606,13 +916,13 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
   }
 
   if (typeof deps.getIntegracaoCliente !== "function") {
-    return { ok: false, marketplace: "magalu", motivo: "get_integracao_indisponivel", linkOriginal: urlOriginalEngine };
+    return { ok: false, marketplace: "magalu", motivo: "get_integracao_indisponivel", linkOriginal: linkOriginalOcorrencia || urlOriginalEngine };
   }
 
   if (!integracao) integracao = deps.getIntegracaoCliente(clienteId, "magalu");
   if (!promoterId) promoterId = credencialPromoterIdMagalu(integracao);
   if (!integracao || !promoterId) {
-    return { ok: false, marketplace: "magalu", motivo: "integracao_ausente", linkOriginal: urlOriginalEngine };
+    return { ok: false, marketplace: "magalu", motivo: "integracao_ausente", linkOriginal: linkOriginalOcorrencia || urlOriginalEngine };
   }
 
   const produtoIdRadar = produtoIdPorUrl(urlOriginalEngine);
@@ -674,7 +984,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
         marketplace: "magalu",
         motivo: "sem_imagem",
         retriavel: Boolean(taskLocalWorker?.ok),
-        linkOriginal: urlOriginalEngine,
+        linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
         imagemEnviavel: false,
         metadata: {
           adapter: "magalu",
@@ -759,6 +1069,110 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
     };
   }
 
+  if (produtoIdRadar && workSourceUrl && !tituloOficialMagaluVinculadoProduto(produto, produtoIdRadar) &&
+      falhaLeituraPermiteAfiliacaoDeterministicaMagalu(produto) &&
+      typeof deps.obterIdentidadeMagaluLocalWorker === "function" &&
+      typeof deps.garantirIdentidadeMagaluLocalWorker === "function") {
+    let cacheWork = identidadeLocalWorker &&
+      sanitizarUrlFonteMagalu(identidadeLocalWorker.sourceUrl) === sanitizarUrlFonteMagalu(workSourceUrl)
+      ? identidadeLocalWorker : null;
+    if (!cacheWork) {
+      try { cacheWork = await deps.obterIdentidadeMagaluLocalWorker({ sourceUrl: workSourceUrl }); }
+      catch (_) { cacheWork = null; }
+    }
+    const identidadeWork = validarIdentidadeWorkMagalu({
+      identidade: cacheWork,
+      cacheBackend: true,
+      sourceUrl: workSourceUrl,
+      produtoIdEsperado: produtoIdRadar,
+      canonicalEsperada: cacheWork?.canonicalUrl || cacheWork?.finalUrl
+    });
+    const titleProof = identidadeWork?.provaTecnica?.titulo;
+    const valoresProduto = [produto.produtoId, produto.codigo, produto.idExterno]
+      .map(value => texto(value).toLowerCase()).filter(Boolean);
+    const idsUrlProduto = [produto.urlOriginal, produto.urlCanonica, produto.urlAfiliavelComprovada]
+      .map(value => texto(produtoIdPorUrl(value)).toLowerCase()).filter(Boolean);
+    const identidadePreexistenteDivergente = [...valoresProduto, ...idsUrlProduto]
+      .some(id => id !== produtoIdRadar);
+    if (identidadeWork && identidadePreexistenteDivergente) {
+      return {
+        ok: false,
+        marketplace: "magalu",
+        motivo: "identidade_produto_insegura",
+        linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
+        metadata: { adapter: "magalu", linksClassificados }
+      };
+    }
+    if (identidadeWork) {
+      identidadeLocalWorker = identidadeWork;
+      produto.produtoId = produto.produtoId || identidadeWork.observedProductId;
+      produto.codigo = produto.codigo || identidadeWork.observedProductId;
+      produto.urlOriginal = produto.urlOriginal || identidadeWork.canonicalUrl;
+      produto.urlCanonica = identidadeWork.canonicalUrl;
+      produto.metadata = {
+        ...(produto.metadata || {}),
+        magaluIdentityWork: identidadeWork
+      };
+      if (identidadeWork.tituloOficial && titleProof) {
+        produto.titulo = identidadeWork.tituloOficial;
+        produto.metadata.fontes = { ...(produto.metadata.fontes || {}), titulo: "jsonld.name" };
+      }
+    } else {
+      let taskIdentidade = null;
+      try { taskIdentidade = await deps.garantirIdentidadeMagaluLocalWorker({ sourceUrl: workSourceUrl }); }
+      catch (_) { taskIdentidade = null; }
+      const task = taskIdentidade?.task;
+      const identityKey = chaveIdentidadeMagalu(workSourceUrl);
+      const sourceSanitizada = sanitizarUrlFonteMagalu(workSourceUrl);
+      const taskBinding = task && String(task.productId) === identityKey &&
+        sanitizarUrlFonteMagalu(task.sourceUrl) === sourceSanitizada &&
+        task.capability === "magalu_identity_v1" && ["pending", "leased"].includes(texto(task.status)) &&
+        job.id && job.evento_id && clienteId && linkEscolhido.link?.id &&
+        Number.isFinite(Date.parse(task.createdAt)) && Number.isFinite(Date.parse(task.expiresAt))
+        ? { taskId: String(task.id), status: task.status, expiresAt: task.expiresAt,
+            createdAt: task.createdAt, identityKey, jobId: String(job.id),
+            eventoId: String(job.evento_id), workspaceId: clienteId,
+            linkId: String(linkEscolhido.link.id) } : null;
+      if (taskBinding) {
+        const tituloPendente = extrairTitulosCapturadosMagalu(evento);
+        const identidadeFactual = identidadeCanonicalMagaluConfirmada({
+          produto, produtoIdEsperado: produtoIdRadar, urlOriginal: urlOriginalEngine
+        });
+        const varianteFactual = varianteTituloMagaluConfirmada(urlOriginalEngine, produto.urlCanonica) &&
+          varianteTituloMagaluConfirmada(linkOriginalOcorrencia || urlOriginalEngine, produto.urlCanonica);
+        const tituloOficialAtual = tituloOficialMagaluVinculadoProduto(produto, produtoIdRadar);
+        const vinculoTitulo = tituloCapturadoVinculadoAoProdutoMagalu({
+          titulo: tituloPendente, links, linkEscolhido, produtoIdEsperado: produtoIdRadar,
+          urlOriginal: urlOriginalEngine, sourceUrl: workSourceUrl
+        });
+        const atributosDivergentes = divergenciaAtributoCriticoTituloMagalu(
+          tituloPendente.tituloLimpo, tituloOficialAtual
+        );
+        const varianteDescritaFactual = varianteDescritaConfirmadaMagalu(
+          tituloPendente.tituloLimpo, urlOriginalEngine, produto.urlCanonica, tituloOficialAtual
+        );
+        if (!(tituloPendente.tituloLimpo && identidadeFactual && varianteFactual && varianteDescritaFactual && vinculoTitulo && !atributosDivergentes)) {
+          return {
+            ok: false,
+            marketplace: "magalu",
+            motivo: "radar_identidade_titulo_nao_confirmada",
+            motivoDetalhe: "aguardando_identidade_canonica_ou_vinculo_do_titulo",
+            retriavel: true,
+            linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
+            metadata: {
+              adapter: "magalu",
+              linksClassificados,
+              localWorkerIdentity: {
+                taskId: String(task.id), status: task.status, capability: task.capability,
+                sourceUrl: sourceSanitizada, binding: taskBinding
+              }
+            }
+          };
+        }
+      }
+    }
+  }
+
   const avisosProduto = Array.isArray(produto.avisos) ? produto.avisos : [];
   if (!produto || produto.ok === false) {
     adicionarAvisoMagalu(avisosProduto, produto?.motivo || "parser_sem_retorno");
@@ -778,9 +1192,17 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
   const urlDeterministica = fallbackDeterministicoPermitido
     ? construirUrlDeterministicaWorkspaceMagalu(urlOriginalEngine, promoterId, normalizarPromoterIdMagalu(promoterId))
     : { aliasLoja: "", url: "" };
-  const urlWorkspaceValidada = paginaValidada
+  const urlWorkspaceBase = paginaValidada
     ? texto(produto.urlAfiliavelComprovada)
     : texto(urlDeterministica.url);
+  const varianteAfiliacao = varianteUnicaMagalu(
+    urlOriginalEngine,
+    produto.urlCanonica,
+    identidadeLocalWorker?.canonicalUrl
+  );
+  const urlWorkspaceValidada = urlWorkspaceBase
+    ? preservarVarianteLinkAfiliadoMagalu(urlWorkspaceBase, produtoIdRadar, varianteAfiliacao)
+    : "";
   const proofType = paginaValidada
     ? PROOF_TYPE_PAGE_VALIDATED
     : (urlWorkspaceValidada ? PROOF_TYPE_DETERMINISTIC_WORKSPACE : "");
@@ -807,15 +1229,56 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
   });
   const urlCanonica = primeiroValor(urlWorkspaceValidada, produto.urlOriginal, urlOriginalEngine);
   const linkAfiliado = provaAfiliado.conversaoStatus === "convertida" ? texto(provaAfiliado.urlAfiliadaWorkspace) : "";
-  const tituloRadarSeguro = extrairTituloRadarSeguroMagalu(evento);
-  const identidadeProdutoConfirmada = identidadeProdutoMagaluConfirmada({
+  const tituloCapturadoMagalu = extrairTitulosCapturadosMagalu(evento);
+  const identidadeProdutoConfirmada = identidadeCanonicalMagaluConfirmada({
     produto,
+    identidadeWork: identidadeLocalWorker,
+    provaAfiliado,
     urlOriginal: urlOriginalEngine,
-    produtoIdRadar
+    produtoIdEsperado: produtoIdRadar
   });
   const tituloOficialVinculado = tituloOficialMagaluVinculadoProduto(produto, produtoIdRadar);
-  const tituloFinal = tituloOficialVinculado && !tituloCapturadoCompativel(tituloRadarSeguro, tituloOficialVinculado)
-    ? tituloOficialVinculado : tituloRadarSeguro;
+  const varianteTituloConfirmada = varianteTituloMagaluConfirmada(urlOriginalEngine, produto.urlCanonica) &&
+    varianteTituloMagaluConfirmada(linkOriginalOcorrencia || urlOriginalEngine, produto.urlCanonica) &&
+    varianteTituloMagaluConfirmada(produto.urlOriginal, produto.urlCanonica) &&
+    varianteTituloMagaluConfirmada(produto.urlAfiliavelComprovada, produto.urlCanonica);
+  const tituloCapturadoVinculado = tituloCapturadoVinculadoAoProdutoMagalu({
+    titulo: tituloCapturadoMagalu, links, linkEscolhido, produtoIdEsperado: produtoIdRadar,
+    urlOriginal: urlOriginalEngine, sourceUrl: workSourceUrl
+  });
+  const divergenciaTituloCapturado = tituloCapturadoMagalu.tituloLimpo
+    ? divergenciaAtributoCriticoTituloMagalu(tituloCapturadoMagalu.tituloLimpo, tituloOficialVinculado)
+    : "";
+  const varianteDescritaConfirmada = varianteDescritaConfirmadaMagalu(
+    tituloCapturadoMagalu.tituloLimpo, urlOriginalEngine, produto.urlCanonica, tituloOficialVinculado
+  );
+  let tituloFinal = "";
+  let tituloMagalu = {
+    tituloCaptura: tituloCapturadoMagalu.tituloCaptura,
+    tituloLimpo: tituloCapturadoMagalu.tituloLimpo,
+    tituloOficial: tituloOficialVinculado,
+    origem: "",
+    identidadeCanonicaConfirmada: identidadeProdutoConfirmada,
+    varianteConfirmada: varianteTituloConfirmada && varianteDescritaConfirmada,
+    associacaoCapturaLinkConfirmada: tituloCapturadoVinculado,
+    divergenciaAtributoCritico: divergenciaTituloCapturado
+  };
+  let falhaTituloMagalu = "";
+  if (tituloCapturadoMagalu.tituloLimpo) {
+    if (!identidadeProdutoConfirmada) falhaTituloMagalu = "radar_identidade_titulo_nao_confirmada";
+    else if (!varianteTituloConfirmada || !varianteDescritaConfirmada) falhaTituloMagalu = "magalu_variante_nao_confirmada";
+    else if (!tituloCapturadoVinculado) falhaTituloMagalu = "magalu_titulo_capturado_sem_vinculo_inequivoco";
+    else if (divergenciaTituloCapturado) falhaTituloMagalu = "magalu_titulo_capturado_divergente";
+    else {
+      tituloFinal = tituloCapturadoMagalu.tituloLimpo;
+      tituloMagalu.origem = "captura_vinculada_identidade";
+    }
+  } else if (tituloOficialVinculado && identidadeProdutoConfirmada && varianteTituloConfirmada) {
+    tituloFinal = tituloOficialVinculado;
+    tituloMagalu.origem = "marketplace_oficial";
+  } else {
+    falhaTituloMagalu = tituloOficialVinculado ? "radar_identidade_titulo_nao_confirmada" : "titulo_indisponivel";
+  }
   const provaTituloTecnico = identidadeProdutoConfirmada && tituloOficialVinculado
     ? montarProvaTituloTecnico({
         marketplace: "magalu", job, workspaceId: clienteId, links, linkEscolhido,
@@ -907,6 +1370,9 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
   }
 
   let imagemOficial = imagemMlcdnValidaMagalu(produto.imagem) ? texto(produto.imagem) : "";
+  const linkPrincipalComercial = linksClassificados.some(item => item.urlOriginal === linkOriginalOcorrencia)
+    ? linkOriginalOcorrencia
+    : urlOriginalEngine;
 
   const payloadRetornoMagalu = {
     jobId: job.id,
@@ -923,13 +1389,26 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
     camposRetorno: Object.keys(produto || {})
   };
 
+  const rejeicaoTitulo = falhaTituloMagalu
+    ? {
+      ok: false,
+      marketplace: "magalu",
+      motivo: falhaTituloMagalu,
+      linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
+      metadata: { adapter: "magalu", tituloMagalu, linksClassificados }
+    }
+    : null;
+  if (rejeicaoTitulo && falhaTituloMagalu !== "radar_identidade_titulo_nao_confirmada") {
+    return rejeicaoTitulo;
+  }
+
   if (avisosProdutoBloqueiamFallbackRadarMagalu(avisosProduto, produto)) {
     logMagaluAdapter("[ENGINE-MAGALU-AFILIACAO-DIAGNOSTICO]", diagnosticoAfiliacao);
     return {
       ok: false,
       marketplace: "magalu",
       motivo: "identidade_produto_insegura",
-      linkOriginal: urlOriginalEngine,
+      linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
       metadata: {
         adapter: "magalu",
         linksClassificados,
@@ -939,12 +1418,8 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
     };
   }
 
-  if (!texto(tituloFinal)) {
-    return { ok: false, marketplace: "magalu", motivo: "titulo_indisponivel", linkOriginal: urlOriginalEngine };
-  }
-
   if (precoNumerico === null) {
-    return { ok: false, marketplace: "magalu", motivo: "preco_indisponivel", linkOriginal: urlOriginalEngine };
+    return { ok: false, marketplace: "magalu", motivo: "preco_indisponivel", linkOriginal: linkOriginalOcorrencia || urlOriginalEngine };
   }
 
   if (!linkAfiliado) {
@@ -953,7 +1428,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
       ok: false,
       marketplace: "magalu",
       motivo: "afiliacao_workspace_incompleta",
-      linkOriginal: urlOriginalEngine,
+      linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
       metadata: {
         adapter: "magalu",
         linksClassificados,
@@ -1028,7 +1503,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
         marketplace: "magalu",
         motivo: "sem_imagem",
         retriavel: Boolean(taskLocalWorker?.ok),
-        linkOriginal: urlOriginalEngine,
+        linkOriginal: linkOriginalOcorrencia || urlOriginalEngine,
         imagemEnviavel: false,
         metadata: {
           adapter: "magalu",
@@ -1052,6 +1527,9 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
       };
     }
   }
+
+  // Identidade ainda não confirmada não impede o diagnóstico de preço, afiliação ou imagem.
+  if (rejeicaoTitulo) return rejeicaoTitulo;
 
   logMagaluAdapter("[ENGINE-MAGALU-IMPORTADOR-RETORNO]", {
     ...payloadRetornoMagalu,
@@ -1078,7 +1556,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
     dominioImagem: imagemOficial ? new URL(imagemOficial).hostname : "",
     dimensoesImagem: produto.metadata?.imagemOficial?.dimensoes || null,
     imagemEnviavel: Boolean(imagemOficial),
-    linkOriginal: primeiroValor(produto.urlOriginal, urlOriginalEngine),
+    linkOriginal: linkOriginalOcorrencia || primeiroValor(produto.urlOriginal, urlOriginalEngine),
     linkExpandido: urlCanonica,
     linkAfiliado,
     categoria: produto.categoria || "",
@@ -1104,6 +1582,7 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
       eventoId: job.evento_id,
       clienteId,
       linkOriginalEngine: urlOriginalEngine,
+      linkOriginalOcorrencia,
       campoLinkEscolhido: linkEscolhido.campo || "",
       papelLinkEscolhido: linkEscolhido.papelLink || "",
       papelLinkMotivo: linkEscolhido.papelLinkMotivo || "",
@@ -1112,24 +1591,25 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
         ? {
             capability: identidadeLocalWorker.capability || "",
             identityKey: identidadeLocalWorker.identityKey || "",
-            sourceUrl: oneLinkPendente.url || "",
+            sourceUrl: identidadeLocalWorker.sourceUrl || oneLinkPendente.url || "",
             observedProductId: identidadeLocalWorker.observedProductId || "",
             canonicalUrl: identidadeLocalWorker.canonicalUrl || "",
             collectedAt: identidadeLocalWorker.collectedAt || ""
           }
         : null,
+      ...(provaRedirectMagalu ? { provaRedirectMagalu } : {}),
       linksComerciais: linksClassificados.map(item => ({
         ...item,
         papel: item.papelLink,
         tipo: item.papelLink,
-        urlAfiliada: item.urlOriginal === urlOriginalEngine ? linkAfiliado : "",
-        urlAfiliadaWorkspace: item.urlOriginal === urlOriginalEngine ? linkAfiliado : "",
-        renderizavel: item.urlOriginal === urlOriginalEngine && provaAfiliado.conversaoStatus === "convertida",
-        convertidoWorkspace: item.urlOriginal === urlOriginalEngine && provaAfiliado.conversaoStatus === "convertida",
-        conversaoStatus: item.urlOriginal === urlOriginalEngine
+        urlAfiliada: item.urlOriginal === linkPrincipalComercial ? linkAfiliado : "",
+        urlAfiliadaWorkspace: item.urlOriginal === linkPrincipalComercial ? linkAfiliado : "",
+        renderizavel: item.urlOriginal === linkPrincipalComercial && provaAfiliado.conversaoStatus === "convertida",
+        convertidoWorkspace: item.urlOriginal === linkPrincipalComercial && provaAfiliado.conversaoStatus === "convertida",
+        conversaoStatus: item.urlOriginal === linkPrincipalComercial
           ? provaAfiliado.conversaoStatus
           : "nao_aplicavel",
-        motivoConversao: item.urlOriginal === urlOriginalEngine
+        motivoConversao: item.urlOriginal === linkPrincipalComercial
           ? provaAfiliado.motivoConversao
           : "link_nao_principal"
       })),
@@ -1142,11 +1622,12 @@ async function importarProdutoMagaluEngine({ job = {}, evento = {}, links = [], 
         motivoConversao: provaAfiliado.motivoConversao || ""
       },
       afiliacaoWorkspace: provaAfiliado,
+      tituloMagalu,
       fallbackRadar: {
         usado: !texto(produto.titulo) || erroResolver !== null || produto.ok === false,
-        tituloRadarUsado: Boolean(tituloRadarSeguro && tituloFinal === tituloRadarSeguro),
-        tituloOficialUsado: Boolean(tituloOficialVinculado && tituloFinal === tituloOficialVinculado),
-        tituloPaginaUsado: !Boolean(tituloRadarSeguro) && Boolean(tituloOficialVinculado),
+        tituloRadarUsado: tituloMagalu.origem === "captura_vinculada_identidade",
+        tituloOficialUsado: tituloMagalu.origem === "marketplace_oficial",
+        tituloPaginaUsado: tituloMagalu.origem === "marketplace_oficial",
         identidadeProdutoConfirmada,
         resolverFalhou: erroResolver !== null,
         motivoResolver: produto?.motivo || "",

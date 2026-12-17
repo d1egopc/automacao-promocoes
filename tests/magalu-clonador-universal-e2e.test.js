@@ -97,6 +97,9 @@ function respostaFactual(clienteId) {
     ok: true,
     produtoId: "238765400",
     fonteUsada: "magazinevoce_workspace",
+    // Mirror the factual resolver: success carries canonical SKU evidence.
+    tentativas: [{ fonte: "magazinevoce_workspace", statusFactual: "aceita",
+      canonicalValida: true, productIdObservado: "238765400", canonicalOrigem: "canonical" }],
     fatos: {
       urlOriginal: PRODUTO,
       urlCanonica: urlAfiliada,

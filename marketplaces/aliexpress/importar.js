@@ -343,6 +343,7 @@ function urlAliExpressSegura(urlEntrada = "", { permitirShortlink = true } = {})
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     if (!["http:", "https:"].includes(url.protocol)) return false;
     if (url.protocol !== "https:") return false;
+    if (url.username || url.password || url.port) return false;
     if (hostPrivadoOuInseguro(host)) return false;
     if (!hostAliExpressOficial(host)) return false;
     if (!permitirShortlink && ALIEXPRESS_SHORTLINK_HOSTS.has(host)) return false;
@@ -367,10 +368,29 @@ function resolverLocationRedirect(baseUrl = "", location = "") {
   const destino = String(location || "").trim();
   if (!destino) return "";
   try {
-    return new URL(destino, baseUrl).toString();
+    const url = new URL(destino, baseUrl);
+    // Alguns shortlinks oficiais anunciam HTTP. Consultar o mesmo destino
+    // exclusivamente por HTTPS, sem alterar produto, caminho ou parametros.
+    if (url.protocol === "http:" && !url.username && !url.password && !url.port &&
+        hostAliExpressOficial(url.hostname) && !hostPrivadoOuInseguro(url.hostname)) {
+      url.protocol = "https:";
+    }
+    return url.toString();
   } catch {
     return "";
   }
+}
+
+// Regional transport observed from an official .com product redirect only.
+// This is not an affiliate host, new ingress family or proof from a bare shortlink.
+function produtoRegionalAliExpress(urlEntrada, productId) {
+  if (!/^\d{12,20}$/.test(productId || "")) return false;
+  try {
+    const url = new URL(urlEntrada);
+    return url.protocol === "https:" && url.hostname === "www.aliexpress.us" &&
+      !url.username && !url.password && !url.port &&
+      url.pathname === `/item/${productId}.html`;
+  } catch (_) { return false; }
 }
 
 async function expandirShortlinkAliExpressSeguro(urlEntrada = "", opcoes = {}) {
@@ -387,6 +407,7 @@ async function expandirShortlinkAliExpressSeguro(urlEntrada = "", opcoes = {}) {
   }
 
   let atual = urlInicial;
+  let produtoRegionalId = "";
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = controller
     ? setTimeout(() => controller.abort(), timeoutMs)
@@ -409,15 +430,23 @@ async function expandirShortlinkAliExpressSeguro(urlEntrada = "", opcoes = {}) {
       if (status >= 300 && status < 400 && location) {
         const proxima = resolverLocationRedirect(atual, location);
         if (!proxima) return { ok: false, url: atual, motivo: "redirect_location_invalido" };
-        if (!urlAliExpressSegura(proxima, { permitirShortlink: true })) {
+        const idPaginaCom = urlAliExpressSegura(atual, { permitirShortlink: false })
+          ? new URL(atual).pathname.match(/^\/item\/(\d{12,20})\.html$/i)?.[1] || "" : "";
+        const regionalVinculado = produtoRegionalAliExpress(proxima, produtoRegionalId || idPaginaCom);
+        if (produtoRegionalId
+          ? !regionalVinculado
+          : !urlAliExpressSegura(proxima, { permitirShortlink: true }) && !regionalVinculado) {
           return { ok: false, url: atual, motivo: "redirect_destino_inseguro" };
         }
+        if (regionalVinculado) produtoRegionalId = produtoRegionalId || idPaginaCom;
         atual = proxima;
         continue;
       }
 
       const final = response.url || atual;
-      if (!urlAliExpressSegura(final, { permitirShortlink: false })) {
+      if (produtoRegionalId
+        ? !produtoRegionalAliExpress(final, produtoRegionalId)
+        : !urlAliExpressSegura(final, { permitirShortlink: false })) {
         return { ok: false, url: atual, motivo: "destino_final_inseguro" };
       }
       return { ok: true, url: final, motivo: "shortlink_expandido" };

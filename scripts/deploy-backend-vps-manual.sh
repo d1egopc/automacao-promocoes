@@ -138,6 +138,18 @@ validate_g79_identity_runtime_reconciliation() {
   test "$(sha256sum "$source_dir/modules/engine/importer/adapters/shopee.adapter.js" | cut -d' ' -f1)" = 48b6572a1e85a7cca4b243a6152f0263e7903f98f3bdb05a099fd963de6f0a5b || return 1
 }
 
+# Exact observed G81 runtime, with provenance recorded in the reviewed PR.
+# The active file AND immutable base image must still match each observed pin.
+validate_g81_marketplaces_runtime_reconciliation() {
+  test "$BASE_SHA" = d83c8c97a972642d608b04cf9cab2e9ff348b9d7 || return 1
+  test "$BASE_IMAGE" = sha256:6136f56d5d268ecbf32ec53a17e432ea7176deab9ffe0216f513ff7689f026a8 || return 1
+  test "$guardian_runtime" = "marketplaces/aliexpress/importar.js,modules/engine/importer/adapters/magalu.adapter.js,modules/local-worker/local-worker.service.js,modules/local-worker/magalu-identity.contract.js" || return 1
+  test "$(sha256sum "$source_dir/modules/local-worker/local-worker.service.js" | cut -d' ' -f1)" = 00e59893c276746f0dae8945683e2929b233be95831cac056270996b819b2053 || return 1
+  test "$(sha256sum "$source_dir/modules/local-worker/magalu-identity.contract.js" | cut -d' ' -f1)" = bcbb7a3faee3da6188133a248a59c14b266988e135cf98fca387d32ae9b82b65 || return 1
+  test "$(sha256sum "$source_dir/modules/engine/importer/adapters/magalu.adapter.js" | cut -d' ' -f1)" = fb74280a4a5de8e7dfa89f03c6816a4101802e38e67bbd0a92fe320f2bf5cc6f || return 1
+  test "$(sha256sum "$source_dir/marketplaces/aliexpress/importar.js" | cut -d' ' -f1)" = 7763a2c3fccc073194567e5371c66d6c0fe4e2e85064292eee3b6a6d0ed9f58a || return 1
+}
+
 validate_runtime_overlay_path() {
   local path="$1" change_type="$2" base_entry="" image_state=""
   local source_hash="" checkout_hash="" base_hash="" image_hash=""
@@ -173,6 +185,14 @@ validate_runtime_overlay_path() {
         elif validate_g79_identity_runtime_reconciliation; then
           test "$path:$base_hash" = modules/engine/importer/adapters/shopee.adapter.js:41b60b58944863d8008511a389939df603c6fa07a5a2ebb2a5be50f4c4c33259 || return 1
           observed_hash=2f1cf02abf5ac42c111db712ae951c78e7607d5e6e4188c8870e034784e4b7bf
+        elif validate_g81_marketplaces_runtime_reconciliation; then
+          case "$path:$base_hash" in
+            modules/local-worker/local-worker.service.js:6da3fd9d164809571107ea962c7a59f49d9340e196943d5016a9b925470c6049) observed_hash=00e59893c276746f0dae8945683e2929b233be95831cac056270996b819b2053 ;;
+            modules/local-worker/magalu-identity.contract.js:01f5eb62a8f5aaf8bdea9ec99a92ef9d761558ccb3bc66bcb06b3d6a38b74ce0) observed_hash=bcbb7a3faee3da6188133a248a59c14b266988e135cf98fca387d32ae9b82b65 ;;
+            modules/engine/importer/adapters/magalu.adapter.js:27b8c4614d4c128e7d99de39e00e407604a510c32a7160093f47c7d83dd3c3ea) observed_hash=af143e83d7f0bb02c3712a7f76926a6489bbb0c92cd6ef4876a83ef0862b5e16 ;;
+            marketplaces/aliexpress/importar.js:cc7b2cbfd92385cceac866fbebf8d07d3479820cdff00f715570d14ced261f97) observed_hash=407e07d64228ea748dde986a03f2f657c48623d5bfc3c398b9ffbf892f9c51c7 ;;
+            *) return 1 ;;
+          esac
         else
           echo "Base image content/hash mismatch: $path" >&2; return 1
         fi

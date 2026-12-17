@@ -116,7 +116,11 @@ test("a shared technical image supports dynamic workspace stores without crossin
         obterImagemCacheLocalWorker: service.obterImagemCache,
         resolverFatosMagalu: async ({ promoterId }) => {
           assert.equal(promoterId, promoter);
-          return { ok: true, fonteUsada: "fixture_workspace_page", avisos: [], fatos: { urlOriginal: canonicalUrl, produtoId: productId, codigo: productId, urlAfiliavelComprovada: ownUrl, magaluWorkspaceValidado: true, avisos: [] } };
+          return { ok: true, fonteUsada: "fixture_workspace_page", avisos: [],
+            tentativas: [{ statusFactual: "aceita", canonicalValida: true,
+              productIdObservado: productId, canonicalOrigem: "canonical" }],
+            fatos: { urlOriginal: canonicalUrl, urlCanonica: ownUrl, produtoId: productId, codigo: productId,
+              urlAfiliavelComprovada: ownUrl, magaluWorkspaceValidado: true, avisos: [] } };
         }
       }
     });
