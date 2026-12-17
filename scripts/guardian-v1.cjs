@@ -597,6 +597,8 @@ function testMatrix(plan) {
       "optimus-capture-local-worker-ml-identity", "optimus-capture-local-worker", "local-worker", "local-worker-idempotency",
       "mercadolivre-work-backend-order", "magalu-local-worker-identity", "magalu-v2-golden-path"])
       add(`imagens:${name}`, `tests/${name}.test.js`, process.execPath, [`tests/${name}.test.js`]);
+    add("imagens:auto-clean-media-scoped-recovery", "tests/auto-clean-media-scoped-recovery.test.cjs",
+      process.execPath, ["--test", "tests/auto-clean-media-scoped-recovery.test.cjs"]);
   }
   if (plan.runtimeFiles.some(file => file.includes("classificador-categorias") || file.startsWith("modules/inteligencia-universal/") || file === "marketplaces/aliexpress/importar.js" || file.includes("magalu-parser.js"))) {
     add("categorias:diversos-v4", "tests/diversos-v4.test.cjs", process.execPath,

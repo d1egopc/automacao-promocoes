@@ -14,6 +14,26 @@ const { coletarArquivosElegiveisAutoClean } = require("../modules/engine/auto-cl
 const now = Date.parse("2026-10-30T12:00:00Z");
 const old = new Date(now - RETENTION_MS - 1000);
 
+test("Magalu shared: bounded PostgreSQL reader rejects incomplete results without exposing payloads", async()=>{
+  const {referenciasMagaluWorkerPostgres}=require('../modules/engine/auto-clean/gc-social-reference-index');
+  const url='https://a-static.mlcdn.com.br/fixture.jpg';
+  for(const [rows,complete]of [
+    [[{urls:[url],too_large:false}],true],
+    [[{urls:[],too_large:false}],false],
+    [[{urls:[url],too_large:true}],false],
+    [[{urls:Array(17).fill(url),too_large:false}],false],
+    [Array(201).fill({urls:[url],too_large:false}),false],
+    [[{urls:['https://evil.test/fixture.jpg'],too_large:false}],false]
+  ]){
+    const commands=[];
+    const pool={connect:async()=>({query:async(sql)=>{const text=typeof sql==='string'?sql:sql.text;commands.push(text);return {rows:text.startsWith('WITH')?rows:[]};},release(){}})};
+    const result=await referenciasMagaluWorkerPostgres({pool});assert.equal(result.complete,complete);
+    assert.equal(commands[0],'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    assert(commands.some(s=>s==='ROLLBACK'));assert(!JSON.stringify(result).includes(url));
+  }
+  assert.equal((await referenciasMagaluWorkerPostgres({pool:{connect:async()=>{throw Error('sensitive fixture error')}}})).complete,false);
+});
+
 test("Magalu shared: bounded admission needs no deletion release", () => {
   const {verificarCapacidade}=require('../modules/local-worker/magalu-image-bytes');
   const {MAX_BYTES,MAX_FILES}=require('../modules/engine/auto-clean/gc-media-quarantine');

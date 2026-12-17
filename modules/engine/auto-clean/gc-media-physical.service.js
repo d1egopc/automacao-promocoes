@@ -148,6 +148,7 @@ async function loadReferences(target, options) {
     const index = await builder({ ...common, workspaceId: target.workspace });
     const owners=String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS||"").split(",").map(v=>v.trim());
     if (!index?.complete || !owners.includes(target.workspace)) return index;
+    try {
     // Preserve legacy behavior for every non-Worker owner and every other marketplace.
     const started=Date.now(), refs=new Map(index.refs), clients=await listDirs(path.join(options.dataDir,"clientes"),options.fsApi);
     if (clients.length>64) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
@@ -168,6 +169,9 @@ async function loadReferences(target, options) {
     for(const key of db.refs) refs.set(key,new Set([...(refs.get(key)||[]),"magalu-postgres"]));
     if(Date.now()-started>MAX_DURATION_MS) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     return {...index,refs};
+    } catch (_) {
+      return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+    }
   }
 
   const refs = new Map();

@@ -325,8 +325,9 @@ test("recibo real dos marketplaces cabe em 16 KiB e preserva os 14 gates critico
   const {testMatrix}=require(guardian),crypto=require("node:crypto"),vm=require("node:vm"),os=require("node:os");
   const plan={runtimeFiles:["marketplaces/aliexpress/importar.js","modules/engine/importer/adapters/magalu.adapter.js","modules/local-worker/local-worker.service.js","modules/local-worker/magalu-identity.contract.js"],ignoredFiles:["scripts/guardian-v1.cjs","scripts/deploy-backend-vps-manual.sh",".github/workflows/guardian-v1-ci.yml"]};
   const matrix=testMatrix(plan);
-  assert.equal(matrix.length,77);
+  assert.equal(matrix.length,78);
   assert(matrix.some(s=>s.file==="tests/optimus-capture-local-worker.test.js"));
+  assert(matrix.some(s=>s.file==="tests/auto-clean-media-scoped-recovery.test.cjs"));
   assert.equal(matrix.filter(s=>!s.compareBaseline).length,14);
   const debts=new Set(["tests/amazon-rio-captcha-guard.test.js","tests/engine-v2-marketplaces-fidelidade.test.js","tests/template-universal-visual-contract.test.js","tests/magalu-v2-golden-path.test.js","tests/magalu-identity-engine-importer.test.js","tests/kabum-hotfix.test.js","tests/imagem-candidatos-universal.test.js"]);
   const H=b=>crypto.createHash("sha256").update(b).digest("hex"),source="a".repeat(40),base="b".repeat(40),run="49943376550";
@@ -346,7 +347,7 @@ test("recibo real dos marketplaces cabe em 16 KiB e preserva os 14 gates critico
       const release={...original,approvalMode:"ci-incremental",provenance:{repo:"d1egopc/automacao-promocoes",branch:"main",workflow:"Deploy Backend VPS"}};
       bytes=Buffer.byteLength(JSON.stringify(release)+"\n");
       assert.ok(bytes<=16384,`recibo=${bytes}`);
-      assert.equal(release.ci.nativeGuardian.tests.length,77);
+      assert.equal(release.ci.nativeGuardian.tests.length,78);
       assert.equal(release.ci.nativeGuardian.tests.filter(t=>t.critical&&t.status==="PASS").length,14);
       return {payloadBytes:bytes,fixtureOnly:true};
     };
