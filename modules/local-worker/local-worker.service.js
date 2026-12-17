@@ -460,7 +460,7 @@ function criarLocalWorkerService(opcoes = {}) {
     if (possuiHttpLocal) {
       const bytes = require("./magalu-image-bytes");
       const validada = await bytes.validarImagemLocal(imagemLocal, validado.prova);
-      persistirImagem = () => bytes.persistirImagemLocal(validado.url, validada);
+      persistirImagem = () => bytes.persistirImagemLocal(validado.url, validada, { ownerId: worker.ownerId });
     }
     return repo.completar({
       taskId,

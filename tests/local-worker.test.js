@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("assert");
+process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = "owner-1";
 const { criarLocalWorkerService } = require("../modules/local-worker/local-worker.service");
 const { criarLocalWorkerRepository } = require("../modules/local-worker/local-worker.repository");
 const { planoRetryImagemMagaluLocal } = require("../modules/engine/importer/importer.service");
@@ -213,7 +214,10 @@ function criarRepoFake() {
     return { rows: [] };
   };
   try {
-    storage.caminhoRenderizado = (_owner, key) => ({ path: path.join(dir, key + ".png"), relativo: key + ".png", url: "https://fixture.test/" + key });
+    storage.caminhoRenderizado = (owner, key) => {
+      assert.equal(owner, "owner-1", "source image uses the authenticated dedicated owner, not a new cleanup scope");
+      return { path: path.join(dir, key + ".png"), relativo: key + ".png", url: "https://fixture.test/" + key };
+    };
     const repoBytes = criarLocalWorkerRepository({ pool: { query, connect: async () => ({ query, release() {} }) } });
     const completarAntes = repoBytes.completar;
     repoBytes.completar = payload => completarAntes({ ...payload, persistirImagem: async () => {
@@ -246,7 +250,12 @@ function criarRepoFake() {
     }
     await assert.rejects(() => cacheBytes.validarImagemLocal({ ...comprovada.imagemLocal, bytes: cacheBytes.MAX_BYTES + 1 }, comprovada.provaTecnica));
     assert.equal(cacheBytes.lerImagemLocal("https://http2.mlstatic.com/test.jpg"), null, "Mercado Livre nao consulta este cache");
-    const atual = storage.caminhoRenderizado("", require("crypto").createHash("sha256").update("magalu-source-v1|" + imageFralda).digest("hex"));
+    await assert.rejects(() => cacheBytes.persistirImagemLocal(imageFralda, { buffer: fixtureBytes }), /magalu_imagem_owner_invalido/);
+    const ownersAtuais = process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+    delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+    assert.equal(cacheBytes.lerImagemLocal(imageFralda), null, "no implicit owner or unconfigured scope");
+    process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = ownersAtuais;
+    const atual = storage.caminhoRenderizado("owner-1", require("crypto").createHash("sha256").update("magalu-source-v1|" + imageFralda).digest("hex"));
     fs.utimesSync(atual.path, new Date(Date.now() - 25 * 3600_000), new Date(Date.now() - 25 * 3600_000));
     assert.equal(cacheBytes.lerImagemLocal(imageFralda), null, "arquivo antigo nao prolonga TTL do cache");
   } finally {

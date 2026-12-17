@@ -82,10 +82,12 @@ async function main() {
   const gc = require("../modules/engine/auto-clean/gc-media-physical.service");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "magalu-pg17-image-"));
   const originalPath = storage.caminhoRenderizado;
+  const previousOwners = process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+  process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = "owner-fixture";
   try {
-    const renderDir = path.join(temp, "identidade-visual-ofertas", "clientes", "local_worker_magalu", "renderizados");
+    const renderDir = path.join(temp, "identidade-visual-ofertas", "clientes", "owner-fixture", "renderizados");
     storage.caminhoRenderizado = (_owner, key) => ({ path: path.join(renderDir, key + ".png"),
-      relativo: "clientes/local_worker_magalu/renderizados/" + key + ".png", url: "https://fixture.invalid/" + key });
+      relativo: "clientes/owner-fixture/renderizados/" + key + ".png", url: "https://fixture.invalid/" + key });
     const productId = "234587800", imageUrl = "https://a-static.mlcdn.com.br/280x210/fixture/magazineluiza/234587800/image.jpg";
     await repo.garantirTask({ type: "imagem_oficial", marketplace: "magalu", productId,
       technicalSlug: "d1egopc", sourceUrl: "https://www.magazineluiza.com.br/fralda/p/234587800/",
@@ -124,14 +126,16 @@ async function main() {
     assert.deepEqual(await sharp(renderedSource).raw().toBuffer(), await sharp(bytes).raw().toBuffer());
     await pool.query("UPDATE local_worker_image_cache SET expires_at=NOW()-INTERVAL '1 second' WHERE marketplace='magalu' AND product_id=$1", [productId]);
     assert.equal(await repo.obterCache({ marketplace: "magalu", productId }), null);
-    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "identity:local_worker_magalu", execute: false,
+    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "identity:owner-fixture", execute: false,
       nowMs: Date.now() + gc.RETENTION_MS + 1000, maxDurationMs: 2000 });
-    assert.equal(summary.target, "identity:local_worker_magalu");
+    assert.equal(summary.target, "identity:owner-fixture");
     assert.equal(summary.candidates, 1, "existing physical cleaner discovers the source PNG after retention");
     assert.equal(summary.dryRun, true);
     console.log("magalu-pg17: invalid lease, materialization rollback, cache, idempotency, offline renderer, expiry and existing cleanup PASS");
   } finally {
     storage.caminhoRenderizado = originalPath;
+    if (previousOwners === undefined) delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+    else process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = previousOwners;
     assert(path.resolve(temp).startsWith(path.resolve(os.tmpdir()) + path.sep));
     assert(path.basename(temp).startsWith("magalu-pg17-image-"));
     fs.rmSync(temp, { recursive: true, force: true });
