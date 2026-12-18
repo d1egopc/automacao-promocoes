@@ -503,7 +503,7 @@ function testMatrix(plan) {
       file.startsWith("modules/marketplaces/conversores/") || file.startsWith("modules/radar/redirect/") || file === "marketplaces/amazon/parser.js" ||
       file === "marketplaces/aliexpress/api.js" || file === "modules/marketplaces/conversores/aliexpress.converter.js" ||
       file === "modules/engine/importer/adapters/magalu.adapter.js")) {
-    for (const name of [
+    const linkTests = [
       "admin-link-discovery-v23.test.cjs",
       "links-v23-layered-resolution.test.cjs",
       "links-v23-real-resolution-manifest.test.cjs",
@@ -542,8 +542,13 @@ function testMatrix(plan) {
       "optimus-capture-local-worker-ml-image.test.js",
       "optimus-capture-magalu.test.js",
       "optimus-capture-launcher.test.js"
-])
-      add(`links:${name}`, `tests/${name}`, process.execPath, [`tests/${name}`]);
+    ];
+    for (const name of linkTests) {
+      // Keep the full filename in the report and its full hash in the signed matrix.
+      const id = crypto.createHash("sha256").update(name).digest("hex").slice(0, 12);
+      if (specs.has(`links:${id}`)) throw Error("guardian_test_id_conflict");
+      add(`links:${id}`, `tests/${name}`, process.execPath, [`tests/${name}`]);
+    }
   }
   if (plan.runtimeFiles.length) {
     if (plan.runtimeFiles.some(file => file === "index.js" || file === "modules/radar/ingress-observation-v1.js")) {

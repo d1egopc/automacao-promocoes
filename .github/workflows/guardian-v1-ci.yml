@@ -218,11 +218,61 @@ jobs:
               if (( result != 0 )); then
                 grep -E 'AssertionError|^  (actual|expected):|^    at .*\.test\.js:' "$RUNNER_TEMP/$name.log" || true
               fi
-              if [[ "$name" == kabum-hotfix && "$tree" == "$GITHUB_WORKSPACE" ]]; then
+              if [[ "$tree" == "$GITHUB_WORKSPACE" ]]; then
                 test "$result" -eq 0
               fi
             done
           done
+      - name: Qualify full marketplace matrices
+        if: github.ref == 'refs/heads/validation/guardian-v1-blindagem-marketplaces-g84'
+        shell: bash
+        run: |
+          node <<'JS'
+          const { spawnSync } = require('node:child_process');
+          const { testMatrix } = require('./scripts/guardian-v1.cjs');
+          const awin = 'modules/engine/importer/adapters/awin.adapter.js';
+          const profiles = {
+            awin: { runtimeFiles: [awin], ignoredFiles: [] },
+            composed: {
+              runtimeFiles: [awin, 'modules/engine/importer/adapters/aliexpress.adapter.js',
+                'modules/engine/importer/adapters/magalu.adapter.js', 'modules/engine/importer/importer.service.js',
+                'modules/local-worker/local-worker.service.js', 'marketplaces/aliexpress/importar.js'],
+              ignoredFiles: ['scripts/guardian-v1.cjs', '.github/workflows/guardian-v1-ci.yml']
+            }
+          };
+          const results = new Map();
+          for (const [profile, plan] of Object.entries(profiles)) {
+            const specs = testMatrix(plan);
+            const counts = { PASS: 0, BASELINE_DEBT: 0, FAIL: 0, BLOCKED: 0 };
+            for (const { id, ...spec } of specs) {
+              const key = JSON.stringify(spec);
+              if (!results.has(key)) {
+                const run = cwd => spawnSync(spec.command, spec.args, {
+                  cwd, encoding: 'utf8', timeout: 120_000, maxBuffer: 8 * 1024 * 1024
+                });
+                const candidate = run(process.cwd());
+                let outcome = candidate.error ? 'BLOCKED' : candidate.status === 0 ? 'PASS' : 'FAIL';
+                if (outcome === 'FAIL' && spec.compareBaseline) {
+                  const baseline = run(`${process.env.RUNNER_TEMP}/marketplace-g84`);
+                  // Require the same assertion or error, not merely two nonzero exits.
+                  const detail = result => (result.stderr || '').split('\n')
+                    .filter(line => /AssertionError|^Error:|^  (actual|expected|code):/.test(line)).join('\n');
+                  const identicalSpec = spec.args.every(arg => !arg.startsWith('tests/') ||
+                    require('node:fs').existsSync(`${process.env.RUNNER_TEMP}/marketplace-g84/${arg}`) &&
+                    require('node:fs').readFileSync(arg).equals(require('node:fs').readFileSync(`${process.env.RUNNER_TEMP}/marketplace-g84/${arg}`)));
+                  if (!baseline.error && baseline.status === candidate.status && identicalSpec &&
+                      detail(candidate) && detail(candidate) === detail(baseline)) outcome = 'BASELINE_DEBT';
+                }
+                results.set(key, outcome);
+              }
+              const outcome = results.get(key);
+              counts[outcome]++;
+              console.log(JSON.stringify({ profile, id, file: spec.file, outcome }));
+            }
+            console.log(JSON.stringify({ profile, tests: specs.length, ...counts }));
+            if (counts.FAIL || counts.BLOCKED) process.exitCode = 1;
+          }
+          JS
       - name: ML factual capture and proven listing anchor
         if: github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114'
         run: |

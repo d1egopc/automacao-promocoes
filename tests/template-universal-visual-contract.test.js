@@ -3,6 +3,8 @@
 const { gerarTemplateUniversal } = require("../modules/template-universal");
 const { renderizarTemplatePersonalizado } = require("../modules/templates-clientes/renderer");
 const { montarMensagemOferta } = require("../utils/mensagens-ofertas");
+const { criarRadarMirror } = require("../modules/radar/radar-mirror");
+const { extrairComercialUniversal } = require("../modules/radar/extrator-comercial-universal");
 
 const estrelas = (n) => "\u2B50".repeat(n);
 const possuiLinha = (texto, linha) => String(texto).split(/\r?\n/).some(item => item.trim() === linha);
@@ -60,7 +62,7 @@ assert.strictEqual((padrao.match(/Frete gratis/g) || []).length, 1, "frete nao d
 assert.ok(padrao.includes("⭐ 4,8 • 1.234"));
 assert.ok(padrao.includes("📱 *APP:*\nhttps://go.optimus/same\nhttps://go.optimus/app-extra"));
 assert.ok(padrao.includes("🖥️ *PC:*\nhttps://go.optimus/same"));
-assert.ok(padrao.includes("🎟️ *Resgate:*\nhttps://go.optimus/resgate"));
+assert.ok(!padrao.includes("https://go.optimus/resgate"), "resgate e exclusivo da Shopee com prova do workspace");
 assert.ok(padrao.includes("🔗 *Confira aqui:*\nhttps://go.optimus/produto"));
 assert.strictEqual((padrao.match(/Oferta sujeita/g) || []).length, 0, "aviso custom substitui padrao");
 assert.strictEqual((padrao.match(/Aviso customizado final/g) || []).length, 1, "apenas um aviso final");
@@ -68,7 +70,7 @@ assert.ok(!padrao.includes("APP / Moedas"), "APP e Moedas nao compartilham papel
 
 assert.ok(indice(padrao, "🛍️ AliExpress") < indice(padrao, "❌ De:"), "origem vem antes de preco");
 assert.ok(indice(padrao, "❌ De:") < indice(padrao, "🎟️ Cupom:"), "precos ficam antes de cupom");
-assert.ok(indice(padrao, "🎟️ Cupom:") < indice(padrao, "🎟️ *Resgate:*"), "condicoes ficam antes de links");
+assert.ok(indice(padrao, "🎟️ Cupom:") < indice(padrao, "📱 *APP:*"), "condicoes ficam antes de links");
 assert.ok(indice(padrao, "🔗 *Confira aqui:*") < indice(padrao, "⚠️ Aviso customizado final."), "aviso fica depois dos links");
 
 const semAvaliacaoReal = gerarTemplateUniversal({
@@ -200,10 +202,19 @@ const mensagemEnvioMlPix = montarMensagemOferta({
 assert.ok(mensagemEnvioMlPix.includes("✅ Por: *R$ 99,90*"), "outros marketplaces continuam sem rotulo KaBuM Pix");
 assert.ok(!mensagemEnvioMlPix.includes("À vista no PIX"), "ML nao herda regra KaBuM Capture");
 
+const tituloRadarKabum = "Water Cooler KaBuM 120 mm";
+const textoRadarKabum = `${tituloRadarKabum}\nPor R$ 541,99 no Pix`;
+const comercialRadarKabum = extrairComercialUniversal({ textoOriginal: textoRadarKabum, marketplaceDetectado: "kabum" });
 const mensagemEnvioRadarKabumPix = montarMensagemOferta({
-  titulo: "Radar KaBuM preservado",
+  titulo: tituloRadarKabum,
   origem: "radar",
   radar: true,
+  produtoId: "123456",
+  radarMirror: criarRadarMirror({
+    textoOriginal: textoRadarKabum,
+    marketplace: "kabum",
+    extracaoRadarLocal: { comercial: comercialRadarKabum, precoAtual: comercialRadarKabum.precoAtual, titulo: { valor: tituloRadarKabum } }
+  }),
   marketplace: "kabum",
   precoAtual: "541.99",
   condicaoPrecoPor: "pix",
@@ -258,7 +269,7 @@ assert.ok(possuiLinha(personalizado.mensagem, estrelas(5)));
 assert.ok(!personalizado.mensagem.includes("Oportunidade Optimus"));
 assert.ok(personalizado.mensagem.includes("📱 APP:\nhttps://go.optimus/app"));
 assert.ok(personalizado.mensagem.includes("🖥️ PC:\nhttps://go.optimus/pc"));
-assert.ok(personalizado.mensagem.includes("🎟️ Resgate:\nhttps://go.optimus/resgate"));
+assert.ok(!personalizado.mensagem.includes("https://go.optimus/resgate"));
 assert.ok(personalizado.mensagem.includes("🔗 Confira aqui:\nhttps://go.optimus/produto"));
 assert.strictEqual((personalizado.mensagem.match(/Aviso customizado final/g) || []).length, 1, "personalizado tambem tem aviso unico");
 assert.ok(personalizado.mensagem.endsWith("Rodape livre"), "rodape permanece texto livre separado");
@@ -298,7 +309,7 @@ const linksDesligadosContinuamCanonicos = renderizarTemplatePersonalizado({
   },
   canal: "whatsapp"
 });
-assert.ok(linksDesligadosContinuamCanonicos.mensagem.includes("🎟️ Resgate:\nhttps://go.optimus/resgate"));
+assert.ok(!linksDesligadosContinuamCanonicos.mensagem.includes("https://go.optimus/resgate"));
 assert.ok(linksDesligadosContinuamCanonicos.mensagem.includes("📱 APP:\nhttps://go.optimus/same"));
 assert.ok(linksDesligadosContinuamCanonicos.mensagem.includes("🖥️ PC:\nhttps://go.optimus/same"));
 

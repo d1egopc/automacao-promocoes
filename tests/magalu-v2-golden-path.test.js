@@ -18,6 +18,7 @@ const {
 } = require("../modules/marketplaces/magalu/magalu-affiliate-link");
 const { resolverFatosMagalu } = require("../modules/marketplaces/magalu/magalu-factual-resolver");
 const { parseMagaluProdutoHtml } = require("../modules/marketplaces/magalu/magalu-parser");
+const { chaveIdentidadeMagalu, MAGALU_IDENTITY_CONTRACT_VERSION } = require("../modules/local-worker/magalu-identity.contract");
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "magalu-v2-test-secret";
 
@@ -118,6 +119,7 @@ async function importar(caso, extras = {}) {
         ? async () => extras.resolucao
         : (entrada, opcoes) => resolverFatosMagalu(entrada, { ...opcoes, cacheFactual: false }),
       consultarProdutoMagalu: extras.consultarProdutoMagalu || consultarPaginaWorkspaceFixture(caso),
+      ...extras.deps,
       resolverImagemMagazineVoce: async () => ({ ok: false, motivo: "fixture_sem_imagem_adicional" })
     }
   });
@@ -187,7 +189,25 @@ async function testar403SemImagemTerminaSemImagem() {
 async function testarCaptchaPermiteProvaDeterministicaComImagemOficial() {
   const caso = casos[0];
   const imagem = `https://a-static.mlcdn.com.br/320x240/produto-${caso.id}.jpg`;
+  const sourceUrl = urlOriginal(caso);
+  const identityKey = chaveIdentidadeMagalu(sourceUrl);
+  const now = Date.now();
+  const collectedAt = new Date(now).toISOString();
   const resultado = await importar(caso, {
+    deps: {
+      obterIdentidadeMagaluLocalWorker: async () => ({
+        capability: "magalu_identity_v1", contractVersion: MAGALU_IDENTITY_CONTRACT_VERSION,
+        marketplace: "magalu", identityKey, sourceUrl, observedProductId: caso.id,
+        identidadeValidada: true, finalUrl: sourceUrl, canonicalUrl: sourceUrl, collectedAt,
+        cacheValidatedAt: collectedAt, cacheExpiresAt: new Date(now + 60_000).toISOString(),
+        provaTecnica: {
+          capability: "magalu_identity_v1", contractVersion: MAGALU_IDENTITY_CONTRACT_VERSION,
+          source: "local_first_party", provenance: "local_worker.magalu_identity_v1", identityKey,
+          observedProductId: caso.id, finalUrl: sourceUrl, collectedAt, pageLoaded: true, statusHttp: 200
+        }
+      }),
+      garantirIdentidadeMagaluLocalWorker: async () => assert.fail("identidade em cache")
+    },
     resolucao: {
       ok: false,
       motivo: "magalu_captcha_detectado",

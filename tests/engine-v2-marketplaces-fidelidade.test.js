@@ -354,6 +354,21 @@ async function testarShopeePreservaPrecoRadarQuandoApiIncompativel() {
   assert.equal(resultado.metadata.provaTituloTecnico?.titulo?.fonte, "api.productOfferV2");
 }
 
+function comProvaAliExpress(importar) {
+  return async (url, opcoes = {}) => {
+    const produto = await importar(url, opcoes);
+    if (!produto?.linkAfiliado) return produto;
+    const credenciais = { appKey: "app", secret: "secret", trackingId: "track" };
+    const afiliacaoWorkspace = require("../modules/marketplaces/aliexpress/afiliacao-workspace")
+      .criarProvaAfiliacaoWorkspaceAliExpress({
+        clienteId: opcoes.clienteId || opcoes.contextoEngine?.clienteId, credenciais, urlOriginal: url,
+        urlAfiliadaWorkspace: produto.linkAfiliado,
+        papel: opcoes.contextoEngine?.papelLink || "produto",
+        conversaoStatus: "convertida", motivoConversao: "fixture_workspace"
+      });
+    return { ...produto, metadata: { ...produto.metadata, afiliacaoWorkspace } };
+  };
+}
 async function testarClassificacaoAliExpressPreservaProduto() {
   const { importarAliExpressEngine } = require("../modules/engine/importer/adapters/aliexpress.adapter");
   const moedas = "https://a.aliexpress.com/_c2zipJlH";
@@ -377,18 +392,18 @@ async function testarClassificacaoAliExpressPreservaProduto() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url) => {
+      importarAliExpress: comProvaAliExpress(async (url) => {
         urlsImportadas.push(url);
         return {
           titulo: "Processador AMD Ryzen 7 5700x",
           precoAtual: "995.00",
           precoOriginal: "1299.00",
           imagem: "https://img.test/ryzen.jpg",
-          linkAfiliado: "https://ali.test/afiliado",
+          linkAfiliado: "https://s.click.aliexpress.com/e/_fixtureRyzen",
           linkExpandido: "https://www.aliexpress.com/item/1005001111111111.html",
           categoria: "informatica"
         };
-      }
+      })
     }
   });
 
@@ -397,7 +412,7 @@ async function testarClassificacaoAliExpressPreservaProduto() {
   assert.strictEqual(urlsImportadas[0], produto);
   assert.ok(urlsImportadas.includes(moedas), "link_app/moedas tambem deve passar por conversao controlada");
   assert.strictEqual(resultado.metadata.papelLinkEscolhido, "produto");
-  assert.strictEqual(resultado.metadata.linksClassificados[0].papelLink, "link_app");
+  assert.strictEqual(resultado.metadata.linksClassificados[0].papelLink, "moedas");
   assert.strictEqual(resultado.metadata.linksClassificados[1].papelLink, "produto");
 }
 
@@ -427,7 +442,7 @@ async function testarAliExpressAppPcPreservaAmbosComoComerciais() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url) => {
+      importarAliExpress: comProvaAliExpress(async (url) => {
         urlsImportadas.push(url);
         return {
           titulo: "Mini PC PUSKILL",
@@ -437,7 +452,7 @@ async function testarAliExpressAppPcPreservaAmbosComoComerciais() {
           linkExpandido: "https://www.aliexpress.com/item/1005002222222222.html",
           categoria: "informatica"
         };
-      }
+      })
     }
   });
 
@@ -446,8 +461,9 @@ async function testarAliExpressAppPcPreservaAmbosComoComerciais() {
   const apps = resultado.metadata.linksClassificados.filter(item => item.papelLink === "link_app");
   const appRenderizavel = apps.filter(item => item.renderizavel === true);
   const pcRenderizavel = resultado.metadata.linksClassificados.find(item => item.papelLink === "link_pc");
-  assert.strictEqual(apps.length, 1);
-  assert.strictEqual(appRenderizavel.length, 1);
+  assert.strictEqual(apps.length, 2, "preserva as duas ocorrencias para auditoria");
+  assert.strictEqual(appRenderizavel.length, apps.length);
+  assert.deepStrictEqual([...new Set(appRenderizavel.map(item => item.urlAfiliada))], ["https://s.click.aliexpress.com/e/_appPuskillD1"]);
   assert.strictEqual(appRenderizavel[0].papelLinkMotivo, "contexto_link_app_aliexpress");
   assert.strictEqual(appRenderizavel[0].urlAfiliada, "https://s.click.aliexpress.com/e/_appPuskillD1");
   assert.strictEqual(appRenderizavel[0].conversaoWorkspace.motivo, "cta_app_workspace_convertido_produto_canonico");
@@ -480,7 +496,7 @@ async function testarAliExpressAppPcRenderizaAppComProvaObjetiva() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url, opcoes = {}) => {
+      importarAliExpress: comProvaAliExpress(async (url, opcoes = {}) => {
         urlsImportadas.push(url);
         return {
           titulo: "WiFi 6E AX210 PCI Express + Bluetooth 5.3",
@@ -491,7 +507,7 @@ async function testarAliExpressAppPcRenderizaAppComProvaObjetiva() {
           categoria: "AliExpress",
           contextoRecebido: opcoes?.contextoEngine?.papelLink || ""
         };
-      }
+      })
     }
   });
 
@@ -531,14 +547,14 @@ async function testarAliExpressAppNaoReutilizaUrlAfiliadaPc() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async () => ({
+      importarAliExpress: comProvaAliExpress(async () => ({
         titulo: "Produto AliExpress Mesmo CTA",
         precoAtual: "199.00",
         imagem: "https://img.test/mesmo-cta.jpg",
         linkAfiliado: "https://s.click.aliexpress.com/e/_mesmoCtaD1",
         linkExpandido: "https://www.aliexpress.com/item/1005001234567890.html",
         categoria: "AliExpress"
-      })
+      }))
     }
   });
 
@@ -575,7 +591,7 @@ async function testarAliExpressAppAfiliadoDivergenteNaoRenderiza() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url, opcoes = {}) => {
+      importarAliExpress: comProvaAliExpress(async (url, opcoes = {}) => {
         urlsImportadas.push(url);
         return {
           titulo: "WiFi 6E AX210 PCI Express + Bluetooth 5.3",
@@ -588,13 +604,14 @@ async function testarAliExpressAppAfiliadoDivergenteNaoRenderiza() {
           categoria: "AliExpress",
           conversaoAppValidada: opcoes?.contextoEngine?.papelLink === "link_app"
         };
-      }
+      })
     }
   });
 
-  assert.strictEqual(resultado.ok, true);
+  assert.strictEqual(resultado.ok, false);
+  assert.strictEqual(resultado.motivo, "afiliacao_workspace_incompleta");
   assert.deepStrictEqual(urlsImportadas, [pc, app]);
-  assert.strictEqual(resultado.imagem, "https://img.test/wifi-pc.jpg");
+  assert.strictEqual(resultado.imagem, undefined, "oferta incompleta não publica a imagem");
   const linkApp = resultado.metadata.linksClassificados.find(item => item.papelLink === "link_app");
   const linkPc = resultado.metadata.linksClassificados.find(item => item.papelLink === "link_pc");
   assert.strictEqual(linkPc.renderizavel, true);
@@ -630,14 +647,14 @@ async function testarAliExpressUsaPrecoRadarQuandoApiNaoRetornaPreco() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async () => ({
+      importarAliExpress: comProvaAliExpress(async () => ({
         titulo: "Processador Ryzen 3 2200G PRO CPU R3 DDR4 AM4",
         precoAtual: "",
         imagem: "https://img.test/ryzen.jpg",
-        linkAfiliado: "https://ali.test/ryzen-afiliado",
+        linkAfiliado: "https://s.click.aliexpress.com/e/_fixtureRyzenPreco",
         linkExpandido: "https://www.aliexpress.com/item/1005003333333333.html",
         categoria: "informatica"
-      })
+      }))
     }
   });
 
@@ -665,14 +682,14 @@ async function testarAliExpressNaoUsaCupomComoPrecoRadar() {
     links: [{ ...linkRow(1, app), marketplace_detectado: "aliexpress" }],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async () => ({
+      importarAliExpress: comProvaAliExpress(async () => ({
         titulo: "Produto AliExpress sem preco",
         precoAtual: "",
         imagem: "https://img.test/sem-preco.jpg",
-        linkAfiliado: "https://ali.test/sem-preco",
+        linkAfiliado: "https://s.click.aliexpress.com/e/_fixtureSemPreco",
         linkExpandido: "https://www.aliexpress.com/item/1005003333333334.html",
         categoria: "informatica"
-      })
+      }))
     }
   });
 
@@ -706,17 +723,17 @@ async function testarAliExpressReconheceRotuloNaLinhaAnterior() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url) => {
+      importarAliExpress: comProvaAliExpress(async (url) => {
         urlsImportadas.push(url);
         return {
           titulo: "Netac 512gb ssd sata3 2.5 BLACK",
           precoAtual: "",
           imagem: "https://img.test/netac.jpg",
-          linkAfiliado: "https://ali.test/netac-afiliado",
+          linkAfiliado: "https://s.click.aliexpress.com/e/_fixtureNetac",
           linkExpandido: "https://www.aliexpress.com/item/1005005555555555.html",
           categoria: "AliExpress"
         };
-      }
+      })
     }
   });
 
@@ -762,7 +779,7 @@ async function testarAliExpressBinnuneUsaPrecoRadarEstruturadoEDescartaAuxiliar(
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url) => {
+      importarAliExpress: comProvaAliExpress(async (url) => {
         urlsImportadas.push(url);
         return {
           titulo: "HEADSET SEM FIO ACINACI BL100",
@@ -772,7 +789,7 @@ async function testarAliExpressBinnuneUsaPrecoRadarEstruturadoEDescartaAuxiliar(
           linkExpandido: "https://www.aliexpress.com/item/1005006666666666.html",
           categoria: "AliExpress"
         };
-      }
+      })
     }
   });
 
@@ -822,7 +839,7 @@ async function testarAliExpressEnriquecimentoImagemMoedasEAppProvaObjetiva() {
     ],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async (url) => ({
+      importarAliExpress: comProvaAliExpress(async (url) => ({
         titulo: "Headset Sem Fio Baseus GH02 - Preto",
         precoAtual: "",
         imageUrl: "https://ae01.alicdn.com/kf/baseus-gh02.jpg",
@@ -830,7 +847,7 @@ async function testarAliExpressEnriquecimentoImagemMoedasEAppProvaObjetiva() {
         linkExpandido: "https://www.aliexpress.com/item/1005008888888888.html",
         categoria: "Perifericos",
         conversaoAppValidada: false
-      })
+      }))
     }
   });
 
@@ -876,13 +893,13 @@ async function testarAliExpressSemImagemContinuaTextual() {
     links: [{ ...linkRow(1, pc), marketplace_detectado: "aliexpress" }],
     deps: {
       getIntegracaoCliente: () => ({ credenciais: { appKey: "app", secret: "secret", trackingId: "track" } }),
-      importarAliExpress: async () => ({
+      importarAliExpress: comProvaAliExpress(async () => ({
         titulo: "Webcam EMEET S600",
         precoAtual: "",
         linkAfiliado: "https://s.click.aliexpress.com/e/_pcWebcamD1",
         linkExpandido: "https://www.aliexpress.com/item/1005009999000000.html",
         categoria: "Perifericos"
-      })
+      }))
     }
   });
 

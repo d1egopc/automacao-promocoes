@@ -114,7 +114,7 @@ function radarMirrorAmazon(overrides = {}) {
       quantidadeEncontrada: 1
     },
     texto: {
-      original: "Whey Protein Dux 900g Cookies\nPor R$ 173,89\nCupom RADAR10\nhttps://amzn.to/produto"
+      original: "Whey Protein Dux 900g Cookies\nDe R$ 219,90 por R$ 173,89\n10x de R$ 17,39 sem juros\nCupom RADAR10\nhttps://amzn.to/produto"
     },
     ...overrides
   };

@@ -3,10 +3,44 @@
 const assert = require("assert");
 const { importarProdutoMagaluEngine } = require("../modules/engine/importer/adapters/magalu.adapter");
 const { normalizarOfertaImportada } = require("../modules/engine/importer/importer.service");
+const { chaveIdentidadeMagalu, MAGALU_IDENTITY_CONTRACT_VERSION } = require("../modules/local-worker/magalu-identity.contract");
 
 const oneLink = "https://magazineluiza.onelink.me/589508454/c3qooxsv";
 const urlIdentificada = "https://www.magazineluiza.com.br/potes-hermeticos-com-tampa-10un-bumper/p/123456789/ud/poud/";
 const urlCanonicaWorkspace = "https://www.magazinevoce.com.br/magazined1egopc/potes-hermeticos/p/123456789/ud/poud/";
+
+function identidadeLocal(sourceUrl, canonicalUrl = urlIdentificada) {
+  const now = Date.now();
+  const collectedAt = new Date(now).toISOString();
+  const identityKey = chaveIdentidadeMagalu(sourceUrl);
+  return {
+    capability: "magalu_identity_v1",
+    contractVersion: MAGALU_IDENTITY_CONTRACT_VERSION,
+    marketplace: "magalu",
+    identityKey,
+    sourceUrl,
+    observedProductId: "123456789",
+    identidadeValidada: true,
+    finalUrl: canonicalUrl,
+    canonicalUrl,
+    collectedAt,
+    cacheValidatedAt: collectedAt,
+    cacheExpiresAt: new Date(now + 60_000).toISOString(),
+    provaTecnica: {
+      capability: "magalu_identity_v1",
+      contractVersion: MAGALU_IDENTITY_CONTRACT_VERSION,
+      source: "local_first_party",
+      provenance: "local_worker.magalu_identity_v1",
+      identityKey,
+      observedProductId: "123456789",
+      finalUrl: canonicalUrl,
+      collectedAt,
+      redirected: true,
+      pageLoaded: true,
+      statusHttp: 200
+    }
+  };
+}
 
 function linkRow(id, url) {
   return {
@@ -84,16 +118,7 @@ async function testarOneLinkAguardaEReutilizaIdentidadeLocal() {
     links,
     deps: {
       ...base,
-      obterIdentidadeMagaluLocalWorker: async ({ sourceUrl }) => ({
-        capability: "magalu_identity_v1",
-        identityKey: "url_0123456789abcdef0123456789abcdef",
-        sourceUrl,
-        observedProductId: "123456789",
-        identidadeValidada: true,
-        finalUrl: urlIdentificada,
-        canonicalUrl: urlIdentificada,
-        collectedAt: new Date().toISOString()
-      }),
+      obterIdentidadeMagaluLocalWorker: async ({ sourceUrl }) => identidadeLocal(sourceUrl),
       garantirIdentidadeMagaluLocalWorker: async () => { taskDuplicada = true; },
       resolverFatosMagalu: async ({ urlOriginal }) => {
         assert.strictEqual(urlOriginal, urlIdentificada);
@@ -140,10 +165,7 @@ async function testarTituloOneLinkAncoraNaOcorrenciaCapturada() {
     links: [linkRow(95, oneLink)],
     deps: {
       ...baseDeps(),
-      obterIdentidadeMagaluLocalWorker: async ({ sourceUrl }) => ({
-        sourceUrl, capability: "magalu_identity_v1", observedProductId: "123456789",
-        identidadeValidada: true, canonicalUrl: urlTituloFixture
-      }),
+      obterIdentidadeMagaluLocalWorker: async ({ sourceUrl }) => identidadeLocal(sourceUrl, urlTituloFixture),
       garantirIdentidadeMagaluLocalWorker: async () => assert.fail("identidade em cache"),
       resolverFatosMagalu: async () => resolucaoOficialTitulo({ titulo })
     }
@@ -176,16 +198,7 @@ async function testarIdentidadeSemImagemAindaBloqueiaPublicacao() {
       obterIdentidadeMagaluLocalWorker: async ({ sourceUrl }) => {
         assert.strictEqual(sourceUrl, oneLink);
         identidadeConsultada = true;
-        return {
-          capability: "magalu_identity_v1",
-          identityKey: "url_0123456789abcdef0123456789abcdef",
-          sourceUrl,
-          observedProductId: "123456789",
-          identidadeValidada: true,
-          finalUrl: urlIdentificada,
-          canonicalUrl: urlIdentificada,
-          collectedAt: new Date().toISOString()
-        };
+        return identidadeLocal(sourceUrl);
       },
       garantirIdentidadeMagaluLocalWorker: async () => { tarefaIdentidadeCriada = true; },
       obterImagemCacheLocalWorker: async () => null,
