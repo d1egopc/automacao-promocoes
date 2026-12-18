@@ -1,5 +1,20 @@
 # Marketplaces
 
+## Continuidade e prova
+
+Fluxo comum: captura Radar/Clonador ou manual -> evento e links -> job por workspace -> adapter/importador -> oferta -> Fila Universal -> distribuicao -> ACK factual. Captura, oferta e imagem registradas nao provam, isoladamente, envio ou origem da imagem. Fatos datados e limites estao em `EVIDENCE-REGISTER.md`; confirme a versao em execucao antes de equiparar esta tree a producao.
+
+Responsabilidades nesta tree:
+
+- Mercado Livre: `modules/engine/importer/adapters/mercadolivre.adapter.js`, `modules/manual-v2/adapters/mercadolivre.manual.adapter.js` e `optimus-capture/adapters/mercadolivre.js`; preservar identidade, imagem oficial e fallback homologado, titulo, preco, cupom e afiliacao da workspace.
+- Amazon: `modules/engine/importer/adapters/amazon.adapter.js`, `modules/manual-v2/adapters/amazon.manual.adapter.js` e `optimus-capture/adapters/amazon.js`; preservar produto, imagem, preco atual/anterior e cupom Radar e afiliacao por workspace.
+- Shopee: `modules/engine/importer/adapters/shopee.adapter.js`, incluindo `escolherLinkShopee` e `prepararLinksContextuaisShopee`, e `modules/manual-v2/shopee-shortlink.js`; manter identidade, preco, cupom, links produto/resgate e afiliacao por workspace.
+- AliExpress: `modules/engine/importer/adapters/aliexpress.adapter.js` (`escolherLinkAliExpress`, `importarAliExpressEngine`, `validarProdutoCanonicoAliExpress`, `converterLinksAlternativosAliExpress` e `provaAssinadaDaConversaoAliExpress`), `marketplaces/aliexpress/importar.js` e conversor por workspace. Enriquecer pelo PC quando comprovado; preservar APP/moedas, preco e cupom Radar, identidade e prova individual.
+- Magalu: `optimus-capture/local-worker/magalu-image.js`, `modules/local-worker/`, `modules/engine/importer/adapters/magalu.adapter.js` e renderer existente. Worker Task adquire bytes oficiais; backend valida identidade/variante e integridade, materializa e usa cache; renderer usa copia local sem novo download CDN nesse caminho. Preservar afiliacao por workspace, condicoes Radar, limites e referencias compartilhadas. Nao flexibilizar produto ou variante.
+- KaBuM/AWIN: `modules/engine/importer/adapters/awin.adapter.js` (`extrairUrlKabumDeAwin`, `diagnosticarDestinoAwin`, `converterOcorrenciasAwinKabum` e `importarAwinEngine`) e `optimus-capture/adapters/kabum.js`. Confirmar produto, destino e publisher da workspace; preservar preco PIX e cupom.
+
+Os testes por marketplace e compartilhados constam no mapa abaixo. Presenca em Git nao garante selecao pelo Guardiao, execucao no workflow ou instalacao no Maintenance: comprovar cada vinculo no perfil efetivo. A suite PostgreSQL Magalu possui condicao de branch no workflow desta tree; execucao na branch de validacao nao comprova protecao automatica em outras releases.
+
 ## Recuperação focal dos caminhos existentes — base G81
 
 - **Magalu/OneLink:** `magalu_identity_v1` comprova somente o vínculo da origem ao produto. Abrir/fechar a aba não comprova importação. O backend autentica worker/lease, valida capability, origem, ID, variante e frescor, e persiste resultado/cache antes do callback já existente `onIdentityResult`. Esse callback conserva o vínculo factual e não reabre jobs terminais.
