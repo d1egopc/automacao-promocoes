@@ -202,6 +202,27 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Compare marketplace Golden failures on G84 and candidate
+        if: github.ref == 'refs/heads/validation/guardian-v1-blindagem-marketplaces-g84'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_dir="$RUNNER_TEMP/marketplace-g84"
+          git worktree add --detach "$base_dir" 06981486ad3da13479b532d194ba55e468b245e6
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$base_dir/node_modules"
+          for name in amazon-rio-captcha-guard engine-v2-marketplaces-fidelidade template-universal-visual-contract magalu-v2-golden-path magalu-identity-engine-importer kabum-hotfix; do
+            for tree in "$base_dir" "$GITHUB_WORKSPACE"; do
+              result=0
+              (cd "$tree" && node "tests/$name.test.js") > "$RUNNER_TEMP/$name.log" 2>&1 || result=$?
+              printf 'marketplace-golden %s %s %s\n' "$name" "$(basename "$tree")" "$result"
+              if (( result != 0 )); then
+                grep -E 'AssertionError|^  (actual|expected):|^    at .*\.test\.js:' "$RUNNER_TEMP/$name.log" || true
+              fi
+              if [[ "$name" == kabum-hotfix && "$tree" == "$GITHUB_WORKSPACE" ]]; then
+                test "$result" -eq 0
+              fi
+            done
+          done
       - name: ML factual capture and proven listing anchor
         if: github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114'
         run: |
