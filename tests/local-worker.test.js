@@ -198,11 +198,12 @@ function criarRepoFake() {
   const renderer = require("../modules/identidade-visual-ofertas/renderer");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "optimus-magalu-bytes-test-"));
   const caminhoAnterior = storage.caminhoRenderizado;
-  let registroCache, persistencias = 0, leaseCorreto = false;
+  let registroCache, persistencias = 0, leaseCorreto = false, admissionLock = false;
   const row = { id: "900", type: "imagem_oficial", marketplace: "magalu", product_id: "234587800",
     capability: "magalu_image_v1", status: "leased", claimed_by: "worker-1", lease_token: "lease-900",
     lease_until: new Date(Date.now() + 60_000), created_at: new Date(Date.now() - 10_000) };
   const query = async (sql, params) => {
+    if (sql.includes('pg_advisory_xact_lock')) admissionLock = true;
     if (sql.includes("SELECT * FROM local_worker_tasks")) {
       if (sql.includes("FOR UPDATE")) leaseCorreto = row.status === "leased";
       return { rows: [{ ...row }] };
@@ -222,6 +223,7 @@ function criarRepoFake() {
     const completarAntes = repoBytes.completar;
     repoBytes.completar = payload => completarAntes({ ...payload, persistirImagem: async () => {
       assert(leaseCorreto, "nunca gravar bytes antes do lock e verificacao do lease");
+      assert(admissionLock, "nunca verificar capacidade ou gravar antes do bloqueio transacional");
       persistencias++; return payload.persistirImagem();
     } });
     const servicoBytes = criarLocalWorkerService({ repository: repoBytes, dedicatedOwnerIds: ["owner-1"],
