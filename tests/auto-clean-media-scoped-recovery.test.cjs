@@ -47,7 +47,7 @@ test("Magalu shared: bounded admission needs no deletion release", () => {
   assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({free:MAX_BYTES})),/storage_sem_reserva/);
 });
 
-test("Worker source references are inventoried but never deleted by existing releases", async()=>{
+test("Magalu shared: Worker source references are inventoried but never deleted by existing releases", async()=>{
   const {hashRenderEmValor}=require('../modules/engine/auto-clean/gc-reference-index');
   const {deleteEnabled}=require('../modules/engine/auto-clean/gc-media-physical.service');
   const hash='a'.repeat(64), target={id:'worker-source:user_safe',kind:'worker-source',workspace:'user_safe'};

@@ -62,11 +62,17 @@ async function listDirs(root, fsApi) {
 async function listTargets(dataDir, fsApi) {
   const identities = await listDirs(path.join(dataDir, "identidade-visual-ofertas", "clientes"), fsApi);
   const socials = await listDirs(path.join(dataDir, "social", "midia", "publica"), fsApi);
+  const owners = String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS || "").split(",").map(x=>x.trim());
+  const workerSources = [];
+  for (const workspace of identities.filter(x => owners.includes(x))) {
+    const dir = path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "worker-fontes");
+    try { const st = await fsApi.lstat(dir); if (st.isDirectory() && !st.isSymbolicLink()) workerSources.push({id:`worker-source:${workspace}`,kind:"worker-source",workspace,dir}); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
   return [
     ...identities.map(workspace => ({ id: `identity:${workspace}`, kind: "identity", workspace,
       dir: path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "renderizados") })),
-    ...identities.filter(workspace => String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS || "").split(",").map(x=>x.trim()).includes(workspace)).map(workspace => ({ id: `worker-source:${workspace}`, kind: "worker-source", workspace,
-      dir: path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "worker-fontes") })),
+    ...workerSources,
     ...socials.map(bucket => ({ id: `social:${bucket}`, kind: "social", workspace: bucket,
       dir: path.join(dataDir, "social", "midia", "publica", bucket) }))
   ].sort((a, b) => a.id.localeCompare(b.id));
@@ -533,7 +539,7 @@ async function runMediaPhysicalBatchInternal(options = {}) {
   const scopedOnly = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE === "approved" &&
     !released(MEDIA_RELEASE);
   const targets = (await listTargets(dataDir, fsApi))
-    .filter(target => !scopedOnly || scopedRelease(target));
+    .filter(target => !scopedOnly || scopedRelease(target) || target.kind === "worker-source");
   const state = await loadState(dataDir, fsApi);
   const targetIds = selecionarRoundRobin(targets.map(item => item.id), state.lastTarget, maxTargets).selecionados;
   const summaries = [];
