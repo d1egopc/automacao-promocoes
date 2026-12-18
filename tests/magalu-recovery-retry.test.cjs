@@ -6,6 +6,7 @@ const path = require("node:path");
 const fixture = require("./fixtures/magalu-197029-retry.sanitized.json");
 // Allows the unchanged tests to exercise the exact published baseline in isolation.
 const root = process.env.MAGALU_RECOVERY_TEST_ROOT || path.resolve(__dirname, "..");
+const { chaveIdentidadeMagalu, MAGALU_IDENTITY_CONTRACT_VERSION } = require(path.join(root, "modules/local-worker/magalu-identity.contract.js"));
 const db = require(path.join(root, "modules/engine/database.js"));
 let row;
 const queries = [];
@@ -120,12 +121,25 @@ test("existing compare-and-set prevents duplicate scheduling and terminal reopen
 function commercialFixture() {
   const f = fixture.simulation;
   const url = fixture.evidence.sourceUrl;
+  const identityKey = chaveIdentidadeMagalu(url);
+  const checkedAt = Date.now();
+  const collectedAt = new Date(checkedAt).toISOString();
+  const identityProof = {
+    capability: "magalu_identity_v1", contractVersion: MAGALU_IDENTITY_CONTRACT_VERSION,
+    identityKey, observedProductId: f.productId, finalUrl: f.canonicalUrl, collectedAt
+  };
   return {
     evento: { cupom: f.coupon, texto_original: `${f.title}\nDe R$ ${f.previousPrice}\nPor R$ ${f.price}\n${url}`, links_extraidos: [url] },
     links: [{ id: "fixture-link", url_original: url, url_normalizada: url, marketplace_detectado: "magalu", metadata: {} }],
     deps: {
       getIntegracaoCliente: (workspace) => workspace === f.workspace ? { credenciais: { promoterId: f.promoter } } : null,
-      obterIdentidadeMagaluLocalWorker: async () => ({ identidadeValidada: true, sourceUrl: url, observedProductId: f.productId, canonicalUrl: f.canonicalUrl, finalUrl: f.canonicalUrl }),
+      obterIdentidadeMagaluLocalWorker: async () => ({
+        ...identityProof, marketplace: "magalu", identidadeValidada: true, sourceUrl: url,
+        canonicalUrl: f.canonicalUrl, cacheValidatedAt: collectedAt,
+        cacheExpiresAt: new Date(checkedAt + 60_000).toISOString(),
+        provaTecnica: { ...identityProof, source: "local_first_party", provenance: "local_worker.magalu_identity_v1",
+          redirected: true, pageLoaded: true, statusHttp: 200 }
+      }),
       garantirIdentidadeMagaluLocalWorker: async () => { throw new Error("duplicate_identity_task"); },
       obterImagemCacheLocalWorker: async () => null,
       obterTaskImagemMagaluLocalWorker: async () => ({ ok: true, task: { id: "fixture-image-task", status: "pending", capability: "magalu_image_v1" } }),
