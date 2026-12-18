@@ -247,6 +247,13 @@ function criarRepoFake() {
     assert.deepEqual(await sharp(renderBytes).raw().toBuffer(), await sharp(fixtureBytes).rotate().raw().toBuffer(),
       "o transporte e a materializacao preservam os pixels oficiais");
     assert.equal((await sharp(renderBytes).metadata()).width, 6, "orientacao EXIF preservada na aparencia");
+    const visual = await renderer.renderizarIdentidadeVisualBuffer({imagemBuffer:renderBytes,logoBuffer:fixtureBytes});
+    assert(Buffer.isBuffer(visual.buffer) && visual.buffer.length > 0, 'renderer produz imagem para envio');
+    const {montarItemFilaEngine}=require('../modules/engine/distributor/distributor.service');
+    const fila=montarItemFilaEngine({id:900,cliente_id:'owner-1',marketplace:'magalu',titulo:'Fralda fixture',
+      imagem:imageFralda,imagemUrl:imageFralda,imagemEnviavel:true,link_afiliado:'https://www.magazinevoce.com.br/fixture/p/234587800/',preco:17.81});
+    assert.equal(fila.imagem,imageFralda,'fila conserva a identidade da imagem oficial');
+    assert.equal(fila.imagemEnviavel,true);
     assert.equal((await servicoBytes.resultado(request)).idempotente, true);
     assert.equal(persistencias, 1, "reenvio nao regrava nem duplica materializacao");
     for (const adulteracao of [{ sha256: "a".repeat(64) }, { bytes: 1 }, { mimeType: "image/png" }, { base64: "%%%%" }]) {

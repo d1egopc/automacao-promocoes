@@ -383,6 +383,10 @@ function criarLocalWorkerRepository(opcoes = {}) {
             row.type !== "imagem_oficial" || typeof persistirImagem !== "function") {
           throw new Error("materializacao_worker_invalida");
         }
+        // Serialize admission and write across backend processes. The transaction
+        // releases this lock on commit or rollback; capacity is checked inside it.
+        await client.query("SET LOCAL lock_timeout = '5s'");
+        await client.query("SELECT pg_advisory_xact_lock(1329677401, 1296123719)");
         proof = { ...proof, imagemMaterializada: await persistirImagem() };
       }
       const meta = { ...jsonSeguro(metadata), productId: row.product_id, imageUrl, source: "local_first_party", proof };

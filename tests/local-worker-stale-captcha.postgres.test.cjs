@@ -88,6 +88,14 @@ async function main() {
   const previousOwners = process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
   process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = "owner-fixture";
   try {
+    const first=await pool.connect(), second=await pool.connect();
+    try {
+      await first.query('BEGIN'); await second.query('BEGIN');
+      await first.query('SELECT pg_advisory_xact_lock(1329677401, 1296123719)');
+      assert.equal((await second.query('SELECT pg_try_advisory_xact_lock(1329677401, 1296123719) AS acquired')).rows[0].acquired,false);
+      await first.query('COMMIT');
+      assert.equal((await second.query('SELECT pg_try_advisory_xact_lock(1329677401, 1296123719) AS acquired')).rows[0].acquired,true);
+    } finally { await first.query('ROLLBACK').catch(()=>{}); await second.query('ROLLBACK').catch(()=>{}); first.release();second.release(); }
     const renderDir = path.join(temp, "identidade-visual-ofertas", "clientes", "owner-fixture", "renderizados");
     storage.caminhoRenderizado = (_owner, key) => ({ path: path.join(renderDir, key + ".png"),
       relativo: "clientes/owner-fixture/renderizados/" + key + ".png", url: "https://fixture.invalid/" + key });
