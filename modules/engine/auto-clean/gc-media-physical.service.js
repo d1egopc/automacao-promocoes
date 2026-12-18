@@ -4,7 +4,8 @@ const fs = require("fs");
 const path = require("path");
 const { selecionarRoundRobin } = require("./workspace-rotation");
 const { buildOrLoadReferenceIndex } = require("./gc-reference-index-builder");
-const { referenciasSocialPostgres } = require("./gc-social-reference-index");
+const { referenciasSocialPostgres, referenciasMagaluWorkerPostgres } = require("./gc-social-reference-index");
+const { inventariarReferenciasVivas } = require("./gc-reference-index");
 const { MEDIA_RELEASE, released } = require("./deletion-release");
 const quarantine = require("./gc-media-quarantine");
 
@@ -61,9 +62,17 @@ async function listDirs(root, fsApi) {
 async function listTargets(dataDir, fsApi) {
   const identities = await listDirs(path.join(dataDir, "identidade-visual-ofertas", "clientes"), fsApi);
   const socials = await listDirs(path.join(dataDir, "social", "midia", "publica"), fsApi);
+  const owners = String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS || "").split(",").map(x=>x.trim());
+  const workerSources = [];
+  for (const workspace of identities.filter(x => owners.includes(x))) {
+    const dir = path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "worker-fontes");
+    try { const st = await fsApi.lstat(dir); if (st.isDirectory() && !st.isSymbolicLink()) workerSources.push({id:`worker-source:${workspace}`,kind:"worker-source",workspace,dir}); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
   return [
     ...identities.map(workspace => ({ id: `identity:${workspace}`, kind: "identity", workspace,
       dir: path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "renderizados") })),
+    ...workerSources,
     ...socials.map(bucket => ({ id: `social:${bucket}`, kind: "social", workspace: bucket,
       dir: path.join(dataDir, "social", "midia", "publica", bucket) }))
   ].sort((a, b) => a.id.localeCompare(b.id));
@@ -74,12 +83,12 @@ function fingerprint(stat) {
 }
 
 function referenceKey(target, name) {
-  return target.kind === "identity" ? name.slice(0, -4).toLowerCase() : `social:${target.workspace}/${name}`;
+  return target.kind === "identity" || target.kind === "worker-source" ? name.slice(0, -4).toLowerCase() : `social:${target.workspace}/${name}`;
 }
 
 function fileAllowed(target, entry) {
   if (!entry.isFile() || entry.isSymbolicLink()) return false;
-  return target.kind === "identity"
+  return target.kind === "identity" || target.kind === "worker-source"
     ? /^[a-f0-9]{32,64}\.png$/i.test(entry.name)
     : /^[a-zA-Z0-9_.-]+$/.test(entry.name) && EXT_SOCIAL.test(entry.name);
 }
@@ -143,7 +152,35 @@ async function loadReferences(target, options) {
   const common = { dataDir: options.dataDir, nowMs: options.nowMs, fsApi: options.fsApi,
     maxBytesPerRun: options.maxReferenceBytes, maxDurationMs: options.maxReferenceDurationMs,
     maxIndexAgeMs: options.maxIndexAgeMs, logger: options.logger };
-  if (target.kind === "identity") return builder({ ...common, workspaceId: target.workspace });
+  if (target.kind === "identity" || target.kind === "worker-source") {
+    const index = await builder({ ...common, workspaceId: target.workspace });
+    const owners=String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS||"").split(",").map(v=>v.trim());
+    if (!index?.complete || !owners.includes(target.workspace)) return index;
+    try {
+    // Preserve legacy behavior for every non-Worker owner and every other marketplace.
+    const started=Date.now(), refs=new Map(index.refs), clients=await listDirs(path.join(options.dataDir,"clientes"),options.fsApi);
+    if (clients.length>64) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
+    let bytes=0;
+    for (const workspaceId of clients) {
+      const shared=await inventariarReferenciasVivas({dataDir:options.dataDir,workspaceId,
+        referenceOwnerId:target.workspace,nowMs:options.nowMs,fsApi:options.fsApi,
+        maxBytes:Math.max(1,16*1024*1024-bytes)});
+      bytes+=shared.bytesRead||0;
+      if (!shared.complete || bytes>=16*1024*1024 || Date.now()-started>MAX_DURATION_MS)
+        return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+      for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
+    }
+    const remaining=MAX_DURATION_MS-(Date.now()-started)-200;
+    if(remaining<=0)return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
+    const db=await (options.magaluReferenceProvider||referenciasMagaluWorkerPostgres)({pool:options.magaluReferencePool,timeoutMs:remaining});
+    if (!db?.complete) return {complete:false,refs:new Map(),reasonCode:db?.reasonCode||"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+    for(const key of db.refs) refs.set(key,new Set([...(refs.get(key)||[]),"magalu-postgres"]));
+    if(Date.now()-started>MAX_DURATION_MS) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
+    return {...index,refs};
+    } catch (_) {
+      return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+    }
+  }
 
   const refs = new Map();
   const clients = await listDirs(path.join(options.dataDir, "clientes"), options.fsApi);
@@ -194,6 +231,7 @@ function scopedUnlinkRelease(target) {
 }
 
 function deleteEnabled(options, target) {
+  if (target.kind === "worker-source") return false;
   const envEnabled = String(process.env.OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE || "").toLowerCase() === "true";
   return options.execute === true &&
     ((released(MEDIA_RELEASE) && (options.mediaDeleteEnabled === true || envEnabled)) || scopedRelease(target));
@@ -501,7 +539,7 @@ async function runMediaPhysicalBatchInternal(options = {}) {
   const scopedOnly = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE === "approved" &&
     !released(MEDIA_RELEASE);
   const targets = (await listTargets(dataDir, fsApi))
-    .filter(target => !scopedOnly || scopedRelease(target));
+    .filter(target => !scopedOnly || scopedRelease(target) || target.kind === "worker-source");
   const state = await loadState(dataDir, fsApi);
   const targetIds = selecionarRoundRobin(targets.map(item => item.id), state.lastTarget, maxTargets).selecionados;
   const summaries = [];

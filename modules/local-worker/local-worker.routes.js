@@ -80,6 +80,7 @@ function criarRotasLocalWorker(deps = {}) {
         marketplace: req.body?.marketplace,
         productId: req.body?.productId,
         imagemOficialUrl: req.body?.imagemOficialUrl,
+        imagemLocal: req.body?.imagemLocal,
         provaTecnica: req.body?.provaTecnica,
         capability: req.body?.capability,
         accessible: req.body?.accessible,

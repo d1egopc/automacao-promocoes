@@ -873,7 +873,7 @@ jobs:
           node --test tests/mensageiro-original-credit.postgres.test.cjs
 
   universal-offer-anchor-postgres:
-    if: github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor' || github.ref == 'refs/heads/validation/universal-closure-p0-20261112' || github.ref == 'refs/heads/validation/guardian-v1-anchor-release-gates-20261112' || github.ref == 'refs/heads/validation/guardian-v1-ml-recovery-p0-20261113' || github.ref == 'refs/heads/codex/ml-anchor-fast-local' || github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114' || github.ref == 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0' || github.ref == 'refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116'
+    if: github.ref == 'refs/heads/validation/guardian-v1-magalu-worker-bytes-g83' || github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor' || github.ref == 'refs/heads/validation/universal-closure-p0-20261112' || github.ref == 'refs/heads/validation/guardian-v1-anchor-release-gates-20261112' || github.ref == 'refs/heads/validation/guardian-v1-ml-recovery-p0-20261113' || github.ref == 'refs/heads/codex/ml-anchor-fast-local' || github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114' || github.ref == 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0' || github.ref == 'refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -903,7 +903,7 @@ jobs:
           GIT_CONFIG_VALUE_0: ssh://git@github.com/
         run: npm ci
       - name: Anchor, worker, commercial links, memory and concurrent PostgreSQL claims
-        if: github.ref != 'refs/heads/codex/ml-anchor-fast-local' && github.ref != 'refs/heads/validation/ml-factual-capture-p0-20261114' && github.ref != 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0'
+        if: github.ref != 'refs/heads/validation/guardian-v1-magalu-worker-bytes-g83' && github.ref != 'refs/heads/codex/ml-anchor-fast-local' && github.ref != 'refs/heads/validation/ml-factual-capture-p0-20261114' && github.ref != 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0'
         env:
           OPTIMUS_TEST_PG17: '1'
         run: |
@@ -934,6 +934,16 @@ jobs:
               tests/universal-flow-social-opportunities.test.js \
               tests/ofertas-v2-achados-dedupe-memoria.test.js
           fi
+      - name: Magalu image transaction with existing disposable PostgreSQL 17
+        if: github.ref == 'refs/heads/validation/guardian-v1-magalu-worker-bytes-g83'
+        env:
+          LOCAL_WORKER_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:55433/optimus_universal_fixture
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "${DATABASE_URL:-}"
+          node tests/local-worker-stale-captcha.postgres.test.cjs
+            node --test --test-name-pattern='Magalu shared' tests/auto-clean-media-scoped-recovery.test.cjs
       - name: ML fast anchor and pre-send focal gates with disposable PostgreSQL 17
         if: github.ref == 'refs/heads/codex/ml-anchor-fast-local' || github.ref == 'refs/heads/validation/ml-factual-capture-p0-20261114' || github.ref == 'refs/heads/validation/guardian-v1-ml-mlbu-identity-p0'
         env:

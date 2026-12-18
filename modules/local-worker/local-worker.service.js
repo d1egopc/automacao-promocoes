@@ -204,6 +204,33 @@ function criarLocalWorkerService(opcoes = {}) {
     };
   }
 
+  function validarHttpLocalMagalu({ task, url, prova }) {
+    if (task.type !== MAGALU_TASK_TYPE || task.capability !== MAGALU_CAPABILITY ||
+        prova.provenance !== "local_worker.magalu_image_v1" || prova.capability !== MAGALU_CAPABILITY ||
+        prova.contractVersion !== 1 || prova.source !== "magazinevoce_busca") {
+      throw erro("magalu_imagem_prova_http_invalida", 422);
+    }
+    const final = new URL(url);
+    if (final.username || final.password || final.port || texto(prova.imagemOficialUrl) !== url ||
+        texto(prova.hostFinal).toLowerCase() !== final.hostname.toLowerCase()) {
+      throw erro("magalu_imagem_prova_url_divergente", 422);
+    }
+    const statusHttp = prova.statusHttp;
+    const contentType = texto(prova.contentType).toLowerCase();
+    if (!Number.isInteger(statusHttp) || statusHttp < 200 || statusHttp >= 300 ||
+        !/^image\/[a-z0-9.+-]+$/.test(contentType)) {
+      throw erro("magalu_imagem_prova_http_invalida", 422);
+    }
+    const checkedAt = Date.parse(texto(prova.checkedAt));
+    const agoraMs = agora().getTime();
+    const criadaEm = Date.parse(task.createdAt);
+    if (!Number.isFinite(checkedAt) || checkedAt > agoraMs + 30_000 || agoraMs - checkedAt >= 10 * 60_000 ||
+        (Number.isFinite(criadaEm) && checkedAt < criadaEm - 30_000)) {
+      throw erro("magalu_imagem_prova_http_expirada", 422);
+    }
+    return { ok: true, urlFinal: url, statusHttp, contentType };
+  }
+
   function validarResultadoMercadoLivre({ task, capability, marketplace, productId, imagemOficialUrl, provaTecnica, finalUrl, checkedAt } = {}) {
     if (!task) throw erro("task_inexistente", 404);
     if (task.marketplace !== "mercadolivre" || texto(marketplace).toLowerCase() !== "mercadolivre") throw erro("marketplace_invalido");
@@ -289,7 +316,7 @@ function criarLocalWorkerService(opcoes = {}) {
     }
   }
 
-  async function resultado({ worker, taskId, leaseToken, marketplace, productId, imagemOficialUrl, provaTecnica, capability, accessible, indicatorFound, finalUrl, checkedAt, expectedMlb, observedMlb, observedProductId, identityKey, sourceUrl, identidadeValidada, tituloOficial, imagemOficial, origemTitulo, origemImagem, canonicalUrl, variationId, collectedAt } = {}) {
+  async function resultado({ worker, taskId, leaseToken, marketplace, productId, imagemOficialUrl, imagemLocal, provaTecnica, capability, accessible, indicatorFound, finalUrl, checkedAt, expectedMlb, observedMlb, observedProductId, identityKey, sourceUrl, identidadeValidada, tituloOficial, imagemOficial, origemTitulo, origemImagem, canonicalUrl, variationId, collectedAt } = {}) {
     validarWorker(worker, "");
     const task = await repo.obterTask(taskId);
     if (!task) throw erro("task_inexistente", 404);
@@ -416,16 +443,31 @@ function criarLocalWorkerService(opcoes = {}) {
       });
     }
     const validado = validarResultadoPublico({ task, marketplace, productId, imagemOficialUrl, provaTecnica });
-    const http = await validarImagemOficialHttp(validado.url, { fetchFn, timeoutMs: imageTimeoutMs });
+    // Dedicated authentication and the repository lease remain authoritative.
+    // A local HTTP proof is validated here; the VPS must not repeat its acquisition.
+    // Old extensions retain their previous fail-closed path until upgraded. A
+    // partial/invalid new proof never falls back to a server HTTP request.
+    const possuiHttpLocal = ["provenance", "capability", "contractVersion", "statusHttp", "contentType", "checkedAt"]
+      .some(campo => Object.prototype.hasOwnProperty.call(validado.prova, campo));
+    const http = possuiHttpLocal
+      ? validarHttpLocalMagalu({ task, ...validado })
+      : await validarImagemOficialHttp(validado.url, { fetchFn, timeoutMs: imageTimeoutMs });
     if (!http.ok) {
       await repo.falhar({ taskId, workerId: worker.workerId, leaseToken, motivo: http.motivoFinal, metadata: { statusHttp: http.statusHttp, contentType: http.contentType } });
       throw erro("imagem_http_nao_confirmada", 422, http.motivoFinal);
+    }
+    let persistirImagem;
+    if (possuiHttpLocal) {
+      const bytes = require("./magalu-image-bytes");
+      const validada = await bytes.validarImagemLocal(imagemLocal, validado.prova);
+      persistirImagem = () => bytes.persistirImagemLocal(validado.url, validada, { ownerId: worker.ownerId });
     }
     return repo.completar({
       taskId,
       workerId: worker.workerId,
       leaseToken,
       imageUrl: http.urlFinal || validado.url,
+      ...(persistirImagem ? { persistirImagem } : {}),
       proof: {
         ...validado.prova,
         productId: task.productId,

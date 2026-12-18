@@ -90,6 +90,24 @@ test("documentação e ferramentas exatas não entram na imagem", () => {
   } finally { cleanup(repo); }
 });
 
+test("resolver Magalu da extensao e artefato exato; vizinho desconhecido continua bloqueado", () => {
+  const repo = createRepo();
+  try {
+    const dir = path.join(repo.dir, "optimus-capture", "local-worker");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "magalu-image.js"), "// fixture extension only\n");
+    const source = commit(repo);
+    const accepted = prepare(repo, source);
+    assert.equal(accepted.body.validation, "PASS");
+    assert.deepEqual(accepted.body.runtimeFiles, []);
+    assert.deepEqual(accepted.body.ignoredFiles, ["optimus-capture/local-worker/magalu-image.js"]);
+    fs.writeFileSync(path.join(dir, "unknown-worker.js"), "// never authorized by adjacency\n");
+    const rejected = prepare(repo, commit(repo));
+    assert.equal(rejected.body.validation, "BLOCKED");
+    assert(rejected.body.blocked.some(item => item.file === "optimus-capture/local-worker/unknown-worker.js"));
+  } finally { cleanup(repo); }
+});
+
 test("script inesperado e raiz desconhecida permanecem bloqueados", () => {
   for (const relative of ["scripts/unknown-helper.cjs", "unknown/runtime.js"]) {
     const repo = createRepo();
@@ -266,6 +284,9 @@ test("matriz distingue contratos afetados e mantém críticos", () => {
   for (const required of ["radar:commercial-fidelity", "radar:faithful-mirror", "radar:mirror-propagation", "radar:commercial-precedence", "radar:semantic-price"])
     assert.ok(radar.includes(required), required);
   const infra = testMatrix({ runtimeFiles: [], ignoredFiles: ["scripts/guardian-v1.cjs"] });
+  const imagemMagalu = testMatrix({ runtimeFiles: ["modules/local-worker/local-worker.service.js"], ignoredFiles: [] });
+  assert(imagemMagalu.some(item => item.file === "tests/optimus-capture-local-worker.test.js"),
+    "o transporte Worker Task/result deve executar no CI/Guardiao existente");
   assert.equal(infra.find(item => item.id === "deploy:syntax").requiresBash, true);
   assert.equal(infra.find(item => item.id === "guardian:v1").requiresBash, false);
 });
@@ -304,7 +325,9 @@ test("recibo real dos marketplaces cabe em 16 KiB e preserva os 14 gates critico
   const {testMatrix}=require(guardian),crypto=require("node:crypto"),vm=require("node:vm"),os=require("node:os");
   const plan={runtimeFiles:["marketplaces/aliexpress/importar.js","modules/engine/importer/adapters/magalu.adapter.js","modules/local-worker/local-worker.service.js","modules/local-worker/magalu-identity.contract.js"],ignoredFiles:["scripts/guardian-v1.cjs","scripts/deploy-backend-vps-manual.sh",".github/workflows/guardian-v1-ci.yml"]};
   const matrix=testMatrix(plan);
-  assert.equal(matrix.length,76);
+  assert.equal(matrix.length,78);
+  assert(matrix.some(s=>s.file==="tests/optimus-capture-local-worker.test.js"));
+  assert(matrix.some(s=>s.file==="tests/auto-clean-media-scoped-recovery.test.cjs"));
   assert.equal(matrix.filter(s=>!s.compareBaseline).length,14);
   const debts=new Set(["tests/amazon-rio-captcha-guard.test.js","tests/engine-v2-marketplaces-fidelidade.test.js","tests/template-universal-visual-contract.test.js","tests/magalu-v2-golden-path.test.js","tests/magalu-identity-engine-importer.test.js","tests/kabum-hotfix.test.js","tests/imagem-candidatos-universal.test.js"]);
   const H=b=>crypto.createHash("sha256").update(b).digest("hex"),source="a".repeat(40),base="b".repeat(40),run="49943376550";
@@ -324,7 +347,7 @@ test("recibo real dos marketplaces cabe em 16 KiB e preserva os 14 gates critico
       const release={...original,approvalMode:"ci-incremental",provenance:{repo:"d1egopc/automacao-promocoes",branch:"main",workflow:"Deploy Backend VPS"}};
       bytes=Buffer.byteLength(JSON.stringify(release)+"\n");
       assert.ok(bytes<=16384,`recibo=${bytes}`);
-      assert.equal(release.ci.nativeGuardian.tests.length,76);
+      assert.equal(release.ci.nativeGuardian.tests.length,78);
       assert.equal(release.ci.nativeGuardian.tests.filter(t=>t.critical&&t.status==="PASS").length,14);
       return {payloadBytes:bytes,fixtureOnly:true};
     };

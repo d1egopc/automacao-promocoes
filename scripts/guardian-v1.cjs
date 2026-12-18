@@ -24,6 +24,7 @@ const NON_RUNTIME_EXACT = new Set([
   "scripts/garimpei-journal-cleanup.py",
   // Artefatos da extensão: testados no CI, nunca transportados no overlay Docker.
   "optimus-capture/adapters/magalu.js",
+  "optimus-capture/local-worker/magalu-image.js",
   "optimus-capture/local-worker/magalu-identity.js",
   "optimus-capture/local-worker/task-runner.js",
   "optimus-capture/local-worker/worker-client.js"
@@ -593,9 +594,11 @@ function testMatrix(plan) {
       ["--test", "tests/ml-identity-image-publicability.test.cjs"], false);
     for (const name of ["resolver-imagem-universal", "imagem-candidatos-universal", "imagem-link-contrato-universal",
       "ml-work-enrichment-shadow", "ml-work-enrichment-active", "ml-work-enrichment-active-integration",
-      "optimus-capture-local-worker-ml-identity", "local-worker", "local-worker-idempotency",
+      "optimus-capture-local-worker-ml-identity", "optimus-capture-local-worker", "local-worker", "local-worker-idempotency",
       "mercadolivre-work-backend-order", "magalu-local-worker-identity", "magalu-v2-golden-path"])
       add(`imagens:${name}`, `tests/${name}.test.js`, process.execPath, [`tests/${name}.test.js`]);
+    add("imagens:auto-clean-media-scoped-recovery", "tests/auto-clean-media-scoped-recovery.test.cjs",
+      process.execPath, ["--test", "tests/auto-clean-media-scoped-recovery.test.cjs"]);
   }
   if (plan.runtimeFiles.some(file => file.includes("classificador-categorias") || file.startsWith("modules/inteligencia-universal/") || file === "marketplaces/aliexpress/importar.js" || file.includes("magalu-parser.js"))) {
     add("categorias:diversos-v4", "tests/diversos-v4.test.cjs", process.execPath,

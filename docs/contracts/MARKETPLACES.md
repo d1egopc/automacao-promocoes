@@ -108,6 +108,22 @@ Cada marketplace tem identidade, links, prova de afiliacao e semantica de preco 
 
 ## Magalu
 
+### Candidata — imagem adquirida pelo Worker, transporte e materialização
+
+O Worker dedicado continua sendo a autoridade de aquisição da imagem Magalu. A tarefa existente `magalu_image_v1` confirma SKU/href, imagem HTTPS oficial e resposta HTTP local; o mesmo `tasks/:id/result` transporta até 4 MiB de JPEG/PNG/WebP, com tamanho, SHA-256, MIME e instante vinculados à prova. Base64 é somente codificação de transporte de imagem pública, nunca sanitização ou proteção de segredos. Não levar cookies, tokens, HTML ou credenciais no payload ou nos logs.
+
+O backend autentica o Worker/capability e valida identidade, URL, integridade, conteúdo decodificável e frescor. O repository existente verifica lock/lease antes de materializar os bytes no armazenamento de imagens já existente e concluir a task/cache. Nenhum GET ao CDN participa deste caminho novo. O cache técnico conserva a URL oficial e a prova, sem Base64 em JSONB; o renderer reutiliza a cópia PNG local, com pixels preservados, antes do downloader legado. Não há novo Worker, endpoint, tabela, índice, afiliado ou autoridade comercial. O cache técnico é compartilhável; afiliação e distribuição continuam isoladas por workspace.
+
+A cópia técnica usa `clientes/<owner autenticado do Worker>/renderizados`, com chave SHA-256 da URL oficial e leitura limitada aos proprietários dedicados já configurados. O TTL de leitura é 24 horas. A entrada limita-se a 4 MiB, o PNG materializado a 8 MiB e a decodificação a 40 milhões de pixels; o limite JSON existente não é ampliado.
+
+A candidata permite manter a limpeza física desligada: antes de materializar, recusa exceder o envelope já existente de 2.048 arquivos/8 GiB no diretório e exige manter 8 GiB livres, além dos bytes novos. Conta os arquivos existentes e a escrita temporária, não apaga nem substitui imagens para abrir espaço. Atingir o limite interrompe somente a materialização Magalu; não autoriza exclusão, mudança de escopo ou alteração dos outros marketplaces. O diretório e a quarentena possuem envelopes separados; não apresentar 8 GiB como limite global combinado de todos os diretórios.
+
+O Auto-Clean existente combina, somente para proprietários dedicados, o índice original com referências entre workspaces e uma leitura PostgreSQL transacional somente leitura: ofertas, jobs/reprocessamentos, fila Universal, cache válido e tarefas ativas Magalu. Retenção192h, observação15min, quarentena72h e liberações de remoção permanecem intactas. Inventário incompleto, consumidor sem fonte comprovável, timeout ou limite excedido bloqueia a coleta. Desconhecido não é órfão. Sem prova de cobertura completa e autorização específica, não ampliar o escopo nem habilitar unlink/global delete. O pacote antigo cujo preflight exigia essas liberações está superado; a publicação depende de nova qualificação do SHA final e de sua capacidade, sem relaxar o Maintenance.
+
+Extensões antigas conservam o caminho anterior fail-closed até atualização coordenada: não inventar recibo para resultado legado, aceitar403, renovar cache vencido ou promover metadado parcial. Prova nova incompleta não recorre ao GET legado. A captura manual e os outros cinco marketplaces mantêm seus fluxos anteriores. O artefato da extensão deve ser atualizado separadamente e não integrar o overlay Docker; o Guardião apenas reconhece esse arquivo junto aos demais artefatos existentes da extensão.
+
+A referência de setembro e o backup de dezembro transportam URL/prova, sem bytes; o renderer histórico baixa a URL. O backup de agosto antecede a introdução do Worker. O403 atual tanto na validação como no renderer torna insuficiente restaurar somente esses bytes históricos de código. Esta candidata precisa de CI, qualificação, atualização coordenada e oferta real com imagem/ACK antes de homologação comercial. A blindagem definitiva dos seis marketplaces será encerrada após essa comprovação, sem classificar teste sintético como envio real.
+
 - Preserve URL original antes da conversao e a prova assinada do workspace.
 - Nao use apenas o link Magazine Voce como prova completa de identidade/origem.
 - Fontes: `modules/engine/importer/adapters/magalu.adapter.js`, `modules/manual-v2/adapters/magalu.manual.adapter.js`, `optimus-capture/adapters/magalu.js`.

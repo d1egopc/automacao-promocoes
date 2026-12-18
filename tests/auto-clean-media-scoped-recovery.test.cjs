@@ -7,10 +7,89 @@ const path = require("node:path");
 const { runMediaPhysical, runMediaPhysicalBatch, RETENTION_MS, OBSERVATION_DELAY_MS } =
   require("../modules/engine/auto-clean/gc-media-physical.service");
 const { HOLD_MS } = require("../modules/engine/auto-clean/gc-media-quarantine");
+const { loadReferences } = require("../modules/engine/auto-clean/gc-media-physical.service");
+const { chavesFonteMagaluEmValor } = require("../modules/engine/auto-clean/gc-reference-index");
 const { coletarArquivosElegiveisAutoClean } = require("../modules/engine/auto-clean/auto-clean.service");
 
 const now = Date.parse("2026-10-30T12:00:00Z");
 const old = new Date(now - RETENTION_MS - 1000);
+
+test("Magalu shared: bounded PostgreSQL reader rejects incomplete results without exposing payloads", async()=>{
+  const {referenciasMagaluWorkerPostgres}=require('../modules/engine/auto-clean/gc-social-reference-index');
+  const url='https://a-static.mlcdn.com.br/fixture.jpg';
+  for(const [rows,complete]of [
+    [[{urls:[url],too_large:false}],true],
+    [[{urls:[],too_large:false}],false],
+    [[{urls:[url],too_large:true}],false],
+    [[{urls:Array(17).fill(url),too_large:false}],false],
+    [Array(201).fill({urls:[url],too_large:false}),false],
+    [[{urls:['https://evil.test/fixture.jpg'],too_large:false}],false]
+  ]){
+    const commands=[];
+    const pool={connect:async()=>({query:async(sql)=>{const text=typeof sql==='string'?sql:sql.text;commands.push(text);return {rows:text.startsWith('WITH')?rows:[]};},release(){}})};
+    const result=await referenciasMagaluWorkerPostgres({pool});assert.equal(result.complete,complete);
+    assert.equal(commands[0],'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    assert(commands.some(s=>s==='ROLLBACK'));assert(!JSON.stringify(result).includes(url));
+  }
+  assert.equal((await referenciasMagaluWorkerPostgres({pool:{connect:async()=>{throw Error('sensitive fixture error')}}})).complete,false);
+});
+
+test("Magalu shared: bounded admission needs no deletion release", () => {
+  const {verificarCapacidade}=require('../modules/local-worker/magalu-image-bytes');
+  const {MAX_BYTES,MAX_FILES}=require('../modules/engine/auto-clean/gc-media-quarantine');
+  function io({count=0,size=1,free=2*MAX_BYTES}={}){
+    let n=0;return {existsSync:()=>true,lstatSync:()=>({isFile:()=>true,isSymbolicLink:()=>false,size}),
+      statfsSync:()=>({bavail:free,bsize:1}),opendirSync:()=>({readSync:()=>n++<count?{name:'fixture.png'}:null,closeSync(){}})};
+  }
+  assert.deepEqual(verificarCapacidade('/fixture/renderizados/new.png',8,io()),{files:0,bytes:0});
+  assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({count:MAX_FILES})),/storage_limite/);
+  assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({count:1,size:MAX_BYTES})),/storage_limite/);
+  assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({free:MAX_BYTES})),/storage_sem_reserva/);
+});
+
+test("Magalu shared: Worker source references are inventoried but never deleted by existing releases", async()=>{
+  const {hashRenderEmValor}=require('../modules/engine/auto-clean/gc-reference-index');
+  const {deleteEnabled}=require('../modules/engine/auto-clean/gc-media-physical.service');
+  const hash='a'.repeat(64), target={id:'worker-source:user_safe',kind:'worker-source',workspace:'user_safe'};
+  assert.deepEqual(hashRenderEmValor(`/clientes/user_safe/worker-fontes/${hash}.png`,'user_safe'),[hash]);
+  assert.deepEqual(hashRenderEmValor(`/clientes/other/worker-fontes/${hash}.png`,'user_safe'),[]);
+  assert.equal(deleteEnabled({execute:true,mediaDeleteEnabled:true},target),false);
+  const f=setup(),prev=process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+  process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS='user_safe';
+  try {
+    const dir=path.join(path.dirname(f.dir),'worker-fontes');fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,`${hash}.png`),'fixture');
+    const result=await runMediaPhysical({dataDir:f.dataDir,targetId:target.id,nowMs:now,
+      referenceLoader:async()=>({complete:true,refs:new Map([[hash,new Set(['other_workspace'])]])})});
+    assert.equal(result.target,target.id);assert.equal(result.referenced,1);assert.equal(result.removed,0);
+    assert(fs.existsSync(path.join(dir,`${hash}.png`)));
+  } finally { if(prev===undefined)delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;else process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS=prev;fs.rmSync(f.dataDir,{recursive:true,force:true}); }
+});
+
+test("Magalu shared: other workspace, official URL, legacy reference and incomplete DB", async () => {
+  const f=setup(), previous=process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+  process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS='user_safe';
+  const url='https://a-static.mlcdn.com.br/280x210/fixture/magazineluiza/234587800/test.jpg';
+  const key=chavesFonteMagaluEmValor(url)[0];
+  const consumer=path.join(f.dataDir,'clientes','other_workspace');fs.mkdirSync(consumer,{recursive:true});
+  fs.writeFileSync(path.join(consumer,'manual_achados_v2.json'),JSON.stringify([{id:'fixture',imagem:url}]));
+  const base=new Map([['b'.repeat(64),new Set(['legacy'])]]);
+  const opts={dataDir:f.dataDir,nowMs:now,fsApi:fs.promises,referenceIndexBuilder:async()=>({complete:true,refs:base}),
+    magaluReferenceProvider:async()=>({complete:true,refs:new Set(['c'.repeat(64)])})};
+  try {
+    let r=await loadReferences({id:'identity:user_safe',kind:'identity',workspace:'user_safe'},opts);
+    assert.equal(r.complete,true);assert(r.refs.has(key));assert(r.refs.has('b'.repeat(64)));assert(r.refs.has('c'.repeat(64)));
+    assert.equal(base.size,1,'legacy index must not be mutated');
+    r=await loadReferences({id:'identity:user_safe',kind:'identity',workspace:'user_safe'}, {...opts,magaluReferenceProvider:async()=>({complete:false})});
+    assert.equal(r.complete,false);
+    const untouched=await loadReferences({kind:'identity',workspace:'unrelated'}, {...opts,magaluReferenceProvider:async()=>{throw Error('must not query')}});
+    assert.equal(untouched.refs,base,'unrelated owners retain their existing behavior');
+    fs.writeFileSync(path.join(consumer,'manual_achados_v2.json'),'{invalid');
+    r=await loadReferences({kind:'identity',workspace:'user_safe'},opts);assert.equal(r.complete,false);
+  } finally {
+    if(previous===undefined)delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;else process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS=previous;
+    fs.rmSync(f.dataDir,{recursive:true,force:true});
+  }
+});
 
 function setup() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-clean-scoped-media-"));

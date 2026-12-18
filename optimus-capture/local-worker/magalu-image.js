@@ -103,13 +103,48 @@
     const id = texto(productId);
     const prova = provaTecnica || {};
     if (!id || texto(prova.productId).toLowerCase() !== id.toLowerCase() || prova.skuConfirmado !== true || prova.hrefConfirmado !== true || !idHref(prova.hrefProduto, id) || !hostMlcdn(imagemOficialUrl)) throw new Error("magalu_imagem_produto_nao_confirmado");
-    const imageResponse = await fetchWithTimeout(imagemOficialUrl, 4000); const finalImage = new URL(imageResponse.url || imagemOficialUrl); const ct = texto(imageResponse.headers.get("content-type")).toLowerCase();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const limite = 4 * 1024 * 1024;
+    let imageResponse;
     try {
-      const cancelamento = imageResponse.body?.cancel?.();
-      cancelamento?.catch?.(() => {});
-    } catch (_) {}
-    if (!imageResponse.ok || !hostMlcdn(finalImage.toString()) || finalImage.protocol !== "https:" || !ct.startsWith("image/")) throw new Error("magalu_imagem_http_nao_confirmada");
-    return { marketplace: "magalu", productId: id, imagemOficialUrl: finalImage.toString(), provaTecnica: { ...provaPublica(prova), hostFinal: finalImage.hostname, imagemOficialUrl: finalImage.toString() }, capability: CAPABILITY };
+      imageResponse = await fetch(imagemOficialUrl, { redirect: "follow", signal: controller.signal });
+      const finalImage = new URL(imageResponse.url || imagemOficialUrl);
+      const ct = texto(imageResponse.headers.get("content-type")).toLowerCase().split(";", 1)[0].trim();
+      if (!imageResponse.ok || !hostMlcdn(finalImage.toString()) || finalImage.protocol !== "https:" ||
+          finalImage.username || finalImage.password || finalImage.port ||
+          !["image/jpeg", "image/png", "image/webp"].includes(ct)) throw new Error("magalu_imagem_http_nao_confirmada");
+      if (Number(imageResponse.headers.get("content-length")) > limite) throw new Error("magalu_imagem_bytes_limite");
+      const partes = []; let total = 0;
+      const reader = imageResponse.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.length;
+          if (total > limite) { controller.abort(); throw new Error("magalu_imagem_bytes_limite"); }
+          partes.push(value);
+        }
+      } finally { reader.releaseLock(); }
+      if (!total) throw new Error("magalu_imagem_bytes_vazios");
+      const bytes = new Uint8Array(total); let offset = 0;
+      for (const parte of partes) { bytes.set(parte, offset); offset += parte.length; }
+      const digest = new Uint8Array(await global.crypto.subtle.digest("SHA-256", bytes));
+      const sha256 = Array.from(digest, x => x.toString(16).padStart(2, "0")).join("");
+      let binario = "";
+      for (let i = 0; i < bytes.length; i += 16384) binario += String.fromCharCode(...bytes.subarray(i, i + 16384));
+      return { marketplace: "magalu", productId: id, imagemOficialUrl: finalImage.toString(),
+        imagemLocal: { base64: global.btoa(binario), sha256, bytes: total, mimeType: ct },
+        provaTecnica: {
+          ...provaPublica(prova), hostFinal: finalImage.hostname, imagemOficialUrl: finalImage.toString(),
+          provenance: "local_worker.magalu_image_v1", capability: CAPABILITY, contractVersion: 1,
+          statusHttp: imageResponse.status, contentType: ct, checkedAt: new Date().toISOString(),
+          sha256Imagem: sha256, bytesImagem: total
+        }, capability: CAPABILITY };
+    } finally {
+      clearTimeout(timer);
+      try { await imageResponse?.body?.cancel?.(); } catch (_) {}
+    }
   }
   function provaPublica(prova = {}) {
     return { origem: texto(prova.origem), source: texto(prova.source), productId: texto(prova.productId), skuConfirmado: prova.skuConfirmado === true, hrefConfirmado: prova.hrefConfirmado === true, hrefProduto: texto(prova.hrefProduto) };
