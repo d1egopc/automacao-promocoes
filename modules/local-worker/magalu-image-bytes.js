@@ -38,7 +38,10 @@ function verificarCapacidade(file, bytes, io = fs) {
 }
 function destino(url, ownerId) {
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(ownerId || "")) throw new Error("magalu_imagem_owner_invalido");
-  return storage.caminhoRenderizado(ownerId, hash("magalu-source-v1|" + url));
+  const old = storage.caminhoRenderizado(ownerId, hash("magalu-source-v1|" + url));
+  const relativo = old.relativo.replace("/renderizados/", "/worker-fontes/");
+  if (relativo === old.relativo) throw new Error("magalu_imagem_caminho_invalido");
+  return { relativo, path: path.join(path.dirname(path.dirname(old.path)), "worker-fontes", path.basename(old.path)), url: storage.urlPublica(relativo) };
 }
 function oficial(url) {
   try {

@@ -42,7 +42,7 @@ const TERMINAL_QUEUE_STATUS = new Set([
 
 function hashRenderEmValor(value, workspaceId) {
   const escaped = workspaceId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(?:^|/)clientes/${escaped}/renderizados/([a-f0-9]{32,64})\\.png(?:$|[?#])`, "ig");
+  const pattern = new RegExp(`(?:^|/)clientes/${escaped}/(?:renderizados|worker-fontes)/([a-f0-9]{32,64})\\.png(?:$|[?#])`, "ig");
   const found = [];
   for (const match of String(value || "").replace(/\\/g, "/").matchAll(pattern)) found.push(match[1].toLowerCase());
   return found;

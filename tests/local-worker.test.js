@@ -216,7 +216,7 @@ function criarRepoFake() {
   try {
     storage.caminhoRenderizado = (owner, key) => {
       assert.equal(owner, "owner-1", "source image uses the authenticated dedicated owner, not a new cleanup scope");
-      return { path: path.join(dir, key + ".png"), relativo: key + ".png", url: "https://fixture.test/" + key };
+      return { path: path.join(dir, "renderizados", key + ".png"), relativo: `clientes/${owner}/renderizados/${key}.png`, url: "https://fixture.test/" + key };
     };
     const repoBytes = criarLocalWorkerRepository({ pool: { query, connect: async () => ({ query, release() {} }) } });
     const completarAntes = repoBytes.completar;
@@ -230,9 +230,13 @@ function criarRepoFake() {
     assert.equal((await servicoBytes.resultado(request)).motivo, "lease_invalido");
     assert.equal(persistencias, 0);
     assert.equal(fs.readdirSync(dir).length, 0);
+    const rendered=path.join(dir,'renderizados');
+    fs.mkdirSync(rendered);
+    for(let i=0;i<2049;i++) fs.writeFileSync(path.join(rendered,`${i}.png`),'');
     request.leaseToken = "lease-900";
     assert.equal((await servicoBytes.resultado(request)).ok, true);
     assert.equal(persistencias, 1);
+    assert.equal(fs.readdirSync(rendered).length,2049,'renderizados comuns preservados');
     assert.equal(registroCache[0], "magalu");
     assert.equal(registroCache[1], "234587800");
     assert.equal(registroCache[2], imageFralda, "cache conserva a URL oficial e a identidade");
@@ -256,7 +260,8 @@ function criarRepoFake() {
     assert.equal(cacheBytes.lerImagemLocal(imageFralda), null, "no implicit owner or unconfigured scope");
     process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = ownersAtuais;
     const atual = storage.caminhoRenderizado("owner-1", require("crypto").createHash("sha256").update("magalu-source-v1|" + imageFralda).digest("hex"));
-    fs.utimesSync(atual.path, new Date(Date.now() - 25 * 3600_000), new Date(Date.now() - 25 * 3600_000));
+    const workerPath=path.join(path.dirname(path.dirname(atual.path)),"worker-fontes",path.basename(atual.path));
+    fs.utimesSync(workerPath, new Date(Date.now() - 25 * 3600_000), new Date(Date.now() - 25 * 3600_000));
     assert.equal(cacheBytes.lerImagemLocal(imageFralda), null, "arquivo antigo nao prolonga TTL do cache");
   } finally {
     storage.caminhoRenderizado = caminhoAnterior;

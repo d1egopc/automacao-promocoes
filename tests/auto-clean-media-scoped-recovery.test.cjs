@@ -47,6 +47,24 @@ test("Magalu shared: bounded admission needs no deletion release", () => {
   assert.throws(()=>verificarCapacidade('/fixture/renderizados/new.png',8,io({free:MAX_BYTES})),/storage_sem_reserva/);
 });
 
+test("Worker source references are inventoried but never deleted by existing releases", async()=>{
+  const {hashRenderEmValor}=require('../modules/engine/auto-clean/gc-reference-index');
+  const {deleteEnabled}=require('../modules/engine/auto-clean/gc-media-physical.service');
+  const hash='a'.repeat(64), target={id:'worker-source:user_safe',kind:'worker-source',workspace:'user_safe'};
+  assert.deepEqual(hashRenderEmValor(`/clientes/user_safe/worker-fontes/${hash}.png`,'user_safe'),[hash]);
+  assert.deepEqual(hashRenderEmValor(`/clientes/other/worker-fontes/${hash}.png`,'user_safe'),[]);
+  assert.equal(deleteEnabled({execute:true,mediaDeleteEnabled:true},target),false);
+  const f=setup(),prev=process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+  process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS='user_safe';
+  try {
+    const dir=path.join(path.dirname(f.dir),'worker-fontes');fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,`${hash}.png`),'fixture');
+    const result=await runMediaPhysical({dataDir:f.dataDir,targetId:target.id,nowMs:now,
+      referenceLoader:async()=>({complete:true,refs:new Map([[hash,new Set(['other_workspace'])]])})});
+    assert.equal(result.target,target.id);assert.equal(result.referenced,1);assert.equal(result.removed,0);
+    assert(fs.existsSync(path.join(dir,`${hash}.png`)));
+  } finally { if(prev===undefined)delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;else process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS=prev;fs.rmSync(f.dataDir,{recursive:true,force:true}); }
+});
+
 test("Magalu shared: other workspace, official URL, legacy reference and incomplete DB", async () => {
   const f=setup(), previous=process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
   process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS='user_safe';

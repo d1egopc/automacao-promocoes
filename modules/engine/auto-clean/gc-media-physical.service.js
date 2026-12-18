@@ -65,6 +65,8 @@ async function listTargets(dataDir, fsApi) {
   return [
     ...identities.map(workspace => ({ id: `identity:${workspace}`, kind: "identity", workspace,
       dir: path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "renderizados") })),
+    ...identities.filter(workspace => String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS || "").split(",").map(x=>x.trim()).includes(workspace)).map(workspace => ({ id: `worker-source:${workspace}`, kind: "worker-source", workspace,
+      dir: path.join(dataDir, "identidade-visual-ofertas", "clientes", workspace, "worker-fontes") })),
     ...socials.map(bucket => ({ id: `social:${bucket}`, kind: "social", workspace: bucket,
       dir: path.join(dataDir, "social", "midia", "publica", bucket) }))
   ].sort((a, b) => a.id.localeCompare(b.id));
@@ -75,12 +77,12 @@ function fingerprint(stat) {
 }
 
 function referenceKey(target, name) {
-  return target.kind === "identity" ? name.slice(0, -4).toLowerCase() : `social:${target.workspace}/${name}`;
+  return target.kind === "identity" || target.kind === "worker-source" ? name.slice(0, -4).toLowerCase() : `social:${target.workspace}/${name}`;
 }
 
 function fileAllowed(target, entry) {
   if (!entry.isFile() || entry.isSymbolicLink()) return false;
-  return target.kind === "identity"
+  return target.kind === "identity" || target.kind === "worker-source"
     ? /^[a-f0-9]{32,64}\.png$/i.test(entry.name)
     : /^[a-zA-Z0-9_.-]+$/.test(entry.name) && EXT_SOCIAL.test(entry.name);
 }
@@ -144,7 +146,7 @@ async function loadReferences(target, options) {
   const common = { dataDir: options.dataDir, nowMs: options.nowMs, fsApi: options.fsApi,
     maxBytesPerRun: options.maxReferenceBytes, maxDurationMs: options.maxReferenceDurationMs,
     maxIndexAgeMs: options.maxIndexAgeMs, logger: options.logger };
-  if (target.kind === "identity") {
+  if (target.kind === "identity" || target.kind === "worker-source") {
     const index = await builder({ ...common, workspaceId: target.workspace });
     const owners=String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS||"").split(",").map(v=>v.trim());
     if (!index?.complete || !owners.includes(target.workspace)) return index;
@@ -223,6 +225,7 @@ function scopedUnlinkRelease(target) {
 }
 
 function deleteEnabled(options, target) {
+  if (target.kind === "worker-source") return false;
   const envEnabled = String(process.env.OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE || "").toLowerCase() === "true";
   return options.execute === true &&
     ((released(MEDIA_RELEASE) && (options.mediaDeleteEnabled === true || envEnabled)) || scopedRelease(target));
