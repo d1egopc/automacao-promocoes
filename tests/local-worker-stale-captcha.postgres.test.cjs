@@ -129,9 +129,9 @@ async function main() {
     assert.deepEqual(await sharp(renderedSource).raw().toBuffer(), await sharp(bytes).raw().toBuffer());
     await pool.query("UPDATE local_worker_image_cache SET expires_at=NOW()-INTERVAL '1 second' WHERE marketplace='magalu' AND product_id=$1", [productId]);
     assert.equal(await repo.obterCache({ marketplace: "magalu", productId }), null);
-    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "identity:owner-fixture", execute: false, magaluReferencePool: pool,
+    const summary = await gc.runMediaPhysical({ dataDir: temp, targetId: "worker-source:owner-fixture", execute: false, magaluReferencePool: pool,
       nowMs: Date.now() + gc.RETENTION_MS + 1000, maxDurationMs: 2000 });
-    assert.equal(summary.target, "identity:owner-fixture");
+    assert.equal(summary.target, "worker-source:owner-fixture");
     assert.equal(summary.candidates, 1, "existing physical cleaner discovers the source PNG after retention");
     assert.equal(summary.dryRun, true);
     console.log("magalu-pg17: invalid lease, materialization rollback, cache, idempotency, offline renderer, expiry and existing cleanup PASS");
@@ -157,7 +157,7 @@ async function main() {
     OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_UNLINK_RELEASE:undefined,OPTIMUS_AUTO_CLEAN_MEDIA_UNLINK_SCOPES:undefined};
   for(const [k,v]of Object.entries(scopeEnv)){savedEnv[k]=process.env[k];if(v===undefined)delete process.env[k];else process.env[k]=v;}
   try {
-  const sourceDir=sourcePath.join(sourceTemp,'identidade-visual-ofertas/clientes/owner_fixture/renderizados');
+  const sourceDir=sourcePath.join(sourceTemp,'identidade-visual-ofertas/clientes/owner_fixture/worker-fontes');
   sourceFs.mkdirSync(sourceDir,{recursive:true});const sourceFile=sourcePath.join(sourceDir,refKey+'.png');sourceFs.writeFileSync(sourceFile,'synthetic PNG');
   const aged=new Date(Date.now()-sourceGc.RETENTION_MS-1000);sourceFs.utimesSync(sourceFile,aged,aged);
   for(const source of ['offer','reprocess','queue','sending']){
@@ -170,7 +170,7 @@ async function main() {
     }
     const result=await referenciasMagaluWorkerPostgres({pool});
     assert.equal(result.complete,true,source);assert(result.refs.has(refKey),source+' must protect its shared source');
-    const gcResult=await sourceGc.runMediaPhysical({dataDir:sourceTemp,targetId:'identity:owner_fixture',execute:true,magaluReferencePool:pool});
+    const gcResult=await sourceGc.runMediaPhysical({dataDir:sourceTemp,targetId:'worker-source:owner_fixture',execute:true,magaluReferencePool:pool});
     assert.equal(gcResult.referenceComplete,true,source);assert.equal(gcResult.quarantined,0);assert.equal(gcResult.removed,0);
     assert(sourceFs.existsSync(sourceFile),source+' PNG must remain available');
   }
