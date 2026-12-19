@@ -94,6 +94,12 @@ record_runtime_change() {
     # Exact recipe hash already required by the closed Guardian profile.
     return 0
   fi
+  if [[ "$path" == optimus-capture/local-worker/magalu-image.js ]]; then
+    test "$BASE_SHA" = 1b64c10bf5ad87020e3842d6cd9ffe8865b39ff6 || return 1
+    test "$(git -C "$source_dir" rev-parse "${SOURCE_SHA}^{tree}")" = 9d860a5fc1086941cd27a94ce1f1cb233ba030f3 || return 1
+    test "$(sha256sum "$source_dir/$path" | cut -d ' ' -f 1)" = 275bda43eb698de290c17c6e1294d5d53979576ded3af1fbf03f77ee21ddbbe6 || return 1
+    return 0
+  fi
   case "$path" in
     AGENTS.md|docs/*|tests/*|.github/*|scripts/deploy-backend-vps-manual.sh|scripts/maintenance-ci-sign.cjs|scripts/guardian-v1.cjs|scripts/full-image-runtime-manifest.cjs|scripts/verify-full-image-equivalence.cjs|scripts/benchmark-gerente-observability-v2.cjs|scripts/benchmark-garimpei-sensor24h.cjs|scripts/garimpei-infra-guard.py|scripts/garimpei-journal-cleanup.py) return 0 ;;
     optimus-capture/adapters/magalu.js|optimus-capture/local-worker/magalu-identity.js|optimus-capture/local-worker/task-runner.js|optimus-capture/local-worker/worker-client.js) return 0 ;;
