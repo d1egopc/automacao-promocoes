@@ -8610,7 +8610,7 @@ function resumoDestinosEstadoFanout(oferta = {}) {
 function marcarOfertaRetida(oferta = {}, motivoRetencao = "retida_sem_destino_compativel", contextoRetencao = {}) {
   const classificacao = motivoDistribuicaoDefinitivo(motivoRetencao, contextoRetencao);
   oferta.status = "retida";
-  oferta.statusDetalhe = "Retida por falta de destino compatÃ­vel.";
+  oferta.statusDetalhe = "Retida por falta de destino compatível.";
   oferta.motivoRetencao = motivoRetencao;
   oferta.definitivoOperacional = classificacao.definitivo === true;
   oferta.classificacaoOperacional = classificacao.tipo;

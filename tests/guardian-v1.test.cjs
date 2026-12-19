@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+require("./guardian-marketplaces-selection.test.cjs");
 
 const root = path.resolve(__dirname, "..");
 const guardian = path.join(root, "scripts", "guardian-v1.cjs");

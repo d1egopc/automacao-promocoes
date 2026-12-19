@@ -19,6 +19,10 @@ Leia [PLATFORM-TOPOLOGY.md](docs/contracts/PLATFORM-TOPOLOGY.md), [PRODUCTION-DE
 
 ## Entrada para uma nova sessao Codex
 
+Antes de atuar nos marketplaces, leia [MARKETPLACES.md](docs/contracts/MARKETPLACES.md) e confira fatos datados em [EVIDENCE-REGISTER.md](docs/contracts/EVIDENCE-REGISTER.md). Diferencie contratos, testes existentes, gates efetivamente executados e prova operacional; nao presuma que teste registrado proteja a release instalada.
+
+Sequencia acordada com Diego: (1) concluir a blindagem dos seis marketplaces; (2) agendamento das listas no modal atual; (3) reduzir classificacoes em Diversos; (4) simplificar AutoDeploy e AutoRollback existentes com seguranca; (5) demais melhorias e Optimus Dev AI. Antes de alterar esta ordem, confirme com Diego. Publicacoes continuam sujeitas a autorizacao e aos gates aplicaveis.
+
 1. Abra esta pasta oficial, leia este `AGENTS.md` e os contratos do modulo antes de usar uma worktree, backup ou candidata como referencia.
 2. Confirme repositorio, branch, HEAD, `origin/main` e alteracoes locais; verifique o SHA ativo de producao por canal autorizado antes de equiparar codigo local a runtime.
 3. Para operacao, siga [PLATFORM-TOPOLOGY.md](docs/contracts/PLATFORM-TOPOLOGY.md), [PRODUCTION-DEPLOYMENT.md](docs/contracts/PRODUCTION-DEPLOYMENT.md) e, para WhatsApp, [MESSENGER.md](docs/contracts/MESSENGER.md). Nao presuma SSH funcional nem reutilize workflows de deploy para diagnostico.
