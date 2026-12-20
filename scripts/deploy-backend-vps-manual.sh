@@ -240,7 +240,17 @@ elif [[ "$guardian_mode" == signal_retry_yield ]]; then
   test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js | cut -d' ' -f1)" = 0f0b8333d8a4946bc169ec17fb6e77e4f46b3473231a778dadc51b096d70e8ed
   test "$(docker run --rm --network none --read-only --entrypoint sha256sum "$BASE_IMAGE" /app/node_modules/libsignal/src/session_cipher.js | cut -d' ' -f1)" = c780716a93834b160a6e5e509bd57dbce41446beb51e7dcd9fab98b45c18f1fc
 elif [[ "$build_only" != true || "$guardian_mode" != libsignal_log_aggregation ]]; then
-  test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/)" = 200
+  healthy=0
+  for sample in 1 2 3; do
+    code=000
+    if code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/); then
+      if [[ "$code" == 200 ]]; then healthy=$((healthy+1)); fi
+    fi
+    printf 'baseline_http sample=%s code=%s\n' "$sample" "$code"
+    if [[ "$healthy" -ge 2 ]]; then break; fi
+    if [[ "$sample" -lt 3 ]]; then sleep 2; fi
+  done
+  test "$healthy" -ge 2
 fi
 docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}{{end}}{{end}}' optimus-backend | grep -Fx bind
 env_fingerprint() {

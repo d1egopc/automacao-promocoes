@@ -1,9 +1,13 @@
 name: Deploy Backend VPS
+run-name: Fast-Ship ${{ inputs.source_sha }}
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: SHA exato autorizado no GO DEPLOY
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -23,8 +27,11 @@ jobs:
     steps:
       - id: baseline
         shell: bash
+        env:
+          AUTHORIZED_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
+          test "$AUTHORIZED_SHA" = "$GITHUB_SHA"
           baseline="$(sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --baseline)"
           printf '%s' "$baseline" | node -e '
             let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{
@@ -50,6 +57,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     outputs:
       report: ${{ steps.report.outputs.report }}
+      runtime: ${{ steps.report.outputs.runtime }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,6 +87,23 @@ jobs:
             node --test tests/mensageiro-v4-credit-scope.postgres.test.cjs
             node --test tests/mensageiro-original-credit.postgres.test.cjs
           fi
+      - name: Scheduling PostgreSQL fixture (only when affected)
+        env:
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^modules/manual-v2/(manual-offers.routes.js|manual-scheduler.runner.js|ofertas-v2-listas.js)$'; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            test -z "${DATABASE_URL:-}"
+            docker run -d --name fast-ship-listas-fixture --publish 127.0.0.1:55487:5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=lista_fixture -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+            for attempt in $(seq 1 30); do
+              if docker exec fast-ship-listas-fixture pg_isready -U lista_fixture; then break; fi
+              sleep 1
+            done
+            docker exec fast-ship-listas-fixture pg_isready -U lista_fixture
+            printf 'LISTAS_TEST_DATABASE_URL=postgresql://lista_fixture@127.0.0.1:55487/postgres\n' >> "$GITHUB_ENV"
+          fi
       - name: Existing Guardian and essential protections
         env:
           BASE_SHA: ${{ needs.baseline.outputs.source }}
@@ -88,11 +113,11 @@ jobs:
           node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
       - id: report
         run: |
-          node -e 'const f=require("node:fs");const b=f.readFileSync(process.env.RUNNER_TEMP+"/guardian-report.json");if(b.length>300000)process.exit(1);f.appendFileSync(process.env.GITHUB_OUTPUT,"report="+b.toString("base64")+"\n");'
+          node -e 'const f=require("node:fs");const b=f.readFileSync(process.env.RUNNER_TEMP+"/guardian-report.json");if(b.length>300000)process.exit(1);f.appendFileSync(process.env.GITHUB_OUTPUT,"report="+b.toString("base64")+"\nruntime="+JSON.parse(b).runtimeFiles.length+"\n");'
 
   deploy:
     needs: [baseline, ci]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && needs.ci.outputs.runtime != '0'
     environment: production
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30

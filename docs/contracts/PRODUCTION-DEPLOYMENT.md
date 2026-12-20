@@ -12,18 +12,29 @@ O unico alvo oficial e a Hostinger VPS:
 
 Este contrato substitui, para topologia de dominios, a descricao legada de `docs/PRODUCTION.md` que chama `www` de endpoint publico canonico. A funcao comprovada e: `www` serve o frontend na Vercel; `go` serve a API/backend na Hostinger.
 
-O workflow `.github/workflows/deploy-backend-vps.yml` executa **somente CI** em push para `main`: Node 24, `npm ci`, `node --check index.js`, `npm run audit:encoding` e os testes criticos declarados. Push/fast-forward na `main` **nao publica**. O job de publicacao e condicionado a `workflow_dispatch` explicito na `main`, apos CI verde, com quatro entradas obrigatorias: `source_sha` (40 caracteres), `base_sha` (40 caracteres), `base_image` (ID completo `sha256:` da imagem ativa) e `runtime_files` (caminhos alterados de runtime autorizados, separados por virgula).
+## Optimus Fast-Ship
 
-### Publicacao manual por imagem versionada
+O GO DEPLOY autoriza um SHA exato. A instalação dos controles e a publicação de cada atualização são autorizações distintas. Depois da instalação, a rotina usa o painel local ou o dispatch oficial do GitHub. O executor continua no GitHub Actions após o painel fechar.
 
-1. Confirme imagem realmente ativa, SHA-base que ela representa, ancestry do SHA autorizado, saude, dados/mounts, Compose efetivo e rollback. Nao equipare Git `main` a imagem produtiva sem prova.
-2. Antes do fast-forward, confira que o commit de destino **ja contem este workflow corrigido**. O GitHub Actions usa o arquivo de workflow do SHA associado ao evento de push; portanto esse push executara a versao CI-only, nao a versao antiga. Acompanhe o CI do push; nao acione publicacao automaticamente.
-3. Acione manualmente **Deploy Backend VPS** na `main`, fornecendo os quatro valores acima. Para o candidato Mensageiro de 2026-10-23, o exemplo de `runtime_files` e `index.js,modules/mensageiro-v3/legacy-compat.js,modules/mensageiro-v3/operational-gates.js`; releia o diff antes de reutilizar.
-4. O runner verifica que o SHA esta na ancestry da `main`, que o diff runtime corresponde exatamente a lista autorizada e que cada arquivo-base na imagem ativa tem o mesmo SHA-256 da versao `base_sha`. Qualquer divergencia aborta antes da troca.
-5. O build parte da **imagem ativa verificada** e copia somente os arquivos runtime autorizados do checkout limpo do `source_sha` no runner. Preserva os demais arquivos comerciais da imagem, sem usar nem modificar o checkout destacado/sujo `/opt/optimus/backend`. A imagem nova recebe tag versionada por SHA e run ID, e o IMAGE ID e registrado.
-6. O Compose-base `/opt/optimus/infra/compose.yml` permanece intacto. O workflow compara o Compose efetivo completo antes/depois, permitindo apenas `services.backend.image`, e salva a selecao em `/opt/optimus/infra/backend-release.yml`. Env, secrets, `/data`, portas, redes, ulimit, PostgreSQL e demais servicos devem ser identicos. A recriacao usa `docker compose -f compose.yml -f backend-release.yml up -d --no-deps --no-build --force-recreate backend`.
-7. Antes da troca, uma tag de recovery referencia o mesmo ID da imagem ativa. Em falha de publicacao/health, o workflow restaura o overlay anterior (ou remove somente o overlay novo) e recria **apenas backend** na imagem anterior. Confirme IMAGE ID, HTTP e PostgreSQL depois; se a recuperacao falhar, trate como incidente e nao repita cegamente.
-8. Depois do deploy, prove IMAGE ID ativo, HTTP local/publico, PostgreSQL no mesmo container, sessao/mount `/data`, RIO e contratos afetados. Nao remova imagens de recovery. Para operacoes manuais futuras de Compose, inclua sempre `backend-release.yml` quando ele existir, evitando reverter acidentalmente a imagem.
+### Backend
+
+1. Confira o SHA do Git, a versão ativa do Audit e o diff. A branch principal pode avançar enquanto a versão ativa permanece na baseline. O workflow deve estar reconciliado byte a byte com o arquivo protegido no servidor.
+2. Envie um GO DEPLOY para o SHA exato de `main`. O workflow `Deploy Backend VPS` primeiro verifica a autorização do SHA e a baseline do Submitter. Push sozinho não aciona publicação pelo workflow Fast-Ship.
+3. O Guardião executa testes essenciais e seleciona os contratos tocados pelo diff. O Submitter recompõe e verifica a matriz integral e as provas assinadas. Mudança nos módulos de agendamento exige testes de concorrência e pool em PostgreSQL sintético real. Mudança comercial que seleciona os seis Golden conserva as verificações e pins.
+4. O builder protegido deriva a candidata da imagem imutável ativa. O broker qualifica a recuperação antes do drain. O perfil automático usa os arquivos de cálculo explicitamente listados em `fast-ship.cjs`, configuração OCI equivalente, base retida, arquivos e camadas conferidos, matriz e provas assinadas, saúde, operação e epoch correspondentes. Outros escopos exigem o perfil compatível já aprovado ou uma qualificação específica.
+5. Maintenance mantém o lock oficial e executa troca, prontidão, abertura e observação. Seis amostras completas aprovadas são exigidas, com no máximo oito sondas e duas falhas de saúde consecutivas como gatilho. Os timeouts individuais são preservados. Divergência de autoridade, Compose, imagem ou armazenamento interrompe o fluxo.
+6. O recover usa a imagem qualificada e verifica novamente a autoridade e o estado real. Uma retentativa transitória de Docker é permitida, sob o mesmo lock. A baseline CI é reconciliada pelo broker após resultado confirmado. Falha persistente fica pendente e o painel expõe o erro real.
+7. O painel solicita apenas a recuperação oficial de uma operação atual. Em fase aberta, a recuperação exige nova prova de falha das sondas e vínculo qualificado. Recuperação de emergência segue assinatura e procedimento herdados.
+
+Alterações de dependência, schema, filas, agendamentos, ingestão, isolamento, sessões e execução comerciais continuam sujeitas aos gates e perfis de compatibilidade existentes. A dívida de teste preexistente permanece BASELINE_DEBT quando a prova de base e candidata é idêntica, o teste está protegido e o gate permite comparação. Novas falhas e exceções de segurança fora da política vigente continuam bloqueadas. A aceitação de Protobufjs/Proxy-addr da publicação de listas foi específica àquele release.
+
+### Frontend
+
+O Fast-Ship cobre o backend. Preserve o fluxo oficial existente do frontend no Vercel. A publicação coordenada está adiada.
+
+### Leitura do painel
+
+Abra `Optimus Deploy` pelo atalho local. O Audit informa a versão ativa do backend e o GitHub informa a disponível. O painel acompanha jobs e etapas durante a publicação e exibe eventos sanitizados quando o GitHub disponibiliza os logs. A aba do frontend é informativa. O painel só mostra tempo de indisponibilidade quando há amostra.
 
 ### Caminho `full_image` por perfil fechado do Guardiao
 
@@ -71,21 +82,15 @@ Rollback nao e `reset --hard` improvisado. Antes do deploy, comprove que a image
 
 - Somente o perfil hash-pinned `baileys_buffer_patch` do Guardião autoriza uma etapa adicional no build derivado da imagem ativa. Base obrigatória f50e8a29 e ancestralidade do hotfix83b9f556; três arquivos runtime exatos, sem modificações funcionais posteriores. Dockerfile, postinstall, package.json, lock e dockerignore devem continuar nos hashes integrais da base.
 - O Dockerfile gerado pelo Guardião faz somente FROM da imagem ativa verificada, COPY dos três arquivos autorizados, um RUN node fixo do instalador revisado e USER node. Não executa npm/postinstall, rede, comandos de usuário ou leitura de secrets; não monta /data. A versão6.7.22 e os três hashes de dependência antes/depois são exigidos. Qualquer divergência interrompe antes da troca.
-- O script/workflow oficial mantém a mesma allowlist, imagem-base, ancestralidade, hashes de runtime, Compose efetivo, env/mounts, PostgreSQL, readiness e rollback. Não é autorização para qualquer script sob scripts/, Dockerfile alterado, instalação genérica ou atualização Baileys. Push main continua CI-only; deploy somente workflow_dispatch e aprovação explícita.
+- O script/workflow oficial mantém a mesma allowlist, imagem-base, ancestralidade, hashes de runtime, Compose efetivo, env/mounts, PostgreSQL, readiness e rollback. Não é autorização para qualquer script sob scripts/, Dockerfile alterado, instalação genérica ou atualização Baileys. O Fast-Ship utiliza workflow_dispatch no SHA autorizado.
 - CI usa base fictícia limpa construída do mesmo SHA, duas construções sem cache/rede do Dockerfile gerado e verifica os mesmos hashes de código nas imagens. Isso prova reprodutibilidade do conteúdo autorizado, não igualdade de metadados/IMAGE IDs entre builds. Não usa imagem, dados ou volumes da VPS. A publicação futura requer reconfirmar a base real e rollback.
 
 ## Frontend
 
-- Runtime homologado: `nodejs22.x` via Nitro em `vite.config.ts`.
-- Nao use bypass de advisory TanStack/Vercel.
-- Build local e testes precedem push.
-- Gere Preview do SHA candidato.
-- Preview precisa estar `READY`.
-- Mudanca visual exige gate humano.
-- Promova exatamente o mesmo Preview/SHA para Production.
-- Prove source SHA, HTTP 200 e bundle novo.
-
-`Deployment failed` significa que Production nao foi atualizada; nao atribua a cache sem prova de deployment `READY`.
+- Runtime homologado `nodejs22.x` via Nitro em `vite.config.ts`.
+- Preserve políticas e avisos do Vercel/TanStack.
+- Confira build, versão efetivamente ativa e HTTP indicado na publicação. Um Preview READY ou push isolado não comprova implantação produtiva.
+- Use o fluxo de staging e promoção Fast-Ship somente após homologação e instalação. A referência anterior continua registrada para recuperação.
 
 ## Extensao
 

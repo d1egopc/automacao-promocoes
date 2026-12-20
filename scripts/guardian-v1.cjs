@@ -22,7 +22,7 @@ const NON_RUNTIME_EXACT = new Set([
   "scripts/benchmark-garimpei-sensor24h.cjs",
   "scripts/garimpei-infra-guard.py",
   "scripts/garimpei-journal-cleanup.py",
-  // Artefatos da extensão: testados no CI, nunca transportados no overlay Docker.
+  // Artefatos da extensÃ£o: testados no CI, nunca transportados no overlay Docker.
   "optimus-capture/adapters/magalu.js",
   "optimus-capture/local-worker/magalu-image.js",
   "optimus-capture/local-worker/magalu-identity.js",
@@ -608,7 +608,7 @@ function testMatrix(plan) {
     add("imagens:auto-clean-media-scoped-recovery", "tests/auto-clean-media-scoped-recovery.test.cjs",
       process.execPath, ["--test", "tests/auto-clean-media-scoped-recovery.test.cjs"]);
   }
-  if (plan.runtimeFiles.some(file => file.includes("classificador-categorias") || file.startsWith("modules/inteligencia-universal/") || file === "marketplaces/aliexpress/importar.js" || file.includes("magalu-parser.js"))) {
+  if (plan.runtimeFiles.some(file => file.includes("classificador-categorias") || file === "marketplaces/inteligencia/evidencia-funcional.js" || file.startsWith("modules/inteligencia-universal/") || file === "marketplaces/aliexpress/importar.js" || file.includes("magalu-parser.js"))) {
     add("categorias:diversos-v4", "tests/diversos-v4.test.cjs", process.execPath,
       ["--test", "tests/diversos-v4.test.cjs"], false);
     add("categorias:diversos-v4-persistencia-destinos", "tests/diversos-v4-pipeline.cjs", process.execPath,
@@ -678,6 +678,11 @@ function testMatrix(plan) {
     add("whatsapp:ingress-continuous", "tests/whatsapp-ingress-continuous.test.cjs", process.execPath, ["--test", "tests/whatsapp-ingress-continuous.test.cjs"], false);
     add("whatsapp:ingress-journal", "tests/whatsapp-ingress-observation-journal.test.cjs", process.execPath, ["--test", "tests/whatsapp-ingress-observation-journal.test.cjs"], false);
     add("whatsapp:listener-baileys", "tests/whatsapp-socket-listener-baileys-real.test.cjs", process.execPath, ["tests/whatsapp-socket-listener-baileys-real.test.cjs"], false);
+  }
+  if (plan.runtimeFiles.some(file=>["modules/manual-v2/manual-offers.routes.js","modules/manual-v2/manual-scheduler.runner.js","modules/manual-v2/ofertas-v2-listas.js"].includes(file))) {
+    add("listas:agendamento", "tests/ofertas-v2-listas-agendamento.test.js", process.execPath, ["tests/ofertas-v2-listas-agendamento.test.js"], false);
+    add("listas:concorrencia-pg", "tests/ofertas-v2-listas-agendamento.postgres.test.js", process.execPath, ["tests/ofertas-v2-listas-agendamento.postgres.test.js"], false);
+    add("listas:pool-pg", "tests/ofertas-v2-listas-pool.postgres.test.js", process.execPath, ["tests/ofertas-v2-listas-pool.postgres.test.js"], false);
   }
   return deduplicateTestSpecs([...specs.values()]);
 }
@@ -785,7 +790,7 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
         }
       }
       const candidate = executeSpec(spec, repo);
-      if (/^(?:\s*(?:#|ℹ)\s*skipped\s+[1-9]\d*\b|ok\s+\d+.*#\s*SKIP\b|.*#\s*SKIP\b)/im.test(commandText(candidate))) {
+      if (/^(?:\s*(?:#|â„¹)\s*skipped\s+[1-9]\d*\b|ok\s+\d+.*#\s*SKIP\b|.*#\s*SKIP\b)/im.test(commandText(candidate))) {
         results.push({id:spec.id,file:spec.file,status:"BLOCKED",stage:"candidate",cause:"skipped_tests"});
         continue;
       }
@@ -795,7 +800,7 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
         const normalized = commandText(value).replaceAll(directory, "<checkout>")
           .replaceAll(directory.replaceAll("\\", "/"), "<checkout>").replace(/\\/g, "/")
           .replace(/Node\.js v\d+\.\d+\.\d+/g, "Node.js <version>")
-          .split(/\r?\n/).filter(line => !/^\s*(?:#|ℹ)\s*duration_ms\b/.test(line) && !/^\s*duration_ms:/.test(line)).join("\n").trim();
+          .split(/\r?\n/).filter(line => !/^\s*(?:#|â„¹)\s*duration_ms\b/.test(line) && !/^\s*duration_ms:/.test(line)).join("\n").trim();
         const knownLegacyTypeError =
           (spec.id === "mensageiro:gerente" && /TypeError: mensageiro\.tratarMensagemGrupoGerente is not a function/.test(normalized)) ||
           (spec.id === "mensageiro:comandos" && /TypeError: mensageiro\.tratarMensagemGrupoComando is not a function/.test(normalized));
@@ -890,7 +895,7 @@ function main() {
       "  node scripts/guardian-v1.cjs prepare --base SHA --source SHA [--release-mode full_image] [--format json|value|mode|full-image-changes]",
       "  node scripts/guardian-v1.cjs validate --base SHA --source SHA [--release-mode full_image] [--report FILE]",
       "  node scripts/guardian-v1.cjs full-image-dockerfile --base SHA --source SHA --base-tag TAG",
-      "Publicação continua exclusiva do workflow manual deploy-backend-vps.yml."
+      "PublicaÃ§Ã£o continua exclusiva do workflow manual deploy-backend-vps.yml."
     ].join("\n"));
     return;
   }
