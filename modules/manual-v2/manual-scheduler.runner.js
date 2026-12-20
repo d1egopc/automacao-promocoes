@@ -10,6 +10,7 @@ const {
   registrarTentativaDespachoAutomatico
 } = require("./manual-auto-dispatch");
 const { processarListasCliente } = require("./ofertas-v2-listas");
+const { getEnginePool } = require("../engine/database");
 
 const INTERVALO_PADRAO_MS = 60 * 1000;
 const INTERVALO_MINIMO_MS = 30 * 1000;
@@ -113,14 +114,24 @@ async function rodarCicloManualV2Scheduler(deps = {}) {
     }
 
     // Listas compartilham este mesmo ciclo do Manual V2; não há segundo timer.
-    const resultadosListas = await Promise.all(clientesBase.map(async (clienteId) => {
+    const processarListas = async (clienteId) => {
       try {
-        return { clienteId, resultados: await (deps.processarListasCliente || processarListasCliente)(clienteId, deps) };
+        return { clienteId, resultados: await (deps.processarListasCliente || processarListasCliente)(clienteId, { ...deps, intervalMs: intervaloManualV2Ms(deps.intervalMs) }) };
       } catch (e) {
         logar(deps, "listas_erro_fail_open", { clienteId, motivo: texto(e?.codigo || "listas_indisponiveis") });
         return { clienteId, erro: texto(e?.codigo || "listas_indisponiveis") };
       }
-    }));
+    };
+    const pool = getEnginePool();
+    const capacidade = Number(pool?.options?.max || 0);
+    // A execução mantém um advisory por workspace. Reservar a maior parte
+    // do pool para mutações, coordenador de transporte e demais fluxos.
+    const concorrencia = pool ? Math.max(1, Math.floor(capacidade / 3)) : Math.max(1, clientesBase.length);
+    const resultadosListas = [];
+    for (let i = 0; i < clientesBase.length; i += concorrencia) {
+      const lote = clientesBase.slice(i, i + concorrencia);
+      resultadosListas.push(...await Promise.all(lote.map(processarListas)));
+    }
 
     const clientes = listarClientesComAgendadas({ ...deps, clientes: clientesBase });
     const totalAgendadas = clientes.reduce((total, item) => total + item.totalAgendadas, 0);

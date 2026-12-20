@@ -390,14 +390,14 @@ function criarRotasManualV2(deps = {}) {
     }
   });
   router.get("/listas", (req, res) => responderOfertasV2(req, res, (id) => ({ listas: listasV2.listarListas(id) })));
-  router.post("/listas", (req, res) => responderOfertasV2(req, res, (id) => ({ lista: listasV2.criarLista(id, req.body?.nome) })));
+  router.post("/listas", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.criarLista(id, req.body?.nome) }))));
   router.post("/listas/:id/duplicar", (req, res) => responderOfertasV2(req, res,
-    (id) => ({ lista: listasV2.duplicarLista(id, req.params.id) })));
-  router.put("/listas/:id", (req, res) => responderOfertasV2(req, res, (id) => ({ lista: listasV2.renomearLista(id, req.params.id, req.body?.nome) })));
-  router.delete("/listas/:id", (req, res) => responderOfertasV2(req, res, (id) => listasV2.excluirLista(id, req.params.id)));
-  router.delete("/listas/:id/itens", (req, res) => responderOfertasV2(req, res, (id) => ({ lista: listasV2.esvaziarLista(id, req.params.id) })));
-  router.delete("/listas/:id/itens/:itemId", (req, res) => responderOfertasV2(req, res, (id) => ({ lista: listasV2.removerItem(id, req.params.id, req.params.itemId) })));
-  router.post("/listas/:id/itens", (req, res) => responderOfertasV2(req, res, async (id) => ({ lista: await listasV2.adicionarItem(
+    (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.duplicarLista(id, req.params.id) }))));
+  router.put("/listas/:id", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.renomearLista(id, req.params.id, req.body?.nome) }))));
+  router.delete("/listas/:id", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => listasV2.excluirLista(id, req.params.id))));
+  router.delete("/listas/:id/itens", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.esvaziarLista(id, req.params.id) }))));
+  router.delete("/listas/:id/itens/:itemId", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.removerItem(id, req.params.id, req.params.itemId) }))));
+  router.post("/listas/:id/itens", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, async () => ({ lista: await listasV2.adicionarItem(
     id, req.params.id, { origem: req.body?.origem, ofertaId: req.body?.ofertaId, oferta: req.body?.oferta }, {
       getIntegracaoCliente: deps.getIntegracaoCliente,
       gerarLinkAfiliadoCliente: deps.gerarLinkAfiliadoCliente,
@@ -405,7 +405,7 @@ function criarRotasManualV2(deps = {}) {
       expandirShortlinkShopee: deps.expandirShortlinkShopee,
       fetch: deps.fetch
     }
-  ) })));
+  ) }))));
   router.post("/listas/:id/play", (req, res) => responderOfertasV2(req, res, async (id) => {
     const dependencias = {
       ...depsDestinos(req, id),
@@ -417,12 +417,20 @@ function criarRotasManualV2(deps = {}) {
     };
     const preflight = listasV2.preflightLista(id, req.params.id, req.body?.destinosIds, dependencias);
     const lista = await listasV2.reservarDestinos(
-      id, req.params.id, req.body?.destinosIds, req.body?.intervaloMs, dependencias
+      id, req.params.id, req.body?.destinosIds, req.body?.intervaloMs, dependencias,
+      { cancelarAgendamentoId: req.body?.cancelarAgendamentoId }
     );
     return { lista, preflight };
   }));
-  router.post("/listas/:id/pause", (req, res) => responderOfertasV2(req, res, (id) => ({ lista: listasV2.interromperLista(id, req.params.id, "pausada") })));
-  router.post("/listas/:id/finish", (req, res) => responderOfertasV2(req, res, (id) => ({ lista: listasV2.interromperLista(id, req.params.id, "parada") })));
+  router.post("/listas/:id/agendar", (req, res) => responderOfertasV2(req, res, async (id) => ({
+    lista: await listasV2.agendarLista(id, req.params.id, req.body?.destinosIds,
+      req.body?.intervaloMs, req.body?.inicioEm, { ...depsDestinos(req, id), now: deps.now })
+  })));
+  router.post("/listas/:id/cancelar-agendamento", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({
+    lista: listasV2.cancelarAgendamento(id, req.params.id, req.body?.agendamentoId)
+  }))));
+  router.post("/listas/:id/pause", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.interromperLista(id, req.params.id, "pausada") }))));
+  router.post("/listas/:id/finish", (req, res) => responderOfertasV2(req, res, (id) => listasV2.comMutacaoListas(id, () => ({ lista: listasV2.interromperLista(id, req.params.id, "parada") }))));
 
   router.get("/destinos", async (req, res) => {
     try {
