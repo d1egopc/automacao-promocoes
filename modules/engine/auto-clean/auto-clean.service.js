@@ -2797,7 +2797,7 @@ const agendarAutoCleanRecorrente = createRecurringLane({
       ? await scopedRawAdmin.run({ pool: getEnginePool() }) : null;
     const media = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE === "approved" &&
       String(process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPES || "").trim()
-      ? await runMediaPhysicalBatch({ dataDir: DEFAULT_DATA_DIR, execute: true,
+      ? await runMediaPhysicalBatch({ dataDir: DEFAULT_DATA_DIR, execute: true, repairMissingQueueProjection: true,
         maxTargetsPerRun: 4, microBatchSize: 2, maxDelete: 4, maxDurationMs: 2000 }) : null;
     const postgres = released(DB_RELEASE)
       ? await executarAutoCleanPostgresRecorrenteSeguro()

@@ -13,7 +13,8 @@ const {
 const {
   FILA_GC_REFERENCES_ARQUIVO,
   projecaoCobreFilaViva,
-  coberturaCheckpointValida
+  coberturaCheckpointValida,
+  bootstrapReferenciasFilaViva
 } = require("../../fila/fila-gc-references");
 
 // Older indexes did not actually retain social media keys. Require a rebuild.
@@ -701,7 +702,56 @@ async function buildOrLoadReferenceIndex(options = {}) {
   const buildingFile = path.join(directory, BUILDING_FILE);
   const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi);
   const persisted = await readSmallJson(buildingFile, workspaceId, validateBuilding, fsApi);
-  const discovery = await discoverSources({ dataDir, workspaceId, nowMs, fsApi });
+  let discovery = await discoverSources({ dataDir, workspaceId, nowMs, fsApi });
+  // Workspaces without a commercial round may never load their VIVA file.
+  // Repair only its derived projection using the existing queue producer.
+  // Keep this opt-in on the existing recurring lane, not on read-only callers.
+  if (options.repairMissingQueueProjection === true && fsApi === fs.promises &&
+      process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS === "approved" &&
+      [REASON.COMPACT_SOURCE_MISSING, REASON.COMPACT_SOURCE_TOO_LARGE].includes(discovery.error?.reasonCode) &&
+      [FILA_GC_REFERENCES_ARQUIVO, "fila-projecao-leve.json"].includes(discovery.error.file) && clock() - started < maxDurationMs &&
+      dataDir === path.resolve(process.env.DATA_DIR || "/data")) {
+    const clientDirectory = path.join(dataDir, "clientes", workspaceId);
+    const stat = await fsApi.lstat(clientDirectory).catch(() => null);
+    if (stat?.isDirectory() && !stat.isSymbolicLink() && await fsApi.realpath(clientDirectory) === clientDirectory) {
+      const { getClienteJsonPath, writeClienteJson } = require("../../../utils/storage");
+      if (discovery.error.file === "fila-projecao-leve.json") {
+        // Recreate a missing public projection only when the existing queue
+        // is provably empty and no legacy checkpoint needs coverage.
+        const guard = discovery.guards.find(item => item.key === "guard:fila-viva");
+        const hasLegacy = discovery.guards.some(item => item.key !== "guard:fila-viva");
+        const missing = !discovery.sources.some(item => item.key === "compact:projecao");
+        if (missing && !hasLegacy && guard?.size <= 16) {
+          const queueFile = path.join(clientDirectory, "fila-viva.json");
+          const raw = await fsApi.readFile(queueFile, "utf8");
+          const current = await statOptional(queueFile, fsApi);
+          let value;
+          try { value = JSON.parse(raw); } catch { value = null; }
+          if (Array.isArray(value) && value.length === 0 && current.stat &&
+              sameSourceMeta(guard, safeMeta(current.stat, guard.key, guard.kind, guard.source, queueFile))) {
+            const { projetarFilaLeve } = require("../../fila/fila-v2-shadow");
+            const projected = projetarFilaLeve([], { clienteId: workspaceId, agora: nowMs });
+            const destination = path.join(clientDirectory, "fila-projecao-leve.json");
+            // Publish the fully written projection without replacing a file
+            // produced concurrently by the normal queue publisher.
+            const temporary = `${destination}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+            try {
+              await fsApi.writeFile(temporary, JSON.stringify(projected), { flag: "wx" });
+              await fsApi.link(temporary, destination);
+            } catch (error) { if (error.code !== "EEXIST") throw error; }
+            finally { await fsApi.unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; }); }
+          }
+        }
+      }
+      const repaired = await bootstrapReferenciasFilaViva(workspaceId, {
+        fs, maxReadBytes: MAX_QUEUE_PROJECTION_BYTES,
+        getClienteJsonPath, writeClienteJson: (client, file, document) =>
+          Buffer.byteLength(JSON.stringify(document)) <= MAX_QUEUE_PROJECTION_BYTES && writeClienteJson(client, file, document),
+        logger
+      });
+      if (repaired.ok) discovery = await discoverSources({ dataDir, workspaceId, nowMs, fsApi });
+    }
+  }
   if (discovery.error) {
     return { complete: false, refs: new Map(), ...discovery.error,
       generation: persisted.ok ? persisted.value.generation : "", sourceSnapshot: discovery.snapshot,

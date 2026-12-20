@@ -13,7 +13,7 @@ const { writeClienteJson, readClienteJson, getClienteJsonPath } = require("../ut
 if (previousDataDir === undefined) delete process.env.DATA_DIR;
 else process.env.DATA_DIR = previousDataDir;
 
-test("only the light queue projection omits whitespace while preserving every value", () => {
+test("queue reference projections omit whitespace while preserving every value", () => {
   try {
     const workspace = "user_projection_fixture";
     const attributes = Object.fromEntries(Array.from({ length: 50 }, (_, j) => [`k${j}`, "v".repeat(10)]));
@@ -32,6 +32,11 @@ test("only the light queue projection omits whitespace while preserving every va
     assert.equal(content, JSON.stringify(expected));
     assert.ok(fs.statSync(projectionFile).size < 4 * 1024 * 1024);
     assert.deepEqual(readClienteJson(workspace, "fila-projecao-leve.json"), expected);
+
+    const refs = {versao:1,hashes:["b".repeat(64)],totalRefs:1};
+    writeClienteJson(workspace, "fila-gc-references.json", refs);
+    assert.equal(fs.readFileSync(getClienteJsonPath(workspace, "fila-gc-references.json"), "utf8"),
+      JSON.stringify({...refs,clienteId:workspace}));
 
     writeClienteJson(workspace, "fila-historico.json", { itens: [{ id: 1 }] });
     const history = fs.readFileSync(getClienteJsonPath(workspace, "fila-historico.json"), "utf8");

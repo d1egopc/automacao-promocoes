@@ -203,6 +203,9 @@ function bootstrapReferenciasFilaViva(clienteId, deps = {}) {
     }
     let resultado;
     try {
+      if (!Array.isArray(deps.entradas) && Number.isFinite(deps.maxReadBytes) && guard.size > deps.maxReadBytes) {
+        return { ok: false, motivo: "gc_references_bootstrap_read_budget" };
+      }
       const conteudo = Array.isArray(deps.entradas)
         ? ""
         : await fsImpl.promises.readFile(filaPath, "utf8");

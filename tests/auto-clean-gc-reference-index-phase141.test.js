@@ -270,6 +270,16 @@ async function main() {
   await testLegacyLightProjectionStaleRemainsBlockedWithoutCheckpoint();
   await testLegacyBuildingMigratesWithoutRestart();
   await testManyItemsRemainCompleteWithoutBudgetIncrease();
+  const bounded = fixture("user_gc_repair_budget");
+  try {
+    queue(bounded, [{ imagem: render(bounded, H1) }]);
+    const refused = await bootstrapReferenciasFilaViva(bounded.workspace, { ...bounded.deps, maxReadBytes: 1 });
+    assert.strictEqual(refused.ok, false);
+    assert.strictEqual(refused.motivo, "gc_references_bootstrap_read_budget");
+    assert.ok(!fs.existsSync(projection(bounded)));
+    assert.strictEqual((await bootstrapReferenciasFilaViva(bounded.workspace, { ...bounded.deps, maxReadBytes: 4096 })).ok, true);
+    assert.ok((await build(bounded)).refs.has(H1));
+  } finally { await cleanup(bounded); }
   console.log("AUTO_CLEAN_GC_REFERENCE_INDEX_PHASE141_TESTS_PASS");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

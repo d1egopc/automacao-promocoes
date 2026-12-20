@@ -362,7 +362,7 @@ function writeJsonFileAtomic(file, dados, opcoes = {}) {
   const inicioStringify = process.hrtime.bigint();
   // The GC reference index has a strict 4 MiB checkpoint limit. Keep every
   // value, but omit presentation whitespace only for its compact projection.
-  const conteudo = path.basename(file) === "fila-projecao-leve.json"
+  const conteudo = ["fila-projecao-leve.json", "fila-gc-references.json"].includes(path.basename(file))
     ? JSON.stringify(dados)
     : JSON.stringify(dados, null, 2);
   const stringifyMs = Math.round(perfStorageMs(inicioStringify));

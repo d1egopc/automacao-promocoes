@@ -28,6 +28,7 @@ test("Magalu shared: bounded PostgreSQL reader rejects incomplete results withou
     const commands=[];
     const pool={connect:async()=>({query:async(sql)=>{const text=typeof sql==='string'?sql:sql.text;commands.push(text);return {rows:text.startsWith('WITH')?rows:[]};},release(){}})};
     const result=await referenciasMagaluWorkerPostgres({pool});assert.equal(result.complete,complete);
+    if(rows.length>200)assert.equal(result.reasonCode,"GC_MAGALU_SHARED_REFERENCE_BUDGET");
     assert.equal(commands[0],'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     assert(commands.some(s=>s==='ROLLBACK'));assert(!JSON.stringify(result).includes(url));
   }

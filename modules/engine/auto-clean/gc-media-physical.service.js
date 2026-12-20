@@ -151,7 +151,8 @@ async function loadReferences(target, options) {
   const builder = options.referenceIndexBuilder || buildOrLoadReferenceIndex;
   const common = { dataDir: options.dataDir, nowMs: options.nowMs, fsApi: options.fsApi,
     maxBytesPerRun: options.maxReferenceBytes, maxDurationMs: options.maxReferenceDurationMs,
-    maxIndexAgeMs: options.maxIndexAgeMs, logger: options.logger };
+    maxIndexAgeMs: options.maxIndexAgeMs, logger: options.logger,
+    repairMissingQueueProjection: options.repairMissingQueueProjection === true };
   if (target.kind === "identity" || target.kind === "worker-source") {
     const index = await builder({ ...common, workspaceId: target.workspace });
     const owners=String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS||"").split(",").map(v=>v.trim());
@@ -166,8 +167,10 @@ async function loadReferences(target, options) {
         referenceOwnerId:target.workspace,nowMs:options.nowMs,fsApi:options.fsApi,
         maxBytes:Math.max(1,16*1024*1024-bytes)});
       bytes+=shared.bytesRead||0;
-      if (!shared.complete || bytes>=16*1024*1024 || Date.now()-started>MAX_DURATION_MS)
-        return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+      if (!shared.complete)
+        return {complete:false,refs:new Map(),reasonCode:shared.reasonCode || "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+      if (bytes>=16*1024*1024 || Date.now()-started>MAX_DURATION_MS)
+        return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
       for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
     }
     const remaining=MAX_DURATION_MS-(Date.now()-started)-200;
@@ -556,7 +559,8 @@ async function runMediaPhysicalBatchInternal(options = {}) {
   const scopedOnly = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE === "approved" &&
     !released(MEDIA_RELEASE);
   const targets = (await listTargets(dataDir, fsApi))
-    .filter(target => !scopedOnly || scopedRelease(target) || target.kind === "worker-source");
+    .filter(target => !scopedOnly || scopedRelease(target) || target.kind === "worker-source" ||
+      options.repairMissingQueueProjection === true);
   const state = await loadState(dataDir, fsApi);
   const targetIds = selecionarRoundRobin(targets.map(item => item.id), state.lastTarget, maxTargets).selecionados;
   const summaries = [];
@@ -573,7 +577,9 @@ async function runMediaPhysicalBatchInternal(options = {}) {
     }
     const remainingTime = Math.max(50, maxDurationMs - (Date.now() - started));
     const remainingDeletes = maxDelete - (scopedOnly ? quarantined : removed + quarantined);
+    const target = targets.find(item => item.id === targetId);
     const result = await runMediaPhysical({ ...options, dataDir, fsApi, targetId,
+      execute: scopedOnly && !scopedRelease(target) ? false : options.execute,
       maxDelete: Math.min(microBatchSize, remainingDeletes), maxDurationMs: remainingTime });
     summaries.push(result);
     removed += Number(result.removed || 0);

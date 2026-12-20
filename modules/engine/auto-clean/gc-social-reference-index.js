@@ -84,7 +84,8 @@ async function referenciasMagaluWorkerPostgres({ pool, timeoutMs = 1500 } = {}) 
       CASE WHEN octet_length(body)<=131072 THEN ARRAY(
         SELECT m[1] FROM regexp_matches(body,$2,'g') m LIMIT 17
       ) ELSE ARRAY[]::text[] END AS urls FROM consumers`, [TERMINAL, 'https://[^[:space:]"<>\\\\]+']);
-    if (!Array.isArray(result.rows) || result.rows.length>200) throw Error("coverage");
+    if (!Array.isArray(result.rows)) throw Object.assign(Error("coverage"),{code:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"});
+    if (result.rows.length>200) throw Object.assign(Error("coverage"),{code:"GC_MAGALU_SHARED_REFERENCE_BUDGET"});
     let bytes=0;
     for (const row of result.rows) {
       if (row.too_large || !Array.isArray(row.urls) || row.urls.length>16) throw Error("coverage");
@@ -99,8 +100,9 @@ async function referenciasMagaluWorkerPostgres({ pool, timeoutMs = 1500 } = {}) 
     }
     await client.query("COMMIT");
     return { complete:true, refs, reasonCode:"" };
-  } catch (_) {
-    return { complete:false, refs:new Set(), reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE" };
+  } catch (error) {
+    return { complete:false, refs:new Set(), reasonCode:error?.code === "GC_MAGALU_SHARED_REFERENCE_BUDGET"
+      ? error.code : "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE" };
   } finally {
     clearTimeout(timer);
     if (client) {
