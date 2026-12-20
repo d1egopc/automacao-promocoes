@@ -158,7 +158,7 @@ async function testStaleCrashAndWriterCatchUp() {
       const value = await fs.promises.readFile(file, ...args);
       if (!queueChanged && path.basename(file) === "fila-viva.json") {
         queueChanged = true;
-        queue(f, [{ imagem: render(f, H2) }]);
+        queue(f, [{ imagem: render(f, H1), revisao: "concorrente" }]);
       }
       return value;
     };
