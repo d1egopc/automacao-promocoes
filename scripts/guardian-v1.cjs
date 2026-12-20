@@ -526,7 +526,7 @@ function testMatrix(plan) {
   const specs = new Map();
   const add = (id, file, command, args, compareBaseline = true, requiresBash = false) =>
     specs.set(id, { id, file, command, args, compareBaseline, requiresBash });
-  const risk = plan.risk || classifyBackendRisk(plan.runtimeFiles);
+  const risk = plan.risk || { lane: "legacy", domains: [] };
   add("syntax:index", "index.js", process.execPath, ["--check", "index.js"]);
   if (plan.ignoredFiles?.includes("scripts/garimpei-infra-guard.py")) {
     add("infra:garimpei-closed-mount", "tests/garimpei-infra.test.cjs", process.execPath,

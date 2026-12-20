@@ -86,6 +86,16 @@ function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
           /^[a-f0-9]{64}$/.test(test.candidateFingerprint||"") && test.candidateFingerprint===test.baselineFingerprint)))))
     fail("ci_guardian_report_denied");
   const now=Date.now(), artifact=(image,ref)=>({digest:image,imageId:image,ref});
+  const nativeGuardian = e.fastShip?.version === 2 ? {
+    result: report.result, format: "compact-v1",
+    tests: report.tests.map(({ id, status, critical, testFileSha256, candidateFingerprint }) =>
+      [id, critical ? 1 : 0, Buffer.from(testFileSha256, "hex").toString("base64url"),
+        ...(status === "BASELINE_DEBT" ? [Buffer.from(candidateFingerprint, "hex").toString("base64url")] : [])])
+  } : {
+    result: report.result,
+    tests: report.tests.map(({id,status,critical,testFileSha256,candidateFingerprint,baselineFingerprint}) =>
+      ({id,status,critical,testFileSha256,...(status==="BASELINE_DEBT"?{candidateFingerprint,baselineFingerprint}:{})}))
+  };
   const release={version:1,id:e.id,sourceSha:e.sourceSha,baseSha:e.baseSha,
     purpose:"approved-backend-release",profile:"maintenance-v1",approvedAt:new Date(now).toISOString(),
     expiresAt:new Date(now+3600000).toISOString(),runtimeFiles:e.runtimeFiles,
@@ -93,10 +103,7 @@ function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
     gates:{sourceSha:e.sourceSha,baseDigest:e.baseImage,candidateDigest:e.candidateImage,runId:e.runId,runtimeDiffVerified:true},
     ci:{runAttempt:e.runAttempt,imageEvidenceSha256:H(evidenceBytes),reportSha256:H(reportBytes),
       ...(e.closedBuildProfile ? {closedBuildProfile:e.closedBuildProfile} : {}),
-      nativeGuardian:{result:report.result,format:"compact-v1",
-        tests:report.tests.map(({id,status,critical,testFileSha256,candidateFingerprint})=>
-          [id, critical ? 1 : 0, Buffer.from(testFileSha256,"hex").toString("base64url"),
-            ...(status === "BASELINE_DEBT" ? [Buffer.from(candidateFingerprint,"hex").toString("base64url")] : [])])}}};
+      nativeGuardian}};
   fs.writeFileSync(payloadPath,JSON.stringify(release)+"\n",{flag:"wx",mode:0o600});
   return sign(payloadPath,envelopePath);
 }
