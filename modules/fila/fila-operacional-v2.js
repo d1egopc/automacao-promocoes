@@ -30,7 +30,7 @@ const manifestStateRepository = require("./fila-manifest-state.repository");
 const filaThumbnailService = require("./fila-thumbnail.service");
 const vivaProofTelemetry = require("./viva-proof-telemetry");
 const { publicarReferenciasFilaViva, bootstrapReferenciasFilaViva,
-  hashesFilaViva, checksumCoberturaCheckpoint } = require("./fila-gc-references");
+  hashesFilaViva, checksumCoberturaCheckpoint, coletarReferenciasFila, referenciasCompartilhadasValidas } = require("./fila-gc-references");
 const terminalIndexShadow = require("./terminal-index-shadow");
 const terminalIndexAuthority = require("./terminal-index-authority");
 const mutationIntent = require("./viva-mutation-intent");
@@ -566,6 +566,7 @@ async function reconstruirProjecaoLeveAposCheckpoint(clienteId = "admin", params
   let filaPublicada;
   let projecaoPreparada;
   let hashes;
+  let sharedRefs;
   if (params.checkpointSnapshot) {
     const snapshot = params.checkpointSnapshot;
     if (snapshot.contentHash !== proof.contentHash ||
@@ -574,6 +575,7 @@ async function reconstruirProjecaoLeveAposCheckpoint(clienteId = "admin", params
         !Array.isArray(snapshot.projecao?.itens) ||
         snapshot.projecao.total !== snapshot.projecao.itens.length ||
         !Array.isArray(snapshot.hashes) ||
+        (snapshot.sharedRefs !== undefined && !referenciasCompartilhadasValidas(snapshot.sharedRefs)) ||
         snapshot.hashes.some((hash, index) => !/^[a-f0-9]{32,64}$/.test(hash) ||
           (index > 0 && snapshot.hashes[index - 1] >= hash))) {
       projectionReadyProjecaoLeve.set(cliente, false);
@@ -581,6 +583,7 @@ async function reconstruirProjecaoLeveAposCheckpoint(clienteId = "admin", params
     }
     projecaoPreparada = snapshot.projecao;
     hashes = snapshot.hashes;
+    sharedRefs = snapshot.sharedRefs;
   } else {
     // Recovery path only: the regular checkpoint supplies the compact worker snapshot.
     try {
@@ -605,7 +608,7 @@ async function reconstruirProjecaoLeveAposCheckpoint(clienteId = "admin", params
     if (!projecaoPreparada) {
       const viva = lerItensFilaVivaParaProjecaoLeve(cliente, { ...deps, agora });
       if (viva.ok !== true) throw new Error("fila_viva_ilegivel");
-      hashes = hashesFilaViva(filaPublicada, cliente);
+      ({ hashes, sharedRefs } = coletarReferenciasFila(filaPublicada, cliente));
       const cobertura = new Set(hashes);
       if (hashesFilaViva(viva.itens, cliente).some(hash => !cobertura.has(hash))) {
         throw new Error("checkpoint_nao_cobre_fila_viva");
@@ -627,7 +630,8 @@ async function reconstruirProjecaoLeveAposCheckpoint(clienteId = "admin", params
       size: proof.size, mtimeMs: proof.mtimeMs, contentHash: proof.contentHash,
       identity: assinaturaLegadoAntes.dev && assinaturaLegadoAntes.ino
         ? `${assinaturaLegadoAntes.dev}:${assinaturaLegadoAntes.ino}` : "" },
-    hashes
+    hashes,
+    ...(sharedRefs === undefined ? {} : { sharedRefs })
   };
   coverage.checksum = checksumCoberturaCheckpoint(coverage);
   const bootstrap = bootstrapProjecaoLeveCliente(cliente, {

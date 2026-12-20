@@ -162,16 +162,34 @@ async function loadReferences(target, options) {
     const started=Date.now(), refs=new Map(index.refs), clients=await listDirs(path.join(options.dataDir,"clientes"),options.fsApi);
     if (clients.length>64) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     let bytes=0;
+    const limit = 16 * 1024 * 1024;
+    const ownerPrefix = `identity:${target.workspace.toLowerCase()}/`;
     for (const workspaceId of clients) {
+      const remaining = limit - bytes;
+      const remainingMs = MAX_DURATION_MS - (Date.now() - started);
+      if (remaining <= 0 || remainingMs <= 200) {
+        return { complete: false, refs: new Map(), reasonCode: "GC_MAGALU_SHARED_REFERENCE_BUDGET" };
+      }
+      const peer = workspaceId === target.workspace ? index : await builder({ ...common, workspaceId,
+        maxBytesPerRun: Math.min(common.maxBytesPerRun || remaining, remaining),
+        maxDiscoveryBytesPerRun: remaining,
+        maxDurationMs: Math.min(common.maxDurationMs || remainingMs, remainingMs - 200) });
+      const coverage = peer?.complete ? peer.coveredSharedQueues || [] : [];
+      bytes += (peer?.bytesProcessed || 0) + (peer?.discoveryBytesProcessed || 0);
+      if (bytes >= limit) return { complete: false, refs: new Map(), reasonCode: "GC_MAGALU_SHARED_REFERENCE_BUDGET" };
       const shared=await inventariarReferenciasVivas({dataDir:options.dataDir,workspaceId,
         referenceOwnerId:target.workspace,nowMs:options.nowMs,fsApi:options.fsApi,
-        maxBytes:Math.max(1,16*1024*1024-bytes)});
+        maxBytes:limit-bytes,coveredSharedQueues:coverage});
       bytes+=shared.bytesRead||0;
       if (!shared.complete)
         return {complete:false,refs:new Map(),reasonCode:shared.reasonCode || "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
-      if (bytes>=16*1024*1024 || Date.now()-started>MAX_DURATION_MS)
+      if (bytes>=limit || Date.now()-started>MAX_DURATION_MS)
         return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
       for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
+      if (coverage.length) for (const [key, sources] of peer.refs) {
+        const hash = key.startsWith(ownerPrefix) ? key.slice(ownerPrefix.length) : key.startsWith("magalu:") ? key.slice(7) : "";
+        if (hash) refs.set(hash, new Set([...(refs.get(hash)||[]), ...sources]));
+      }
     }
     const remaining=MAX_DURATION_MS-(Date.now()-started)-200;
     if(remaining<=0)return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
@@ -205,7 +223,7 @@ async function loadReferences(target, options) {
     if (remaining <= 0 || Date.now() - started >= MAX_DURATION_MS) return {
       complete: false, refs: new Map(), reasonCode: "GC_SOCIAL_REFERENCE_BUDGET" };
     const direct = await inventariarReferenciasVivas({ dataDir: options.dataDir, workspaceId,
-      nowMs: options.nowMs, fsApi: options.fsApi, maxBytes: remaining });
+      nowMs: options.nowMs, fsApi: options.fsApi, maxBytes: remaining, coveredSharedQueues: index.coveredSharedQueues });
     directBytes += direct.bytesRead || 0;
     if (!direct.complete || Date.now() - started >= MAX_DURATION_MS) return {
       complete: false, refs: new Map(), reasonCode: direct.reasonCode || "GC_SOCIAL_REFERENCE_BUDGET" };

@@ -6,6 +6,8 @@ const crypto = require("crypto");
 const {
   hashRenderEmValor,
   chavesMidiaSocialEmValor,
+  chavesRenderCompartilhadoEmValor,
+  chavesFonteMagaluEmValor,
   selecionarConteudoVivo,
   REFERENCE_REASON,
   oportunidadesSociaisValidas
@@ -17,8 +19,8 @@ const {
   bootstrapReferenciasFilaViva
 } = require("../../fila/fila-gc-references");
 
-// Older indexes did not actually retain social media keys. Require a rebuild.
-const SCHEMA_VERSION = 4;
+// Older indexes did not retain all cross-workspace reference keys.
+const SCHEMA_VERSION = 5;
 const INDEX_ROOT = path.join("auto-clean", "gc-references");
 const CURRENT_FILE = "current.json";
 const BUILDING_FILE = "building.json";
@@ -94,7 +96,7 @@ async function statOptional(file, fsApi) {
 
 function snapshotComparable(discovery) {
   return [...discovery.guards, ...discovery.sources]
-    .map(item => ({ key: item.key, size: item.size, mtimeMs: item.mtimeMs }))
+    .map(item => ({ key: item.key, size: item.size, mtimeMs: item.mtimeMs, identity: item.identity }))
     .sort((a, b) => a.key.localeCompare(b.key));
 }
 
@@ -177,13 +179,15 @@ function jsonlExpiredFromWindow(key = "", discovery = {}) {
   return currentDates.length > 0 && date < currentDates[0];
 }
 
-async function discoverSources({ dataDir, workspaceId, nowMs, fsApi, validatedQueueProjection = null }) {
+async function discoverSources({ dataDir, workspaceId, nowMs, fsApi, validatedQueueProjection = null,
+  validatedCheckpoint = null, allowHistorySource = false }) {
   const root = path.join(dataDir, "clientes", workspaceId);
   const guards = [];
   const sources = [];
   let discoveryError = null;
   let bytesRead = 0;
   let validatedQueueProjectionNext = null;
+  let validatedCheckpointNext = null;
 
   const guardFiles = [
     ["guard:fila", "fila.json"],
@@ -239,41 +243,65 @@ async function discoverSources({ dataDir, workspaceId, nowMs, fsApi, validatedQu
   }
 
   const projection = sources.find(item => item.key === "compact:projecao");
+  const legacyQueue = legacyGuards.find(item => item.key === "guard:fila");
+  const legacyHistory = legacyGuards.find(item => item.key === "guard:historico");
   if (legacyGuards.length && !projection) {
-    discoveryError ||= { reasonCode: REASON.COMPACT_SOURCE_MISSING, source: "fila", file: "fila-projecao-leve.json" };
+    if (allowHistorySource && !legacyQueue && legacyHistory && legacyHistory.size <= MAX_QUEUE_PROJECTION_BYTES) {
+      // Some idle workspaces only have legacy history. Index its real content
+      // and validate the VIVA guard independently, without fabricating a queue.
+      sources.push({ ...legacyHistory, key: "legacy:historico", kind: "array",
+        source: "historico", absolutePath: path.join(root, legacyHistory.file) });
+    } else {
+      discoveryError ||= { reasonCode: REASON.COMPACT_SOURCE_MISSING, source: "fila", file: "fila-projecao-leve.json" };
+    }
   }
   if (projection) {
     const newestGuard = legacyGuards.reduce((max, item) => Math.max(max, item.mtimeMs), 0);
     if (newestGuard > projection.mtimeMs) {
       discoveryError ||= { reasonCode: REASON.COMPACT_SOURCE_STALE, source: "fila", file: projection.file };
     }
-    if (projection.size > checkpointProjectionLimit()) {
+    if (projection.size > (legacyQueue ? checkpointProjectionLimit() : MAX_QUEUE_PROJECTION_BYTES)) {
       discoveryError ||= { reasonCode: REASON.COMPACT_SOURCE_TOO_LARGE, source: "fila", file: projection.file };
     }
-    const legacyGuard = legacyGuards.find(item => item.key === "guard:fila");
+    const legacyGuard = legacyQueue;
     projection.requiresCheckpointCoverage = Boolean(legacyGuard);
     if (legacyGuard && !discoveryError) {
       try {
-        const projectionRaw = await fsApi.readFile(projection.absolutePath, "utf8");
-        bytesRead += Buffer.byteLength(projectionRaw, "utf8");
-        const parsed = JSON.parse(projectionRaw);
         const proofFile = path.join(root, "fila.proof.json");
         const proofBefore = await statOptional(proofFile, fsApi);
         if (!proofBefore.stat || Number(proofBefore.stat.size) > 16384) throw new Error("proof_invalid");
-        const proof = JSON.parse(await fsApi.readFile(proofFile, "utf8"));
+        const proofMeta = safeMeta(proofBefore.stat, "guard:fila-proof", "guard", "fila", proofFile);
+        const reusable = validatedCheckpoint && sameSourceMeta(validatedCheckpoint.projection, projection) &&
+          sameSourceMeta(validatedCheckpoint.legacy, legacyGuard) && sameSourceMeta(validatedCheckpoint.proofMeta, proofMeta);
+        let parsed, proof;
+        if (reusable) {
+          ({ parsed, proof } = validatedCheckpoint);
+        } else {
+          const projectionRaw = await fsApi.readFile(projection.absolutePath, "utf8");
+          const proofRaw = await fsApi.readFile(proofFile, "utf8");
+          bytesRead += Buffer.byteLength(projectionRaw, "utf8") + Buffer.byteLength(proofRaw, "utf8");
+          parsed = JSON.parse(projectionRaw);
+          proof = JSON.parse(proofRaw);
+        }
         const proofAfter = await statOptional(proofFile, fsApi);
         const projectionAfter = await statOptional(projection.absolutePath, fsApi);
         const legacyAfter = await statOptional(path.join(root, "fila.json"), fsApi);
         if (!proofAfter.stat || !projectionAfter.stat || !legacyAfter.stat ||
             !sameSourceMeta(projection, safeMeta(projectionAfter.stat, projection.key, projection.kind, projection.source, projection.absolutePath)) ||
             !sameSourceMeta(legacyGuard, safeMeta(legacyAfter.stat, legacyGuard.key, legacyGuard.kind, legacyGuard.source, path.join(root, "fila.json"))) ||
-            !sameSourceMeta(safeMeta(proofBefore.stat, "proof", "guard", "fila", proofFile),
-              safeMeta(proofAfter.stat, "proof", "guard", "fila", proofFile)) ||
+            !sameSourceMeta(proofMeta, safeMeta(proofAfter.stat, proofMeta.key, "guard", "fila", proofFile)) ||
+            parsed?.versao !== 1 || parsed?.clienteId !== workspaceId || !Array.isArray(parsed.itens) ||
             parsed?.total !== parsed?.itens?.length ||
             !coberturaCheckpointValida(parsed?.gcCoverage, workspaceId, proof, legacyGuard)) {
           throw new Error("coverage_invalid");
         }
         projection.prevalidatedCoverage = parsed.gcCoverage;
+        // Only share the parsed checkpoint when it attests the new coverage.
+        // Existing projections retain the historical build accounting.
+        if (Array.isArray(parsed.gcCoverage.sharedRefs)) projection.prevalidatedValue = parsed;
+        validatedCheckpointNext = projection.prevalidatedValue
+          ? { parsed, proof, projection: sourceMeta(projection), legacy: legacyGuard, proofMeta } : null;
+        guards.push(proofMeta);
       } catch {
         discoveryError ||= { reasonCode: REASON.COMPACT_SOURCE_STALE, source: "fila", file: projection.file };
       }
@@ -329,8 +357,15 @@ async function discoverSources({ dataDir, workspaceId, nowMs, fsApi, validatedQu
     }
   }
 
-  return { guards, sources, error: discoveryError, bytesRead,
-    validatedQueueProjection: validatedQueueProjectionNext,
+  const coveredSharedQueues = [];
+  if (!discoveryError) {
+    if (projection?.prevalidatedCoverage && Array.isArray(projection.prevalidatedCoverage.sharedRefs)) {
+      coveredSharedQueues.push("fila.json", "fila-projecao-leve.json");
+    }
+    if (filaGcProjection?.prevalidatedValue && Array.isArray(filaGcProjection.prevalidatedValue.sharedRefs)) coveredSharedQueues.push("fila-viva.json");
+  }
+  return { guards, sources, error: discoveryError, bytesRead, coveredSharedQueues,
+    validatedQueueProjection: validatedQueueProjectionNext, validatedCheckpoint: validatedCheckpointNext,
     snapshot: snapshotComparable({ guards, sources }) };
 }
 
@@ -338,7 +373,7 @@ function validateRefs(refs) {
   if (!refs || typeof refs !== "object" || Array.isArray(refs)) return false;
   return Object.entries(refs).every(([hash, origins]) =>
     (/^[a-f0-9]{32,64}$/.test(hash) ||
-      /^social:[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp|mp4|mov|webm)$/i.test(hash)) && Array.isArray(origins) &&
+      /^(?:magalu:[a-f0-9]{64}|identity:[A-Za-z0-9_-]+\/[a-f0-9]{32,64}|social:[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp|mp4|mov|webm))$/i.test(hash)) && Array.isArray(origins) &&
     origins.every(origin => typeof origin === "string" && origin.length <= 80)
   );
 }
@@ -400,7 +435,8 @@ function addValueRefs(value, workspaceId, source, refs, depth = 0) {
     throw error;
   }
   if (typeof value === "string") {
-    for (const hash of [...hashRenderEmValor(value, workspaceId), ...chavesMidiaSocialEmValor(value)]) {
+    for (const hash of [...hashRenderEmValor(value, workspaceId), ...chavesMidiaSocialEmValor(value),
+      ...chavesRenderCompartilhadoEmValor(value,workspaceId), ...chavesFonteMagaluEmValor(value).map(k=>`magalu:${k}`)]) {
       const origins = new Set(refs[hash] || []);
       origins.add(source);
       refs[hash] = [...origins].sort();
@@ -440,12 +476,13 @@ function liveDocument(parsed, source, file, nowMs, workspaceId) {
 
 async function processJsonSource({ source, workspaceId, nowMs, remainingBytes, maxBytes, fsApi, queueGuard, queueGuardPath }) {
   const prevalidatedQueueProjection = source.kind === "queueRefs" && source.prevalidatedValue;
-  if (!prevalidatedQueueProjection && source.size > remainingBytes) {
+  const coveredProjection = source.kind === "projection" && source.prevalidatedValue;
+  if (!prevalidatedQueueProjection && !coveredProjection && source.size > remainingBytes) {
     return { complete: false, bytes: 0,
       reasonCode: source.size > maxBytes ? REASON.COMPACT_SOURCE_TOO_LARGE : REASON.BUILD_BUDGET };
   }
   let parsed;
-  if (prevalidatedQueueProjection) {
+  if (prevalidatedQueueProjection || coveredProjection) {
     parsed = source.prevalidatedValue;
   } else {
     let content;
@@ -460,7 +497,7 @@ async function processJsonSource({ source, workspaceId, nowMs, remainingBytes, m
       if (!projecaoCobreFilaViva(parsed, workspaceId, queueGuard)) {
         return { complete: false, bytes: source.size, fatal: true, reasonCode: REASON.COMPACT_SOURCE_STALE };
       }
-      for (const hash of parsed.hashes) refs[hash] = [source.source];
+      for (const hash of [...parsed.hashes, ...(parsed.sharedRefs || [])]) refs[hash] = [source.source];
     } else {
       addValueRefs(liveDocument(parsed, source, source.file, nowMs, workspaceId), workspaceId, source.source, refs);
       if (source.kind === "projection") {
@@ -469,7 +506,7 @@ async function processJsonSource({ source, workspaceId, nowMs, remainingBytes, m
           return { complete: false, bytes: source.size, fatal: true, reasonCode: REASON.COMPACT_SOURCE_STALE };
         }
         if (source.prevalidatedCoverage) {
-          for (const hash of parsed.gcCoverage.hashes) refs[hash] = [source.source];
+          for (const hash of [...parsed.gcCoverage.hashes, ...(parsed.gcCoverage.sharedRefs || [])]) refs[hash] = [source.source];
         }
       }
     }
@@ -494,7 +531,7 @@ async function processJsonSource({ source, workspaceId, nowMs, remainingBytes, m
       return { complete: false, bytes: 0, changed: true, reasonCode: REASON.COMPACT_SOURCE_STALE };
     }
   }
-  return { complete: true, bytes: prevalidatedQueueProjection ? 0 : source.size, refs };
+  return { complete: true, bytes: prevalidatedQueueProjection || coveredProjection ? 0 : source.size, refs };
 }
 
 function mergeSourceRefs(target = {}, chunk = {}) {
@@ -702,54 +739,27 @@ async function buildOrLoadReferenceIndex(options = {}) {
   const buildingFile = path.join(directory, BUILDING_FILE);
   const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi);
   const persisted = await readSmallJson(buildingFile, workspaceId, validateBuilding, fsApi);
-  let discovery = await discoverSources({ dataDir, workspaceId, nowMs, fsApi });
+  const allowHistorySource = process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS === "approved";
+  const discoveryOptions = { dataDir, workspaceId, nowMs, fsApi, allowHistorySource };
+  let discovery = await discoverSources(discoveryOptions);
   // Workspaces without a commercial round may never load their VIVA file.
   // Repair only its derived projection using the existing queue producer.
   // Keep this opt-in on the existing recurring lane, not on read-only callers.
-  if (options.repairMissingQueueProjection === true && fsApi === fs.promises &&
-      process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS === "approved" &&
+  if (options.repairMissingQueueProjection === true && fsApi === fs.promises && allowHistorySource &&
       [REASON.COMPACT_SOURCE_MISSING, REASON.COMPACT_SOURCE_TOO_LARGE].includes(discovery.error?.reasonCode) &&
-      [FILA_GC_REFERENCES_ARQUIVO, "fila-projecao-leve.json"].includes(discovery.error.file) && clock() - started < maxDurationMs &&
+      discovery.error.file === FILA_GC_REFERENCES_ARQUIVO && clock() - started < maxDurationMs &&
       dataDir === path.resolve(process.env.DATA_DIR || "/data")) {
     const clientDirectory = path.join(dataDir, "clientes", workspaceId);
     const stat = await fsApi.lstat(clientDirectory).catch(() => null);
     if (stat?.isDirectory() && !stat.isSymbolicLink() && await fsApi.realpath(clientDirectory) === clientDirectory) {
       const { getClienteJsonPath, writeClienteJson } = require("../../../utils/storage");
-      if (discovery.error.file === "fila-projecao-leve.json") {
-        // Recreate a missing public projection only when the existing queue
-        // is provably empty and no legacy checkpoint needs coverage.
-        const guard = discovery.guards.find(item => item.key === "guard:fila-viva");
-        const hasLegacy = discovery.guards.some(item => item.key !== "guard:fila-viva");
-        const missing = !discovery.sources.some(item => item.key === "compact:projecao");
-        if (missing && !hasLegacy && guard?.size <= 16) {
-          const queueFile = path.join(clientDirectory, "fila-viva.json");
-          const raw = await fsApi.readFile(queueFile, "utf8");
-          const current = await statOptional(queueFile, fsApi);
-          let value;
-          try { value = JSON.parse(raw); } catch { value = null; }
-          if (Array.isArray(value) && value.length === 0 && current.stat &&
-              sameSourceMeta(guard, safeMeta(current.stat, guard.key, guard.kind, guard.source, queueFile))) {
-            const { projetarFilaLeve } = require("../../fila/fila-v2-shadow");
-            const projected = projetarFilaLeve([], { clienteId: workspaceId, agora: nowMs });
-            const destination = path.join(clientDirectory, "fila-projecao-leve.json");
-            // Publish the fully written projection without replacing a file
-            // produced concurrently by the normal queue publisher.
-            const temporary = `${destination}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-            try {
-              await fsApi.writeFile(temporary, JSON.stringify(projected), { flag: "wx" });
-              await fsApi.link(temporary, destination);
-            } catch (error) { if (error.code !== "EEXIST") throw error; }
-            finally { await fsApi.unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; }); }
-          }
-        }
-      }
       const repaired = await bootstrapReferenciasFilaViva(workspaceId, {
         fs, maxReadBytes: MAX_QUEUE_PROJECTION_BYTES,
         getClienteJsonPath, writeClienteJson: (client, file, document) =>
           Buffer.byteLength(JSON.stringify(document)) <= MAX_QUEUE_PROJECTION_BYTES && writeClienteJson(client, file, document),
         logger
       });
-      if (repaired.ok) discovery = await discoverSources({ dataDir, workspaceId, nowMs, fsApi });
+      if (repaired.ok) discovery = await discoverSources(discoveryOptions);
     }
   }
   if (discovery.error) {
@@ -775,7 +785,7 @@ async function buildOrLoadReferenceIndex(options = {}) {
         refsCount: Object.keys(current.value.refs).length, bytesProcessed: 0,
         discoveryBytesProcessed: discovery.bytesRead || 0,
         sourcesRead: discovery.validatedQueueProjection ? 1 : 0,
-        reasonCode: "", sourceSnapshot: discovery.snapshot };
+        reasonCode: "", sourceSnapshot: discovery.snapshot, coveredSharedQueues: discovery.coveredSharedQueues };
     }
   }
 
@@ -832,8 +842,8 @@ async function buildOrLoadReferenceIndex(options = {}) {
         queueGuardPath: path.join(dataDir, "clientes", workspaceId, "fila-viva.json") });
     bytesProcessed += result.bytes || 0;
     if (result.dangerous) {
-      const latest = await discoverSources({ dataDir, workspaceId, nowMs, fsApi,
-        validatedQueueProjection: discovery.validatedQueueProjection });
+      const latest = await discoverSources({ ...discoveryOptions,
+        validatedQueueProjection: discovery.validatedQueueProjection, validatedCheckpoint: discovery.validatedCheckpoint });
       discoveryBytesProcessed += latest.bytesRead || 0;
       const restarted = newBuilding(workspaceId, latest.error ? discovery : latest, nowMs);
       await atomicWriteJson(buildingFile, restarted, fsApi);
@@ -887,8 +897,8 @@ async function buildOrLoadReferenceIndex(options = {}) {
     return partial;
   }
 
-  const finalDiscovery = await discoverSources({ dataDir, workspaceId, nowMs, fsApi,
-    validatedQueueProjection: discovery.validatedQueueProjection });
+  const finalDiscovery = await discoverSources({ ...discoveryOptions,
+    validatedQueueProjection: discovery.validatedQueueProjection, validatedCheckpoint: discovery.validatedCheckpoint });
   discoveryBytesProcessed += finalDiscovery.bytesRead || 0;
   if (finalDiscovery.error) {
     await atomicWriteJson(buildingFile, state, fsApi);
@@ -953,7 +963,7 @@ async function buildOrLoadReferenceIndex(options = {}) {
   const completed = { complete: true, refs: refsToMap(state.refs), workspaceId, generation: state.generation,
     refsCount: Object.keys(state.refs).length, bytesProcessed, discoveryBytesProcessed,
     sourcesRead, durationMs: clock() - started,
-    sourceSnapshot: state.sourceSnapshot };
+    sourceSnapshot: state.sourceSnapshot, coveredSharedQueues: finalDiscovery.coveredSharedQueues };
   try {
     logger.log("[GC-REFERENCE-INDEX-READY]", JSON.stringify({ workspace: workspaceId,
       generation: state.generation, refs: completed.refsCount,

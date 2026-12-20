@@ -14,6 +14,8 @@ const {
   REASON
 } = require("../modules/engine/auto-clean/gc-reference-index-builder");
 const { checksumCoberturaCheckpoint } = require("../modules/fila/fila-gc-references");
+const { loadReferences } = require("../modules/engine/auto-clean/gc-media-physical.service");
+const { chavesFonteMagaluEmValor } = require("../modules/engine/auto-clean/gc-reference-index");
 
 const NOW = Date.parse("2026-09-22T12:00:00.000Z");
 const H1 = "1".repeat(64);
@@ -368,6 +370,51 @@ async function testNoDeletionPrimitive() {
   }
 }
 
+async function testSharedReferencesFromActualCheckpoint() {
+  const f = fixture("consumer");
+  const oldOwner = process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+  process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = "worker_owner";
+  try {
+    fs.mkdirSync(path.join(f.dataDir, "clientes", "worker_owner"));
+    const rawQueue = path.join(f.clientDir, "fila.json");
+    const official = "https://a-static.mlcdn.com.br/worker.jpg";
+    const photo = "/social/midia/publica/engine/offer.png";
+    writeJson(rawQueue, [{ official, photo, worker: renderUrl({ workspace: "worker_owner" }, H2),
+      payload: "a".repeat(17 * 1024 * 1024) }]);
+    const projection = writeProjection(f, "");
+    const target = { id: "worker-source:worker_owner", kind: "worker-source", workspace: "worker_owner" };
+    const options = { dataDir: f.dataDir, nowMs: NOW, fsApi: fs.promises, logger: silent,
+      magaluReferenceProvider: async () => ({ complete: true, refs: new Set() }) };
+    assert.equal((await loadReferences(target, options)).reasonCode, "REFERENCE_FILE_TOO_LARGE");
+
+    const document = JSON.parse(fs.readFileSync(projection, "utf8"));
+    const { coletarReferenciasFila } = require("../modules/fila/fila-gc-references");
+    Object.assign(document.gcCoverage, coletarReferenciasFila(JSON.parse(fs.readFileSync(rawQueue)), f.workspace));
+    document.gcCoverage.checksum = checksumCoberturaCheckpoint(document.gcCoverage);
+    writeJson(projection, document);
+    fs.utimesSync(projection, new Date(), new Date(Date.now() + 1000));
+    const noRawRead = Object.create(fs.promises);
+    noRawRead.readFile = async (file, ...args) => {
+      assert.notEqual(path.resolve(file), rawQueue);
+      return fs.promises.readFile(file, ...args);
+    };
+    const result = await loadReferences(target, { ...options, fsApi: noRawRead });
+    assert.equal(result.complete, true, result.reasonCode);
+    assert.ok(result.refs.has(H2));
+    assert.ok(result.refs.has(chavesFonteMagaluEmValor(official)[0]));
+    const social = await loadReferences({ id: "social:engine", kind: "social", workspace: "engine" },
+      { ...options, fsApi: noRawRead, socialReferenceProvider: async () => ({ complete: true, refs: new Set() }) });
+    assert.equal(social.complete, true, social.reasonCode);
+    assert.ok(social.refs.has("social:engine/offer.png"));
+    fs.appendFileSync(rawQueue, " ");
+    assert.equal((await loadReferences(target, { ...options, fsApi: noRawRead })).complete, false);
+  } finally {
+    if (oldOwner === undefined) delete process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS;
+    else process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS = oldOwner;
+    cleanup(f);
+  }
+}
+
 async function main() {
   await testJsonlAppendResumesSameGeneration();
   await testJsonlTruncateInvalidatesGeneration();
@@ -378,6 +425,7 @@ async function main() {
   await testActiveWorkspaceConverges();
   await testRestartResumesAndSharedRenderSurvives();
   await testBoundedCheckpointProjectionAboveFourMiB();
+  await testSharedReferencesFromActualCheckpoint();
   await testNoDeletionPrimitive();
   console.log("AUTO_CLEAN_GC_REFERENCE_INDEX_PHASE13_TESTS_PASS");
 }

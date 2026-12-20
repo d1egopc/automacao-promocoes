@@ -229,7 +229,7 @@ async function testIndexReachesCompleteAfterProjectionRecovery() {
     });
     assert.strictEqual(rebuilt.ok, true);
     const vivaPath = path.join(f.clientDir, "fila-viva.json");
-    const stat = fs.statSync(vivaPath);
+    const stat = fs.statSync(vivaPath, { bigint: true });
     writeJson(path.join(f.clientDir, FILA_GC_REFERENCES_ARQUIVO), projetarReferenciasFilaViva(viva, f.workspace, stat));
     // Fixture-only ordering: the repaired projection is published after the guards.
     setMtime(path.join(f.clientDir, "fila-projecao-leve.json"), Date.now() + 1_000);
@@ -241,7 +241,9 @@ async function testIndexReachesCompleteAfterProjectionRecovery() {
       maxDurationMs: 5_000,
       logger: { log() {} }
     });
-    assert.strictEqual(result.complete, true, `índice deve concluir sem stale: ${result.reasonCode || ""}`);
+    assert.strictEqual(result.complete, true, `índice deve concluir sem stale: ${result.reasonCode || ""} ${result.file || ""}`);
+    assert.deepStrictEqual(result.coveredSharedQueues,
+      ["fila.json", "fila-projecao-leve.json", "fila-viva.json"]);
     const current = JSON.parse(fs.readFileSync(path.join(f.dataDir, "auto-clean", "gc-references", f.workspace, "current.json"), "utf8"));
     assert.strictEqual(current.status, "complete");
     assert.ok(Object.values(current.sourceStates).every(source => source.complete === true));

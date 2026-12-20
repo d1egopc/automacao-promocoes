@@ -29,7 +29,7 @@ const mutationIntent = require("./viva-mutation-intent");
 const removalFence = require("./viva-removal-fence");
 const { classificarItemFilaV2 } = require("./fila-v2-shadow");
 const { projetarFilaLeve } = require("./fila-v2-shadow");
-const { hashesFilaViva } = require("./fila-gc-references");
+const { coletarReferenciasFila } = require("./fila-gc-references");
 
 let filaOperacionalV2 = null;
 
@@ -299,7 +299,7 @@ function prepare(job) {
       projecao: projetarFilaLeve(source.filaCliente, {
         clienteId: paths.cliente, agora: Number(job.nowMs) || agoraMs()
       }),
-      hashes: hashesFilaViva(source.filaCliente, paths.cliente),
+      ...coletarReferenciasFila(source.filaCliente, paths.cliente),
       contentHash: mutationIntent.hashArquivo(tempPath)
     };
     if (!/^[a-f0-9]{64}$/.test(String(checkpointProjection.contentHash || "")) ||
@@ -611,7 +611,7 @@ function probeVivaSnapshot(job) {
       projecao: projetarFilaLeve(legacy.value, {
         clienteId: paths.cliente, agora: Number(job.nowMs) || agoraMs()
       }),
-      hashes: hashesFilaViva(legacy.value, paths.cliente),
+      ...coletarReferenciasFila(legacy.value, paths.cliente),
       contentHash: legacyHash
     };
   }

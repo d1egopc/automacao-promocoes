@@ -2,10 +2,15 @@
 
 const fs = require("fs");
 const crypto = require("crypto");
-const { hashRenderEmValor } = require("../engine/auto-clean/gc-reference-index");
+const { hashRenderEmValor, chavesMidiaSocialEmValor, chavesFonteMagaluEmValor,
+  chavesRenderCompartilhadoEmValor } = require("../engine/auto-clean/gc-reference-index");
 
 const FILA_GC_REFERENCES_ARQUIVO = "fila-gc-references.json";
 const FILA_GC_REFERENCES_VERSION = 1;
+const sharedKey = /^(?:magalu:[a-f0-9]{64}|identity:[A-Za-z0-9_-]+\/[a-f0-9]{32,64}|social:[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp|mp4|mov|webm))$/i;
+function referenciasCompartilhadasValidas(value) {
+  return Array.isArray(value) && value.every((key, i) => typeof key === "string" && sharedKey.test(key) && (i === 0 || value[i - 1] < key));
+}
 
 function checksumCoberturaCheckpoint(cobertura = {}) {
   return crypto.createHash("sha256").update(JSON.stringify({
@@ -14,7 +19,8 @@ function checksumCoberturaCheckpoint(cobertura = {}) {
     checkpointRevision: cobertura.checkpointRevision,
     targetGeneration: cobertura.targetGeneration,
     proof: cobertura.proof,
-    hashes: cobertura.hashes
+    hashes: cobertura.hashes,
+    ...(cobertura.sharedRefs === undefined ? {} : { sharedRefs: cobertura.sharedRefs })
   })).digest("hex");
 }
 
@@ -23,6 +29,7 @@ function coberturaCheckpointValida(cobertura, workspaceId, proof, guard) {
       !Array.isArray(cobertura.hashes) || !/^[a-f0-9]{64}$/.test(String(cobertura.checksum || "")) ||
       !cobertura.hashes.every(hash => /^[a-f0-9]{32,64}$/.test(hash)) ||
       cobertura.hashes.some((hash, index) => index > 0 && cobertura.hashes[index - 1] >= hash) ||
+      (cobertura.sharedRefs !== undefined && !referenciasCompartilhadasValidas(cobertura.sharedRefs)) ||
       cobertura.checksum !== checksumCoberturaCheckpoint(cobertura)) return false;
   const expected = cobertura.proof;
   return Boolean(proof && guard && expected &&
@@ -53,8 +60,9 @@ function coberturaArquivo(stat = {}) {
   };
 }
 
-function hashesFilaViva(entradas = [], workspaceId = "") {
+function coletarReferenciasFila(entradas = [], workspaceId = "", includeShared = true) {
   const hashes = new Set();
+  const sharedRefs = new Set();
   let nodes = 0;
   function visitar(valor, profundidade) {
     if (profundidade > 32 || ++nodes > 300000) {
@@ -62,6 +70,11 @@ function hashesFilaViva(entradas = [], workspaceId = "") {
     }
     if (typeof valor === "string") {
       for (const hash of hashRenderEmValor(valor, workspaceId)) hashes.add(hash);
+      if (includeShared) {
+        for (const key of chavesMidiaSocialEmValor(valor)) sharedRefs.add(key);
+        for (const key of chavesFonteMagaluEmValor(valor)) sharedRefs.add(`magalu:${key}`);
+        for (const key of chavesRenderCompartilhadoEmValor(valor, workspaceId)) sharedRefs.add(key);
+      }
     } else if (Array.isArray(valor)) {
       for (const item of valor) visitar(item, profundidade + 1);
     } else if (valor && typeof valor === "object") {
@@ -74,7 +87,11 @@ function hashesFilaViva(entradas = [], workspaceId = "") {
     nodes = 0;
     visitar(entrada, 0);
   }
-  return [...hashes].sort();
+  return { hashes: [...hashes].sort(), sharedRefs: [...sharedRefs].sort() };
+}
+
+function hashesFilaViva(entradas, workspaceId) {
+  return coletarReferenciasFila(entradas, workspaceId, false).hashes;
 }
 
 function checksumProjecao(documento = {}) {
@@ -84,7 +101,8 @@ function checksumProjecao(documento = {}) {
     filaViva: documento.filaViva,
     totalItens: documento.totalItens,
     totalRefs: documento.totalRefs,
-    hashes: documento.hashes
+    hashes: documento.hashes,
+    ...(documento.sharedRefs !== undefined ? {sharedRefs:documento.sharedRefs} : {})
   })).digest("hex");
 }
 
@@ -97,14 +115,15 @@ function projetarReferenciasFilaViva(entradas, workspaceId, stat) {
       !Number.isSafeInteger(coverage.mtimeMs) || coverage.mtimeMs <= 0) {
     throw new Error("FILA_GC_REFERENCES_GUARD_INVALID");
   }
-  const hashes = hashesFilaViva(entradas, workspaceId);
+  const { hashes, sharedRefs } = coletarReferenciasFila(entradas, workspaceId);
   const documento = {
     versao: FILA_GC_REFERENCES_VERSION,
     clienteId: workspaceId,
     filaViva: coverage,
     totalItens: entradas.length,
     totalRefs: hashes.length,
-    hashes
+    hashes,
+    sharedRefs
   };
   return { ...documento, checksum: checksumProjecao(documento) };
 }
@@ -116,6 +135,7 @@ function projecaoCobreFilaViva(projecao, workspaceId, guard) {
       projecao.totalRefs !== projecao.hashes.length ||
       !projecao.hashes.every(hash => typeof hash === "string" && /^[a-f0-9]{32,64}$/.test(hash)) ||
       new Set(projecao.hashes).size !== projecao.hashes.length ||
+      (projecao.sharedRefs !== undefined && !referenciasCompartilhadasValidas(projecao.sharedRefs)) ||
       !/^[a-f0-9]{64}$/.test(String(projecao.checksum || "")) ||
       projecao.checksum !== checksumProjecao(projecao)) return false;
   const covered = projecao.filaViva;
@@ -194,7 +214,7 @@ function bootstrapReferenciasFilaViva(clienteId, deps = {}) {
       const stat = await fsImpl.promises.lstat(projectionPath, { bigint: true });
       if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= 4n * 1024n * 1024n) {
         const parsed = JSON.parse(await fsImpl.promises.readFile(projectionPath, "utf8"));
-        if (projecaoCobreFilaViva(parsed, clienteId, guard)) {
+        if (projecaoCobreFilaViva(parsed, clienteId, guard) && Array.isArray(parsed.sharedRefs)) {
           return { ok: true, pulou: true, motivo: "projecao_atual" };
         }
       }
@@ -244,6 +264,8 @@ module.exports = {
   coberturaCheckpointValida,
   coberturaArquivo,
   hashesFilaViva,
+  coletarReferenciasFila,
+  referenciasCompartilhadasValidas,
   projetarReferenciasFilaViva,
   projecaoCobreFilaViva,
   publicarReferenciasFilaViva,

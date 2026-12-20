@@ -4,6 +4,16 @@ const fs = require("fs");
 const path = require("path");
 const { createHash } = require("node:crypto");
 
+function chavesRenderCompartilhadoEmValor(value, workspaceId) {
+  const keys=[];
+  for (const match of String(value || "").replace(/\\/g, "/").matchAll(/(?:^|\/)clientes\/([A-Za-z0-9_-]+)\/(?:renderizados|worker-fontes)\/([a-f0-9]{32,64})\.png(?:$|[?#])/ig)) {
+    if (match[1].toLowerCase() !== workspaceId.toLowerCase()) {
+      keys.push(`identity:${match[1].toLowerCase()}/${match[2].toLowerCase()}`);
+    }
+  }
+  return keys;
+}
+
 // Only the opt-in Worker source inventory uses these keys. Legacy indexes stay unchanged.
 function chavesFonteMagaluEmValor(value) {
   const found = [];
@@ -248,13 +258,14 @@ function fontesWorkspace(dataDir, workspaceId, nowMs) {
 }
 
 async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwnerId, nowMs = Date.now(),
-  maxBytes = DEFAULT_MAX_REFERENCE_BYTES, fsApi = fs.promises } = {}) {
+  maxBytes = DEFAULT_MAX_REFERENCE_BYTES, fsApi = fs.promises, coveredSharedQueues = [] } = {}) {
   if (!/^[a-zA-Z0-9_-]+$/.test(String(workspaceId || ""))) throw new Error("GC_WORKSPACE_INVALID");
   if (referenceOwnerId !== undefined && !/^[a-zA-Z0-9_-]+$/.test(referenceOwnerId)) throw new Error("GC_REFERENCE_OWNER_INVALID");
   const refs = new Map();
   const budget = { max: maxBytes, remaining: maxBytes, bytes: 0, sources: 0, nodes: 0, magaluSources: referenceOwnerId !== undefined, referenceOwnerId };
   try {
     for (const { file, source } of fontesWorkspace(dataDir, workspaceId, nowMs)) {
+      if (coveredSharedQueues.includes(path.basename(file))) continue;
       await lerFonte(file, source, workspaceId, refs, budget, fsApi, nowMs);
     }
     return { complete: true, refs, bytesRead: budget.bytes, sourcesRead: budget.sources };
@@ -270,5 +281,6 @@ async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwne
 }
 
 module.exports = { inventariarReferenciasVivas, hashRenderEmValor, chavesFonteMagaluEmValor, ofertasVitrineVivas,
+  chavesRenderCompartilhadoEmValor,
   selecionarConteudoVivo, DEFAULT_MAX_REFERENCE_BYTES, VITRINE_RETENTION_MS, HISTORY_RETENTION_MS,
   REFERENCE_REASON, chavesMidiaSocialEmValor, oportunidadesSociaisValidas };

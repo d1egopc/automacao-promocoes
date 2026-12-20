@@ -270,15 +270,44 @@ async function main() {
   await testLegacyLightProjectionStaleRemainsBlockedWithoutCheckpoint();
   await testLegacyBuildingMigratesWithoutRestart();
   await testManyItemsRemainCompleteWithoutBudgetIncrease();
+  const legacy = fixture("user_gc_history_only");
+  const previous = process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS;
+  try {
+    queue(legacy, []);
+    legacy.write(legacy.workspace, "fila-historico.json", [{ imagem: render(legacy, H1) }]);
+    delete process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS;
+    assert.equal((await build(legacy)).file, "fila-projecao-leve.json");
+    process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS = "approved";
+    assert.equal((await build(legacy)).file, FILA_GC_REFERENCES_ARQUIVO);
+    assert.equal((await bootstrapReferenciasFilaViva(legacy.workspace, legacy.deps)).ok, true);
+    const history = await build(legacy);
+    assert.equal(history.complete, true, history.reasonCode);
+    assert.ok(history.refs.has(H1));
+    assert.ok(!fs.existsSync(legacy.file(legacy.workspace, "fila-projecao-leve.json")));
+    legacy.write(legacy.workspace, "fila.json", [{ imagem: render(legacy, H2) }]);
+    assert.equal((await build(legacy)).complete, false, "a raw queue requires its own checkpoint");
+  } finally {
+    if (previous === undefined) delete process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS;
+    else process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS = previous;
+    await cleanup(legacy);
+  }
   const bounded = fixture("user_gc_repair_budget");
   try {
-    queue(bounded, [{ imagem: render(bounded, H1) }]);
+    const official = "https://a-static.mlcdn.com.br/fixture.jpg";
+    const social = "https://go.optimuspromo.com.br/social/midia/publica/engine/fixture.jpg";
+    queue(bounded, [{ imagem: render(bounded, H1), official, social,
+      shared: render({workspace:"other_workspace"}, H2) }]);
     const refused = await bootstrapReferenciasFilaViva(bounded.workspace, { ...bounded.deps, maxReadBytes: 1 });
     assert.strictEqual(refused.ok, false);
     assert.strictEqual(refused.motivo, "gc_references_bootstrap_read_budget");
     assert.ok(!fs.existsSync(projection(bounded)));
     assert.strictEqual((await bootstrapReferenciasFilaViva(bounded.workspace, { ...bounded.deps, maxReadBytes: 4096 })).ok, true);
-    assert.ok((await build(bounded)).refs.has(H1));
+    const indexed=await build(bounded);
+    assert.ok(indexed.refs.has(H1));
+    assert.ok(indexed.refs.has(`identity:other_workspace/${H2}`));
+    assert.ok(indexed.refs.has("social:engine/fixture.jpg"));
+    const {chavesFonteMagaluEmValor}=require("../modules/engine/auto-clean/gc-reference-index");
+    assert.ok(indexed.refs.has(`magalu:${chavesFonteMagaluEmValor(official)[0]}`));
   } finally { await cleanup(bounded); }
   console.log("AUTO_CLEAN_GC_REFERENCE_INDEX_PHASE141_TESTS_PASS");
 }
