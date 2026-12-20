@@ -85,6 +85,9 @@ async function testExistingQueueBootstrapsNaturally() {
     assert.strictEqual(recovered.ok, true, JSON.stringify(recovered));
     assert.ok(fs.existsSync(projection(f)));
     assert.ok(fs.statSync(projection(f)).size < 1024);
+    assert.equal(JSON.parse(fs.readFileSync(projection(f), "utf8")).sharedRefs, undefined,
+      "bootstrap de uma fila em memória não atesta a cobertura compartilhada do arquivo");
+    assert.equal((await bootstrapReferenciasFilaViva(f.workspace, f.deps)).ok, true);
     const observed = Object.create(fs.promises);
     observed.readFile = async (file, ...args) => {
       assert.notStrictEqual(path.resolve(file), path.resolve(f.file(f.workspace, "fila-viva.json")),
@@ -98,6 +101,7 @@ async function testExistingQueueBootstrapsNaturally() {
     const ready = await build(f, { fsApi: observed });
     assert.strictEqual(ready.complete, true, JSON.stringify({ reasonCode: ready.reasonCode }));
     assert.ok(ready.refs.has(H1));
+    assert.deepEqual(ready.coveredSharedQueues, ["fila-viva.json"]);
     assert.ok(fs.existsSync(current(f)));
     assert.ok(ready.bytesProcessed <= DEFAULT_BUILD_BYTES);
     assert.ok(ready.durationMs <= DEFAULT_BUILD_DURATION_MS);

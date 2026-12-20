@@ -30,7 +30,7 @@ const manifestStateRepository = require("./fila-manifest-state.repository");
 const filaThumbnailService = require("./fila-thumbnail.service");
 const vivaProofTelemetry = require("./viva-proof-telemetry");
 const { publicarReferenciasFilaViva, bootstrapReferenciasFilaViva,
-  hashesFilaViva, checksumCoberturaCheckpoint, coletarReferenciasFila, referenciasCompartilhadasValidas } = require("./fila-gc-references");
+  checksumCoberturaCheckpoint, coletarReferenciasFila, referenciasCompartilhadasValidas } = require("./fila-gc-references");
 const terminalIndexShadow = require("./terminal-index-shadow");
 const terminalIndexAuthority = require("./terminal-index-authority");
 const mutationIntent = require("./viva-mutation-intent");
@@ -605,19 +605,21 @@ async function reconstruirProjecaoLeveAposCheckpoint(clienteId = "admin", params
     return { ok: false, clienteId: cliente, motivo: "checkpoint_fonte_alterada" };
   }
   try {
+    let itensProjetados;
     if (!projecaoPreparada) {
       const viva = lerItensFilaVivaParaProjecaoLeve(cliente, { ...deps, agora });
       if (viva.ok !== true) throw new Error("fila_viva_ilegivel");
       ({ hashes, sharedRefs } = coletarReferenciasFila(filaPublicada, cliente));
-      const cobertura = new Set(hashes);
-      if (hashesFilaViva(viva.itens, cliente).some(hash => !cobertura.has(hash))) {
-        throw new Error("checkpoint_nao_cobre_fila_viva");
-      }
+      itensProjetados = viva.itens;
     } else {
-      const cobertura = new Set(hashes);
-      if (hashesFilaViva(projecaoPreparada.itens, cliente).some(hash => !cobertura.has(hash))) {
-        throw new Error("checkpoint_projecao_referencias_inconsistentes");
-      }
+      itensProjetados = projecaoPreparada.itens;
+    }
+    const projected = coletarReferenciasFila(itensProjetados, cliente, sharedRefs !== undefined);
+    const coverage = new Set(hashes);
+    const sharedCoverage = new Set(sharedRefs);
+    if (projected.hashes.some(hash => !coverage.has(hash)) ||
+        projected.sharedRefs.some(key => !sharedCoverage.has(key))) {
+      throw new Error("checkpoint_projecao_referencias_inconsistentes");
     }
   }
   catch {

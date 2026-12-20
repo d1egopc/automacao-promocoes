@@ -745,9 +745,15 @@ async function buildOrLoadReferenceIndex(options = {}) {
   // Workspaces without a commercial round may never load their VIVA file.
   // Repair only its derived projection using the existing queue producer.
   // Keep this opt-in on the existing recurring lane, not on read-only callers.
+  const vivaFile = discovery.guards.find(item => item.key === "guard:fila-viva");
+  const queueRefsNeedRepair = discovery.error?.file === FILA_GC_REFERENCES_ARQUIVO &&
+    [REASON.COMPACT_SOURCE_MISSING, REASON.COMPACT_SOURCE_STALE, REASON.COMPACT_SOURCE_TOO_LARGE]
+      .includes(discovery.error.reasonCode);
+  const queueRefsNeedUpgrade = !discovery.error && vivaFile &&
+    discovery.validatedQueueProjection && !Array.isArray(discovery.validatedQueueProjection.value.sharedRefs);
   if (options.repairMissingQueueProjection === true && fsApi === fs.promises && allowHistorySource &&
-      [REASON.COMPACT_SOURCE_MISSING, REASON.COMPACT_SOURCE_TOO_LARGE].includes(discovery.error?.reasonCode) &&
-      discovery.error.file === FILA_GC_REFERENCES_ARQUIVO && clock() - started < maxDurationMs &&
+      (queueRefsNeedRepair || queueRefsNeedUpgrade) && vivaFile?.size <= MAX_QUEUE_PROJECTION_BYTES &&
+      clock() - started < maxDurationMs &&
       dataDir === path.resolve(process.env.DATA_DIR || "/data")) {
     const clientDirectory = path.join(dataDir, "clientes", workspaceId);
     const stat = await fsApi.lstat(clientDirectory).catch(() => null);

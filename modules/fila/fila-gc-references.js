@@ -106,7 +106,7 @@ function checksumProjecao(documento = {}) {
   })).digest("hex");
 }
 
-function projetarReferenciasFilaViva(entradas, workspaceId, stat) {
+function projetarReferenciasFilaViva(entradas, workspaceId, stat, includeShared = true) {
   if (!Array.isArray(entradas) || !/^[a-zA-Z0-9_-]+$/.test(String(workspaceId || ""))) {
     throw new Error("FILA_GC_REFERENCES_INPUT_INVALID");
   }
@@ -115,7 +115,7 @@ function projetarReferenciasFilaViva(entradas, workspaceId, stat) {
       !Number.isSafeInteger(coverage.mtimeMs) || coverage.mtimeMs <= 0) {
     throw new Error("FILA_GC_REFERENCES_GUARD_INVALID");
   }
-  const { hashes, sharedRefs } = coletarReferenciasFila(entradas, workspaceId);
+  const { hashes, sharedRefs } = coletarReferenciasFila(entradas, workspaceId, includeShared);
   const documento = {
     versao: FILA_GC_REFERENCES_VERSION,
     clienteId: workspaceId,
@@ -123,7 +123,7 @@ function projetarReferenciasFilaViva(entradas, workspaceId, stat) {
     totalItens: entradas.length,
     totalRefs: hashes.length,
     hashes,
-    sharedRefs
+    ...(includeShared ? { sharedRefs } : {})
   };
   return { ...documento, checksum: checksumProjecao(documento) };
 }
@@ -159,7 +159,7 @@ function publicarReferenciasFilaViva(clienteId, entradas, deps = {}) {
     if (deps.expectedQueueGuard && !mesmaCobertura(coberturaArquivo(before), deps.expectedQueueGuard)) {
       return { ok: false, motivo: "gc_references_guard_changed" };
     }
-    const documento = projetarReferenciasFilaViva(entradas, clienteId, before);
+    const documento = projetarReferenciasFilaViva(entradas, clienteId, before, deps.includeSharedCoverage !== false);
     if (escritor(clienteId, FILA_GC_REFERENCES_ARQUIVO, documento) === false) {
       return { ok: false, motivo: "gc_references_write_failed" };
     }
@@ -214,7 +214,8 @@ function bootstrapReferenciasFilaViva(clienteId, deps = {}) {
       const stat = await fsImpl.promises.lstat(projectionPath, { bigint: true });
       if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= 4n * 1024n * 1024n) {
         const parsed = JSON.parse(await fsImpl.promises.readFile(projectionPath, "utf8"));
-        if (projecaoCobreFilaViva(parsed, clienteId, guard) && Array.isArray(parsed.sharedRefs)) {
+        if (projecaoCobreFilaViva(parsed, clienteId, guard) &&
+            (Array.isArray(parsed.sharedRefs) || Array.isArray(deps.entradas))) {
           return { ok: true, pulou: true, motivo: "projecao_atual" };
         }
       }
@@ -223,21 +224,25 @@ function bootstrapReferenciasFilaViva(clienteId, deps = {}) {
     }
     let resultado;
     try {
-      if (!Array.isArray(deps.entradas) && Number.isFinite(deps.maxReadBytes) && guard.size > deps.maxReadBytes) {
+      const fromMemory = Array.isArray(deps.entradas);
+      if (!fromMemory && Number.isFinite(deps.maxReadBytes) && guard.size > deps.maxReadBytes) {
         return { ok: false, motivo: "gc_references_bootstrap_read_budget" };
       }
-      const conteudo = Array.isArray(deps.entradas)
+      const conteudo = fromMemory
         ? ""
         : await fsImpl.promises.readFile(filaPath, "utf8");
       const afterRead = await fsImpl.promises.lstat(filaPath, { bigint: true });
       if (!mesmaCobertura(guard, coberturaArquivo(afterRead))) {
         resultado = { ok: false, motivo: "gc_references_guard_changed" };
       } else {
-        const entradas = Array.isArray(deps.entradas)
+        const entradas = fromMemory
           ? deps.entradas
           : JSON.parse(conteudo);
         resultado = publicarReferenciasFilaViva(clienteId, entradas, {
-          ...deps, expectedQueueGuard: guard
+          ...deps, expectedQueueGuard: guard,
+          // A bootstrapped read model in memory may differ from the durable VIVA
+          // snapshot. Only producers and guarded disk reads attest shared coverage.
+          includeSharedCoverage: !fromMemory
         });
       }
     } catch (error) {
