@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 
 const PUBLIC_KEY_SHA256 = "e5168ccaa215d74f54e6ceb8a0814588da651cdcacc916da07674ea8acd56dcf";
-const runtimePath = /^(?:index\.js|modules\/[A-Za-z0-9._/-]+|utils\/[A-Za-z0-9._/-]+|marketplaces\/[A-Za-z0-9._/-]+|optimus-capture\/[A-Za-z0-9._/-]+)$/;
+const runtimePath = /^(?:index\.js|(?:modules|utils|marketplaces|optimus-capture|templates|bootstrap|campanhas|assets)\/[A-Za-z0-9._/-]+)$/;
 const forbiddenPath = /^(?:\.github\/|scripts\/|ops\/maintenance\/|docs\/|AGENTS\.md$|Dockerfile(?:\..*)?$|package(?:-lock)?\.json$|\.env(?:\.|$))/;
 
 function fail(reason) { const error = new Error(reason); error.code = reason; throw error; }
@@ -93,8 +93,10 @@ function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
     gates:{sourceSha:e.sourceSha,baseDigest:e.baseImage,candidateDigest:e.candidateImage,runId:e.runId,runtimeDiffVerified:true},
     ci:{runAttempt:e.runAttempt,imageEvidenceSha256:H(evidenceBytes),reportSha256:H(reportBytes),
       ...(e.closedBuildProfile ? {closedBuildProfile:e.closedBuildProfile} : {}),
-      nativeGuardian:{result:report.result,tests:report.tests.map(({id,status,critical,testFileSha256,candidateFingerprint,baselineFingerprint})=>
-        ({id,status,critical,testFileSha256,...(status==="BASELINE_DEBT"?{candidateFingerprint,baselineFingerprint}:{})}))}}};
+      nativeGuardian:{result:report.result,format:"compact-v1",
+        tests:report.tests.map(({id,status,critical,testFileSha256,candidateFingerprint})=>
+          [id, critical ? 1 : 0, Buffer.from(testFileSha256,"hex").toString("base64url"),
+            ...(status === "BASELINE_DEBT" ? [Buffer.from(candidateFingerprint,"hex").toString("base64url")] : [])])}}};
   fs.writeFileSync(payloadPath,JSON.stringify(release)+"\n",{flag:"wx",mode:0o600});
   return sign(payloadPath,envelopePath);
 }

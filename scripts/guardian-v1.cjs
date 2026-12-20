@@ -373,6 +373,23 @@ function parseDiff(repo, base, source) {
   });
 }
 
+// Stable backend boundaries. A new file inherits its subsystem's gates.
+// A new subsystem gets the critical fallback until it has equivalent coverage.
+function classifyBackendRisk(files) {
+  const domains = new Set();
+  for (const file of files) {
+    if (/^(?:index\.js$|bootstrap\/|modules\/(?:engine|fila|manual-v2|mensageiro|whatsapp|local-worker|social|financeiro|seguranca|auth)\/)/.test(file)) {
+      if (/^(?:index\.js$|bootstrap\/|modules\/(?:engine\/auto-clean|fila|social|local-worker)\/)/.test(file)) domains.add("retention");
+      if (/^(?:index\.js$|bootstrap\/|modules\/manual-v2\/)/.test(file)) domains.add("lists");
+      if (/^(?:index\.js$|bootstrap\/|modules\/(?:engine|fila)\/)/.test(file)) domains.add("queue");
+      domains.add("operational");
+    } else if (!/^(?:assets\/|templates\/|marketplaces\/|modules\/(?:radar|inteligencia-universal)\/)/.test(file)) {
+      domains.add("operational");
+    }
+  }
+  return { lane: !files.length ? "none" : domains.size ? "critical" : "standard", domains: [...domains].sort() };
+}
+
 function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = false, fullImageProfile = RADAR_INGRESS_FULL_IMAGE_PROFILE } = {}) {
   const head = git(repo, ["rev-parse", "HEAD"]).stdout.trim();
   if (head !== source) throw new Error(`source_checkout_mismatch:${head}`);
@@ -387,6 +404,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
   const runtimeFiles = [];
   const ignoredFiles = [];
   const blocked = [];
+  let persistenceChange = false;
   for (const change of changes) {
     const { status, file } = change;
     if (status === "D") {
@@ -405,7 +423,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
     // into the running image. All other full-build paths remain forbidden.
     if ((balancedProfile || bootstrapObservationProfile) && file === "Dockerfile") { ignoredFiles.push(file); continue; }
     if (FULL_BUILD_PATHS.has(file)) {
-      blocked.push({ file, stage: "classify", cause: "full_image_build_not_supported_by_guardian_v1" });
+      blocked.push({ file, stage: "classify", cause: "base_image_or_dependency_compatibility_required" });
       continue;
     }
     if (!(signalAggregationProfile && file === "scripts/apply-libsignal-log-aggregation.cjs") && !isOverlayRuntime(file) && ((!(balancedProfile || bootstrapObservationProfile)) || file !== "scripts/apply-baileys-retry-hotfix.cjs")) {
@@ -426,6 +444,23 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
     if (!stat.isFile() || stat.isSymbolicLink()) {
       blocked.push({ file, stage: "classify", cause: "candidate_not_regular_file" });
       continue;
+    }
+    if (file.split("/").some(part => part.startsWith("."))) {
+      blocked.push({ file, stage: "classify", cause: "hidden_runtime_path" });
+      continue;
+    }
+    if (/\.(?:js|cjs|mjs|sql)$/.test(file)) {
+      const delta = git(repo, ["diff", "--unified=0", base, source, "--", file]).stdout;
+      const added = delta.split(/\r?\n/).filter(line => /^\+[^+]/.test(line)).join("\n");
+      // DDL changes need an explicit compatibility proof across versions.
+      // Lexical detection only escalates risk and never certifies safety.
+      if (/\b(?:alter\s+table|drop\s+(?:table|column|type|schema)|truncate\s+table)\b/i.test(added)) {
+        blocked.push({ file, stage: "classify", cause: "data_compatibility_evidence_required" });
+        continue;
+      }
+      if (/\.sql$|\b(?:create\s+table|writeFile(?:Sync)?|unlink(?:Sync)?|rename(?:Sync)?|insert\s+into|delete\s+from|update\s+\w+\s+set)\b/i.test(file + "\n" + added)) {
+        persistenceChange = true;
+      }
     }
     runtimeFiles.push(file);
   }
@@ -451,12 +486,18 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
   if (releaseMode === "full_image") blocked.push(...validateFullImageProfile(repo, base, source, runtimeFiles, fullImageProfile));
   ignoredFiles.sort();
   blocked.sort((a, b) => a.file.localeCompare(b.file));
+  const risk = classifyBackendRisk(runtimeFiles);
+  if (persistenceChange && risk.lane !== "none") {
+    risk.lane = "critical";
+    risk.domains = [...new Set([...risk.domains, "retention"])].sort();
+  }
   return {
     sourceSha: source,
     baseSha: base,
     validation: blocked.length ? "BLOCKED" : "PASS",
     deployMode: ciUniversalAnchor ? "none" : retryProfile ? "signal_retry_yield" : signalAggregationProfile ? "libsignal_log_aggregation" : releaseMode === "full_image" ? "full_image" : bootstrapObservationProfile ? "baileys_bootstrap_observation" : balancedProfile ? "baileys_balanced_buffer_patch" : bufferProfile ? "baileys_buffer_patch" : runtimeFiles.length ? "overlay" : "none",
     runtimeFiles,
+    risk,
     ignoredFiles,
     blocked
   };
@@ -485,6 +526,7 @@ function testMatrix(plan) {
   const specs = new Map();
   const add = (id, file, command, args, compareBaseline = true, requiresBash = false) =>
     specs.set(id, { id, file, command, args, compareBaseline, requiresBash });
+  const risk = plan.risk || classifyBackendRisk(plan.runtimeFiles);
   add("syntax:index", "index.js", process.execPath, ["--check", "index.js"]);
   if (plan.ignoredFiles?.includes("scripts/garimpei-infra-guard.py")) {
     add("infra:garimpei-closed-mount", "tests/garimpei-infra.test.cjs", process.execPath,
@@ -561,7 +603,8 @@ function testMatrix(plan) {
           ["--test", "tests/radar-garimpei-sensor24h.test.cjs"], false);
       }
     }
-    add("contract:rio", "tests/universal-flow-queue-executor.test.js", process.execPath, ["tests/universal-flow-queue-executor.test.js"]);
+    add("contract:rio", "tests/universal-flow-queue-executor.test.js", process.execPath,
+      ["tests/universal-flow-queue-executor.test.js"], risk.lane !== "critical");
     add("contract:radar", "tests/radar-cobertura-v1.test.js", process.execPath, ["tests/radar-cobertura-v1.test.js"]);
     add("contract:teleradar", "tests/teleradar-handoff.test.js", process.execPath, ["tests/teleradar-handoff.test.js"]);
     add("contract:clonador", "tests/clonador-grupos-foundation.test.js", process.execPath, ["tests/clonador-grupos-foundation.test.js"]);
@@ -684,6 +727,20 @@ function testMatrix(plan) {
     add("listas:concorrencia-pg", "tests/ofertas-v2-listas-agendamento.postgres.test.js", process.execPath, ["tests/ofertas-v2-listas-agendamento.postgres.test.js"], false);
     add("listas:pool-pg", "tests/ofertas-v2-listas-pool.postgres.test.js", process.execPath, ["tests/ofertas-v2-listas-pool.postgres.test.js"], false);
   }
+  if (risk.domains.includes("retention")) {
+    for (const file of ["auto-clean-media-physical.test.js", "auto-clean-gc-reference-index-phase14.test.js", "checkpoint-85681-postgres.test.cjs"]) {
+      add(`compat:retention:${file}`, `tests/${file}`, process.execPath, [`tests/${file}`], false);
+    }
+  }
+  if (risk.domains.includes("queue")) {
+    add("compat:queue-epoch", "tests/universal-flow-queue-epoch.postgres.js", process.execPath,
+      ["tests/universal-flow-queue-epoch.postgres.js"], false);
+  }
+  if (risk.domains.includes("lists")) {
+    add("listas:agendamento", "tests/ofertas-v2-listas-agendamento.test.js", process.execPath, ["tests/ofertas-v2-listas-agendamento.test.js"], false);
+    add("listas:concorrencia-pg", "tests/ofertas-v2-listas-agendamento.postgres.test.js", process.execPath, ["tests/ofertas-v2-listas-agendamento.postgres.test.js"], false);
+    add("listas:pool-pg", "tests/ofertas-v2-listas-pool.postgres.test.js", process.execPath, ["tests/ofertas-v2-listas-pool.postgres.test.js"], false);
+  }
   return deduplicateTestSpecs([...specs.values()]);
 }
 
@@ -790,7 +847,7 @@ function validate(repo, base, source, { releaseMode = "", ciUniversalAnchor = fa
         }
       }
       const candidate = executeSpec(spec, repo);
-      if (/^(?:\s*(?:#|â„¹)\s*skipped\s+[1-9]\d*\b|ok\s+\d+.*#\s*SKIP\b|.*#\s*SKIP\b)/im.test(commandText(candidate))) {
+      if (/^(?:\s*(?:#|ℹ|â„¹)\s*skipped\s+[1-9]\d*\b|ok\s+\d+.*#\s*SKIP\b|.*#\s*SKIP\b)/im.test(commandText(candidate))) {
         results.push({id:spec.id,file:spec.file,status:"BLOCKED",stage:"candidate",cause:"skipped_tests"});
         continue;
       }
@@ -962,6 +1019,7 @@ module.exports = {
   renderFullImageDockerfile,
   validateFullImageProfile,
   buildPlan,
+  classifyBackendRisk,
   isNonRuntime,
   isOverlayRuntime,
   normalizeRuntimePath,

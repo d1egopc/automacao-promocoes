@@ -1,7 +1,7 @@
 name: Auto Clean functional isolated Node24 PG17
 on:
   push:
-    branches: [validation/auto-clean-definitivo-20261030, validation/auto-clean-validate-fast-sample-20261030, validation/auto-clean-execute-readiness-20261030, validation/auto-clean-recurring-admin-events-20261030, validation/auto-clean-universal-d0d7-20261030, validation/autoclean-universal-phase1-20261105, validation/autoclean-scoped-auth-hotfix-20261105, validation/auto-clean-g88-retention-diagnostics]
+    branches: [validation/auto-clean-definitivo-20261030, validation/auto-clean-validate-fast-sample-20261030, validation/auto-clean-execute-readiness-20261030, validation/auto-clean-recurring-admin-events-20261030, validation/auto-clean-universal-d0d7-20261030, validation/autoclean-universal-phase1-20261105, validation/autoclean-scoped-auth-hotfix-20261105, validation/auto-clean-g88-retention-diagnostics, validation/fast-ship-policy]
 permissions:
   contents: read
 jobs:
@@ -61,12 +61,17 @@ jobs:
             base=b51c4a2bb3f96ead1fad02d8d311d35669010cdd
           elif [ "$GITHUB_REF_NAME" = "validation/autoclean-scoped-auth-hotfix-20261105" ]; then
             base=17fdc8436b30e79bcd2cdae3f8fbcda50342f213
-          elif [ "$GITHUB_REF_NAME" = "validation/auto-clean-g88-retention-diagnostics" ]; then
+          elif [[ "$GITHUB_REF_NAME" = "validation/auto-clean-g88-retention-diagnostics" || "$GITHUB_REF_NAME" = "validation/fast-ship-policy" ]]; then
             base=4a580338623493a6c67ca50baa6e9ed7398ea996
+          fi
+          export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55443/auto_clean_fixture
+          export UF_TEST_PG_PORT=55443
+          if [ "$GITHUB_REF_NAME" = "validation/fast-ship-policy" ]; then
+            psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE optimus_universal_fixture'
           fi
           node scripts/guardian-v1.cjs validate --base "$base" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/auto-clean-guardian.json"
       - name: Clean Docker build and packaged Auto-Clean syntax
-        if: github.ref_name != 'validation/auto-clean-g88-retention-diagnostics'
+        if: github.ref_name != 'validation/auto-clean-g88-retention-diagnostics' && github.ref_name != 'validation/fast-ship-policy'
         run: |
           docker build -t optimus-auto-clean-candidate:${GITHUB_SHA} .
           docker run --rm --entrypoint node optimus-auto-clean-candidate:${GITHUB_SHA} --check modules/engine/auto-clean/auto-clean.service.js
