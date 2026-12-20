@@ -5,6 +5,7 @@ const path = require("path");
 const crypto = require("crypto");
 const {
   hashRenderEmValor,
+  chavesMidiaSocialEmValor,
   selecionarConteudoVivo,
   REFERENCE_REASON,
   oportunidadesSociaisValidas
@@ -15,8 +16,8 @@ const {
   coberturaCheckpointValida
 } = require("../../fila/fila-gc-references");
 
-// v3 also indexes /social/midia/publica references in the same authoritative index.
-const SCHEMA_VERSION = 3;
+// Older indexes did not actually retain social media keys. Require a rebuild.
+const SCHEMA_VERSION = 4;
 const INDEX_ROOT = path.join("auto-clean", "gc-references");
 const CURRENT_FILE = "current.json";
 const BUILDING_FILE = "building.json";
@@ -335,7 +336,8 @@ async function discoverSources({ dataDir, workspaceId, nowMs, fsApi, validatedQu
 function validateRefs(refs) {
   if (!refs || typeof refs !== "object" || Array.isArray(refs)) return false;
   return Object.entries(refs).every(([hash, origins]) =>
-    /^[a-f0-9]{32,64}$/.test(hash) && Array.isArray(origins) &&
+    (/^[a-f0-9]{32,64}$/.test(hash) ||
+      /^social:[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp|mp4|mov|webm)$/i.test(hash)) && Array.isArray(origins) &&
     origins.every(origin => typeof origin === "string" && origin.length <= 80)
   );
 }
@@ -397,7 +399,7 @@ function addValueRefs(value, workspaceId, source, refs, depth = 0) {
     throw error;
   }
   if (typeof value === "string") {
-    for (const hash of hashRenderEmValor(value, workspaceId)) {
+    for (const hash of [...hashRenderEmValor(value, workspaceId), ...chavesMidiaSocialEmValor(value)]) {
       const origins = new Set(refs[hash] || []);
       origins.add(source);
       refs[hash] = [...origins].sort();

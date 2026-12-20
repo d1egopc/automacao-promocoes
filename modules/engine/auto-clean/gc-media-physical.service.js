@@ -185,6 +185,11 @@ async function loadReferences(target, options) {
   const refs = new Map();
   const clients = await listDirs(path.join(options.dataDir, "clientes"), options.fsApi);
   const generations = [];
+  // Queue checkpoint projections currently prove render hashes only, not all
+  // social keys. Require the existing direct reader as additional coverage
+  // before making social files eligible; an incomplete source blocks the bucket.
+  let directBytes = 0;
+  const started = Date.now();
   for (const workspaceId of clients) {
     const index = await builder({ ...common, workspaceId });
     if (!index?.complete) return { complete: false, refs: new Map(),
@@ -192,6 +197,18 @@ async function loadReferences(target, options) {
     generations.push(index.generation || "");
     for (const [key, sources] of index.refs || []) {
       if (key.startsWith(`social:${target.workspace}/`)) refs.set(key, sources);
+    }
+    const remaining = 16 * 1024 * 1024 - directBytes;
+    if (remaining <= 0 || Date.now() - started >= MAX_DURATION_MS) return {
+      complete: false, refs: new Map(), reasonCode: "GC_SOCIAL_REFERENCE_BUDGET" };
+    const direct = await inventariarReferenciasVivas({ dataDir: options.dataDir, workspaceId,
+      nowMs: options.nowMs, fsApi: options.fsApi, maxBytes: remaining });
+    directBytes += direct.bytesRead || 0;
+    if (!direct.complete || Date.now() - started >= MAX_DURATION_MS) return {
+      complete: false, refs: new Map(), reasonCode: direct.reasonCode || "GC_SOCIAL_REFERENCE_BUDGET" };
+    for (const [key, sources] of direct.refs) {
+      if (!key.startsWith(`social:${target.workspace}/`)) continue;
+      refs.set(key, new Set([...(refs.get(key) || []), ...sources]));
     }
   }
   const db = await (options.socialReferenceProvider || referenciasSocialPostgres)({

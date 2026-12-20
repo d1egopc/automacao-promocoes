@@ -32,6 +32,13 @@ async function referenciasSocialPostgres({ bucket, query = queryEngine } = {}) {
         FROM engine_eventos_brutos e WHERE e.capturado_em >= clock_timestamp()-make_interval(days=>8)
           OR EXISTS (SELECT 1 FROM engine_jobs_cliente j WHERE j.evento_id=e.id
             AND lower(coalesce(j.status,'')) <> ALL($1::text[]))
+      UNION ALL
+      SELECT regexp_matches(coalesce(q.item_payload::text,''),$2,'g') m
+        FROM engine_universal_queue_items q WHERE q.terminal_at IS NULL
+          OR q.status IN ('pending','partial') OR q.terminal_at >= clock_timestamp()-make_interval(days=>8)
+      UNION ALL
+      SELECT regexp_matches(coalesce(h.thumbnail_url,''),$2,'g') m
+        FROM engine_history_items h WHERE h.finalized_at >= clock_timestamp()-make_interval(days=>8)
     ) refs`;
   const result = await query(sql, [TERMINAL, pattern], { timeoutSqlMs: 45000 });
   if (!result?.ok || !Array.isArray(result.resultado?.rows)) {
