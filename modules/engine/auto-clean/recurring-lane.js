@@ -22,7 +22,8 @@ function createRecurringLane({ enabled, intervalMs, validate, execute, mode,
           logicalBytesReleased: Number(result?.logicalBytesReleased || 0),
           physicalBytesRecovered: Number(result?.physicalBytesRecovered || 0),
           backlog: Number(result?.backlog || 0), backlogBytes: Number(result?.backlogBytes || 0),
-          quarantined: Number(result?.quarantined || 0), durationMs: now() - at
+          quarantined: Number(result?.quarantined || 0), durationMs: now() - at,
+          ...(result?.mediaBlockers ? { mediaBlockers: result.mediaBlockers } : {})
         }));
       }).catch(() => {
         logger.log("[OPTIMUS-AUTO-CLEAN-LANE]", JSON.stringify({
@@ -143,4 +144,18 @@ function summarizeGc(value = {}) {
     dryRun: media.dryRun !== false, reasons };
 }
 
-module.exports = { createRecurringLane, createShadowLane, validateReadOnly, summarizeGc };
+function summarizeMediaBlockers(media) {
+  const reasons = {};
+  for (const target of media?.targetResults || []) {
+    if (!target.blocked && !target.errors) continue;
+    const code = target.stopReason || target.referenceReasonCode || "";
+    const reason = /^(?:REFERENCE|GC_MEDIA|GC_MAGALU|GC_SOCIAL|MEDIA_RECOVERY)_[A-Z_]{1,64}$/.test(code) ||
+      ["media_target_directory_unsafe", "media_reference_incomplete", "media_recovery_failed"].includes(code)
+      ? code : "UNKNOWN";
+    reasons[reason] = (reasons[reason] || 0) + 1;
+  }
+  if (media?.targetsProcessed === 0 && media.blocked) reasons.BATCH_BLOCKED = 1;
+  return reasons;
+}
+
+module.exports = { createRecurringLane, createShadowLane, validateReadOnly, summarizeGc, summarizeMediaBlockers };

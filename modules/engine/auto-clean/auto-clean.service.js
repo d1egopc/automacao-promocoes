@@ -13,7 +13,7 @@ const filaHistoricoPolicy = require("../../../utils/fila-historico-policy");
 const filaThumbnailService = require("../../fila/fila-thumbnail.service");
 const workspaceRotation = require("./workspace-rotation");
 const { executarGcRelaySeguro } = require("./gc-relay.service");
-const { createRecurringLane, createShadowLane, validateReadOnly, summarizeGc } = require("./recurring-lane");
+const { createRecurringLane, createShadowLane, validateReadOnly, summarizeGc, summarizeMediaBlockers } = require("./recurring-lane");
 const { DB_RELEASE, FILE_RELEASE, MEDIA_RELEASE, released, requireRelease } = require("./deletion-release");
 const scopedRawAdmin = require("./recurring-admin-events");
 const { runMediaPhysicalBatch, scopedReleaseConfigured } = require("./gc-media-physical.service");
@@ -2812,6 +2812,7 @@ const agendarAutoCleanRecorrente = createRecurringLane({
       backlog: Number(media?.backlog || 0), backlogBytes: Number(media?.backlogBytes || 0),
       quarantined: Number(media?.quarantined || 0),
       blocked: Number(media?.blocked || 0) + Number(media?.errors || 0) + (postgres?.ok === false ? 1 : 0),
+      mediaBlockers: media ? summarizeMediaBlockers(media) : undefined,
       reason: raw?.reason || media?.stopReason || postgres?.motivo || "" };
   }
 });

@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createRecurringLane, createShadowLane, validateReadOnly, summarizeGc } = require("../modules/engine/auto-clean/recurring-lane");
+const { createRecurringLane, createShadowLane, validateReadOnly, summarizeGc, summarizeMediaBlockers } = require("../modules/engine/auto-clean/recurring-lane");
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test("flag OFF has no work; default validation is detached, single-flight and respects ten minutes", async () => {
@@ -92,6 +92,23 @@ test("GC missing/stale references remain blocked; metadata contains no workspace
   assert.equal(result.blocked,3);assert.equal(result.removed,0);
   assert.equal(result.reasons.REFERENCE_UNAVAILABLE,1);
   assert.equal(JSON.stringify(result).includes("private"),false);
+});
+
+test("recurring media receipts expose bounded reasons without target identifiers or error details",async()=>{
+  const mediaBlockers=summarizeMediaBlockers({targetsProcessed:4,targetResults:[
+    {blocked:1,referenceReasonCode:"REFERENCE_COMPACT_SOURCE_STALE",workspace:"private-workspace"},
+    {errors:1,stopReason:"MEDIA_RECOVERY_CAPACITY_EXCEEDED"},
+    {blocked:1,stopReason:"/private/path"},
+    {blocked:0,errors:0,stopReason:"REFERENCE_COMPACT_SOURCE_MISSING"}
+  ]});
+  assert.deepEqual(mediaBlockers,{REFERENCE_COMPACT_SOURCE_STALE:1,MEDIA_RECOVERY_CAPACITY_EXCEEDED:1,UNKNOWN:1});
+  assert.deepEqual(summarizeMediaBlockers({targetsProcessed:0,blocked:1}),{BATCH_BLOCKED:1});
+  const logs=[];
+  const lane=createRecurringLane({enabled:()=>true,intervalMs:()=>1,mode:()=>"execute",
+    execute:async()=>({ok:true,mediaBlockers,removed:0,physicalBytesRecovered:0}),logger:{log:(...line)=>logs.push(line)}});
+  lane(); await flush(); await flush();
+  assert.deepEqual(JSON.parse(logs[0][1]).mediaBlockers,mediaBlockers);
+  assert.doesNotMatch(logs[0][1],/private/);
 });
 
 test("wiring admits recurring and shadow lanes without awaiting commercial cycle",()=>{
