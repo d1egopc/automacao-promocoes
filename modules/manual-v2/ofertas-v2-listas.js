@@ -34,31 +34,6 @@ const MAX_LISTAS = 6;
 const DEDUPE_MS = JANELA_ENVIO_RECENTE_MS;
 const RETENCAO_ITEM_TERMINAL_MS = 7 * 24 * 60 * 60 * 1000;
 const enviosEmMemoria = new Set();
-const { engineDbHabilitado, getEnginePool } = require("../engine/database");
-const { adquirirAdvisoryLockFila, liberarAdvisoryLockFila } = require("../fila/fila-claims.repository");
-
-// Shared JSON is one document per workspace. Serialize its mutations with the
-// existing PostgreSQL advisory repository. The scheduler uses a separate key
-// while a transport is in flight, so another process cannot recover a live send.
-async function comLockListas(clienteId, chave, operar) {
-  if (!engineDbHabilitado()) return operar();
-  if (chave === "processamento" && Number(getEnginePool()?.options?.max) < 2)
-    throw erro("listas_pool_insuficiente", 503);
-  const entrada = { clienteId, filaItemId: "manual-listas-v2:" + chave };
-  let estado = await adquirirAdvisoryLockFila(entrada);
-  if (chave === "estado") {
-    for (let tentativa = 0; !estado.adquirido && tentativa < 40; tentativa++) {
-      await new Promise(resolve => setTimeout(resolve, 50));
-      estado = await adquirirAdvisoryLockFila(entrada);
-    }
-  }
-  if (!estado.adquirido) throw erro("listas_em_operacao", 409);
-  try { return await operar(); }
-  finally { await liberarAdvisoryLockFila(estado.handle); }
-}
-function comMutacaoListas(clienteId, operar) {
-  return comLockListas(clienteId, "estado", operar);
-}
 function texto(valor) { return String(valor ?? "").trim(); }
 function lista(valor) { return Array.isArray(valor) ? valor : []; }
 function erro(codigo, statusCode = 400) { const e = new Error(codigo); e.codigo = codigo; e.statusCode = statusCode; return e; }
@@ -175,16 +150,16 @@ function excluirLista(clienteId, listaId) {
   salvarListas(clienteId, listas.filter((item) => item.id !== atual.id));
   return { ok: true };
 }
-function semAgendamento(item) {
-  const { agendamento, ...resto } = item;
-  return resto;
-}
 function esvaziarLista(clienteId, listaId) {
-  return atualizarLista(clienteId, listaId, (item) => { exigirParada(item); return { ...semAgendamento(item), itens: [] }; });
+  return atualizarLista(clienteId, listaId, (item) => { exigirParada(item); const { agendamento, ...resto } = item; return { ...resto, itens: [] }; });
 }
 function removerItem(clienteId, listaId, itemId) {
-  return atualizarLista(clienteId, listaId, (item) => { exigirParada(item); const itens = item.itens.filter((entrada) => entrada.id !== texto(itemId));
-    return { ...(itens.length ? item : semAgendamento(item)), itens }; });
+  return atualizarLista(clienteId, listaId, (item) => {
+    exigirParada(item);
+    const itens = item.itens.filter((entrada) => entrada.id !== texto(itemId));
+    const { agendamento, ...resto } = item;
+    return { ...(itens.length ? item : resto), itens };
+  });
 }
 
 function identidadeCanonica(oferta) {
@@ -616,7 +591,7 @@ function preflightLista(clienteId, listaId, destinosIds = [], deps = {}) {
   return { totalPares: itensElegiveis.length * ids.length, paresPulados: paresPulados.length, pares: paresPulados, itens };
 }
 
-function reservarDestinos(clienteId, listaId, destinosIds, intervaloMs, deps = {}, opcoes = {}) {
+function reservarDestinos(clienteId, listaId, destinosIds, intervaloMs, deps = {}) {
   const ids = [...new Set(lista(destinosIds).map(texto).filter(Boolean))];
   const intervalo = Number(intervaloMs);
   if (!ids.length || !Number.isInteger(intervalo) || intervalo < INTERVALO_AUTO_MINIMO_MS ||
@@ -624,104 +599,34 @@ function reservarDestinos(clienteId, listaId, destinosIds, intervaloMs, deps = {
   return (deps.listarDestinosManuaisV2Async || listarDestinosManuaisV2Async)(clienteId, deps).then((destinos) => {
     const mapa = new Map(destinos.map((destino) => [destino.id, destino]));
     if (ids.some((id) => mapa.get(id)?.utilizavel !== true)) throw erro("destino_indisponivel", 422);
-    return comMutacaoListas(clienteId, () => atualizarLista(clienteId, listaId, (item, todas) => {
+    return atualizarLista(clienteId, listaId, (item, todas) => {
+      if (item.agendamento) throw erro("lista_agendada_requer_confirmacao", 409);
       if (item.status === "enviando" || item.inFlight) throw erro("lista_em_execucao", 409);
       if (!item.itens.length) throw erro("lista_vazia", 422);
-      const agendamento = item.agendamento;
-      if (opcoes.agendamentoId) {
-        if (agendamento?.id !== opcoes.agendamentoId || agendamento.estado !== "agendada")
-          throw erro("agendamento_alterado", 409);
-        const inicio = Date.parse(agendamento.inicioEm);
-        if (!Number.isFinite(inicio) || agora(deps) - inicio > toleranciaAgendamento(deps))
-          throw erro("agendamento_vencido");
-        if (agora(deps) < inicio) throw erro("agendamento_antecipado", 409);
-      }
-      if (!opcoes.agendamentoId && agendamento && opcoes.cancelarAgendamentoId !== agendamento.id)
-        throw erro("lista_agendada_requer_confirmacao", 409);
-      if (opcoes.cancelarAgendamentoId && agendamento?.id !== opcoes.cancelarAgendamentoId)
-        throw erro("agendamento_alterado", 409);
       const conflito = todas.find((outra) => outra.id !== item.id && outra.status === "enviando" &&
         lista(outra.destinosIds).some((id) => ids.includes(id)));
       if (conflito) throw erro(`destino_em_uso_pela_lista:${conflito.nome}`, 409);
       const retomar = item.status === "pausada" && item.itens.some((i) => i.status === "aguardando");
       if (item.itens.some((i) => texto(i.motivo).startsWith("resultado_indeterminado")) && !retomar)
         throw erro("lista_resultado_indeterminado_requer_reconciliacao", 409);
-      return { ...semAgendamento(item), status: "enviando", pauseRequested: false, destinosIds: ids, intervaloMs: intervalo,
+      return { ...item, status: "enviando", pauseRequested: false, destinosIds: ids, intervaloMs: intervalo,
         proximoEm: agora(deps), itens: retomar ? item.itens : item.itens.map((i) => ({ ...i, status: "aguardando", motivo: "" })) };
-    }));
-  });
-}
-// One persisted reservation per list. A scheduled start consumes that reservation
-// in the same synchronous update that marks the list as sending.
-async function agendarLista(clienteId, listaId, destinosIds, intervaloMs, inicioEm, deps = {}) {
-  const ids = [...new Set(lista(destinosIds).map(texto).filter(Boolean))];
-  const intervalo = Number(intervaloMs);
-  const inicio = typeof inicioEm === "string" ? Date.parse(inicioEm) : NaN;
-  if (!Number.isFinite(inicio) || inicio <= agora(deps) || new Date(inicio).toISOString() !== inicioEm)
-    throw erro("agendamento_data_invalida");
-  if (!ids.length || !Number.isInteger(intervalo) || intervalo < INTERVALO_AUTO_MINIMO_MS ||
-      intervalo > INTERVALO_AUTO_MAXIMO_MS) throw erro("lista_destinos_ou_intervalo_invalidos");
-  const destinos = await (deps.listarDestinosManuaisV2Async || listarDestinosManuaisV2Async)(clienteId, deps);
-  if (ids.some(id => !destinos.some(destino => destino.id === id && destino.utilizavel === true)))
-    throw erro("destino_indisponivel", 422);
-  return comMutacaoListas(clienteId, () => atualizarLista(clienteId, listaId, item => {
-    exigirParada(item);
-    if (!item.itens.length) throw erro("lista_vazia", 422);
-    if (item.agendamento) throw erro("lista_ja_agendada", 409);
-    if (inicio <= agora(deps)) throw erro("agendamento_data_invalida");
-    return { ...item, agendamento: { id: crypto.randomUUID(), estado: "agendada",
-      inicioEm: new Date(inicio).toISOString(), destinosIds: ids, intervaloMs: intervalo } };
-  }));
-}
-
-function cancelarAgendamento(clienteId, listaId, agendamentoId) {
-  return atualizarLista(clienteId, listaId, item => {
-    if (!item.agendamento || item.agendamento.id !== agendamentoId) throw erro("agendamento_alterado", 409);
-    return semAgendamento(item);
-  });
-}
-
-function toleranciaAgendamento(deps) {
-  return Math.max(60000, Number(deps.intervalMs) || 60000) + 60000;
-}
-
-async function iniciarAgendamento(clienteId, item, deps) {
-  const agendamento = item.agendamento;
-  const inicio = Date.parse(agendamento.inicioEm);
-  const tolerancia = toleranciaAgendamento(deps);
-  if (agora(deps) < inicio) return;
-  try {
-    if (!Number.isFinite(inicio) || agora(deps) - inicio > tolerancia)
-      throw erro("agendamento_vencido");
-    const depsInicio = {
-      ...deps,
-      destinosPorCliente: typeof deps.getDestinosPorCliente === "function" ? deps.getDestinosPorCliente() : deps.destinosPorCliente,
-      plano: typeof deps.resolverPlanoManualV2 === "function" ? deps.resolverPlanoManualV2(clienteId) : deps.plano
-    };
-    await reservarDestinos(clienteId, item.id, agendamento.destinosIds, agendamento.intervaloMs, depsInicio,
-      { agendamentoId: agendamento.id });
-  } catch (e) {
-    // A cancel/replacement while validating destinations wins. No stale start.
-    if (["agendamento_antecipado", "listas_em_operacao"].includes(e.codigo)) return;
-    await comMutacaoListas(clienteId, () => {
-      const atual = lerListas(clienteId).find(lista => lista.id === item.id);
-      if (atual?.agendamento?.id !== agendamento.id || atual.agendamento.estado !== "agendada") return;
-      atualizarLista(clienteId, item.id, lista => ({ ...lista, agendamento: {
-        ...agendamento, estado: "pendente_confirmacao", motivo: texto(e.codigo || "agendamento_indisponivel")
-      } }));
     });
-  }
+  });
 }
-
 function interromperLista(clienteId, listaId, modo = "pausada") {
   if (!["pausada", "parada"].includes(modo)) throw erro("estado_lista_invalido");
-  return atualizarLista(clienteId, listaId, (item) => ({ ...semAgendamento(item),
+  return atualizarLista(clienteId, listaId, (item) => ({ ...item,
     ...(item.inFlight ? { pauseRequested: modo } : { status: modo, destinosIds: [], pauseRequested: false }) }));
 }
 function recuperarExecucoes(clienteId, deps = {}) {
   const listas = lerListas(clienteId);
   let alterou = false;
   for (const item of listas) {
+    if (item.agendamento?.estado === "agendada") {
+      item.agendamento = { ...item.agendamento, estado: "pendente_confirmacao", motivo: "recuperacao_versao_anterior" };
+      alterou = true;
+    }
     if (item.inFlight && !enviosEmMemoria.has(`${clienteId}:${item.id}`)) {
       const atual = item.itens.find((i) => i.id === item.inFlight.itemId);
       if (atual) { atual.status = "erro"; atual.motivo = "resultado_indeterminado_apos_restart"; }
@@ -778,128 +683,94 @@ function liberarMemoriaAntesDoDispatcher(clienteId, canonicalKey, attemptId, des
 }
 
 async function processarLista(clienteId, listaId, deps = {}) {
-  return comLockListas(clienteId, "processamento", () => processarListaInterna(clienteId, listaId, deps));
-}
-async function processarListaInterna(clienteId, listaId, deps = {}) {
-  const preparado = await comMutacaoListas(clienteId, () => {
-    const memoriaKey = `${clienteId}:${listaId}`;
-    if (enviosEmMemoria.has(memoriaKey)) return { processado: false, motivo: "em_voo" };
-    const listaAtual = lerListas(clienteId).find((item) => item.id === listaId);
-    if (!listaAtual || listaAtual.status !== "enviando" || listaAtual.inFlight || agora(deps) < Number(listaAtual.proximoEm || 0))
-      return { processado: false, motivo: "nao_elegivel" };
-    const proximo = listaAtual.itens.find((item) => item.status === "aguardando");
-    if (!proximo) {
-      atualizarLista(clienteId, listaId, (item) => ({ ...item, status: "concluida", destinosIds: [] }));
-      return { processado: true, motivo: "concluida" };
-    }
-    const attemptId = crypto.randomUUID();
-    const agoraProcessamento = agora(deps);
-    const recentesOficiais = destinosRecentesDaOferta(clienteId, proximo.oferta, listaAtual.destinosIds, deps);
-    const idsRecentesOficiais = new Set(recentesOficiais.map((destino) => destino.destinoId));
-    const livresOficiais = listaAtual.destinosIds.filter((destinoId) => !idsRecentesOficiais.has(destinoId));
-    const reserva = reservarMemoria(clienteId, proximo.canonicalKey, livresOficiais, attemptId, agoraProcessamento);
-    reserva.repetidos = [...new Set([...idsRecentesOficiais, ...reserva.repetidos])];
-    if (!reserva.permitidos.length) {
-      atualizarLista(clienteId, listaId, (item) => {
-        const itens = item.itens.map((i) => i.id === proximo.id ? { ...i, status: "repetido",
-          motivo: "ignorado_enviado_recentemente", repetidos: reserva.repetidos, terminalEm: agora(deps) } : i);
-        const concluida = !itens.some((i) => i.status === "aguardando");
-        return { ...item, status: concluida ? "concluida" : "enviando",
-          destinosIds: concluida ? [] : item.destinosIds,
-          proximoEm: agora(deps) + item.intervaloMs, itens };
-      });
-      return { processado: true, motivo: "repetido", paresPulados: reserva.repetidos.length };
-    }
-    enviosEmMemoria.add(memoriaKey);
-    let manualId = "";
-    try {
-      const manual = storageManual.criarOfertaManualV2(clienteId, {
-        ...proximo.oferta, origemAgendamento: "lista_v2",
-        identidadeObservacaoId: proximo.oferta.identidadeObservacaoId || proximo.oferta.id
-      }, { identidadeImportadorConfiavel: true });
-      manualId = manual.id;
-      atualizarLista(clienteId, listaId, (item) => ({ ...item, inFlight: { attemptId, itemId: proximo.id, manualId,
-        destinosIds: reserva.permitidos, repetidos: reserva.repetidos, iniciadoEm: agora(deps) } }));
-      return { proximo, attemptId, reserva, manualId };
-    } catch (e) {
-      if (!manualId) liberarMemoriaAntesDoDispatcher(clienteId, proximo.canonicalKey, attemptId, reserva.permitidos);
-      enviosEmMemoria.delete(memoriaKey);
-      atualizarLista(clienteId, listaId, (item) => ({ ...item, status: "pausada", destinosIds: [],
-        inFlight: null, pauseRequested: false,
-        itens: item.itens.map(i => i.id === proximo.id ? { ...i, status: "erro",
-          motivo: manualId ? "resultado_indeterminado" : "falha_antes_do_dispatcher", manualOfferId: manualId } : i) }));
-      return { processado: true, motivo: "resultado_indeterminado", erro: texto(e?.codigo || e?.message).slice(0, 120) };
-    }
-  });
-  if (!preparado.manualId) return preparado;
-  const { proximo, attemptId, reserva, manualId } = preparado;
   const memoriaKey = `${clienteId}:${listaId}`;
+  if (enviosEmMemoria.has(memoriaKey)) return { processado: false, motivo: "em_voo" };
+  const listaAtual = lerListas(clienteId).find((item) => item.id === listaId);
+  if (!listaAtual || listaAtual.status !== "enviando" || listaAtual.inFlight || agora(deps) < Number(listaAtual.proximoEm || 0))
+    return { processado: false, motivo: "nao_elegivel" };
+  const proximo = listaAtual.itens.find((item) => item.status === "aguardando");
+  if (!proximo) {
+    atualizarLista(clienteId, listaId, (item) => ({ ...item, status: "concluida", destinosIds: [] }));
+    return { processado: true, motivo: "concluida" };
+  }
+  const attemptId = crypto.randomUUID();
+  const agoraProcessamento = agora(deps);
+  const recentesOficiais = destinosRecentesDaOferta(clienteId, proximo.oferta, listaAtual.destinosIds, deps);
+  const idsRecentesOficiais = new Set(recentesOficiais.map((destino) => destino.destinoId));
+  const livresOficiais = listaAtual.destinosIds.filter((destinoId) => !idsRecentesOficiais.has(destinoId));
+  const reserva = reservarMemoria(clienteId, proximo.canonicalKey, livresOficiais, attemptId, agoraProcessamento);
+  reserva.repetidos = [...new Set([...idsRecentesOficiais, ...reserva.repetidos])];
+  if (!reserva.permitidos.length) {
+    atualizarLista(clienteId, listaId, (item) => {
+      const itens = item.itens.map((i) => i.id === proximo.id ? { ...i, status: "repetido",
+        motivo: "ignorado_enviado_recentemente", repetidos: reserva.repetidos, terminalEm: agora(deps) } : i);
+      const concluida = !itens.some((i) => i.status === "aguardando");
+      return { ...item, status: concluida ? "concluida" : "enviando",
+        destinosIds: concluida ? [] : item.destinosIds,
+        proximoEm: agora(deps) + item.intervaloMs, itens };
+    });
+    return { processado: true, motivo: "repetido", paresPulados: reserva.repetidos.length };
+  }
+  enviosEmMemoria.add(memoriaKey);
+  let manualId = "";
   try {
+    const manual = storageManual.criarOfertaManualV2(clienteId, {
+      ...proximo.oferta, origemAgendamento: "lista_v2",
+      identidadeObservacaoId: proximo.oferta.identidadeObservacaoId || proximo.oferta.id
+    }, { identidadeImportadorConfiavel: true });
+    manualId = manual.id;
+    atualizarLista(clienteId, listaId, (item) => ({ ...item, inFlight: { attemptId, itemId: proximo.id, manualId,
+      destinosIds: reserva.permitidos, repetidos: reserva.repetidos, iniciadoEm: agora(deps) } }));
     const resultado = await (deps.enviarOfertaManualV2 || enviarOfertaManualV2)(
       { clienteId, ofertaId: manualId, destinosIds: reserva.permitidos }, deps);
     const fim = agora(deps);
     const resultados = lista(resultado?.resultados);
     const ignoradosConcorrencia = resultados.filter((r) =>
       texto(r?.status).toLowerCase() === "ignorado_enviado_recentemente");
-    await comMutacaoListas(clienteId, () => {
-      concluirMemoria(clienteId, proximo.canonicalKey, attemptId, resultados, fim);
-      storageManual.atualizarMetadadosEnvioManualV2(clienteId, manualId, {
-        status: resultados.some((r) => r.status === "enviado") ? "enviada" : ignoradosConcorrencia.length ? "salva" : "erro",
-        enviadoEm: resultados.some((r) => r.status === "enviado") ? new Date(fim).toISOString() : "",
-        envioManual: { solicitadoEm: new Date(fim).toISOString(), concluidoEm: new Date(fim).toISOString(),
-          resultados, enviados: resultado?.enviados || 0, erros: resultado?.erros || 0,
-          creditosDebitados: resultado?.creditosDebitados || 0 }
-      });
-      atualizarLista(clienteId, listaId, (item) => {
-        const houveEnvio = resultados.some((r) => r.status === "enviado");
-        const totalmenteIgnorado = !houveEnvio && ignoradosConcorrencia.length === reserva.permitidos.length;
-        const itens = item.itens.map((i) => i.id === proximo.id ? { ...i,
-          status: houveEnvio ? "enviado" : totalmenteIgnorado ? "repetido" : "erro",
-          motivo: houveEnvio ? "" : totalmenteIgnorado ? "ignorado_enviado_recentemente" : "falha_no_dispatcher",
-          terminalEm: fim, manualOfferId: manualId,
-          repetidos: [...new Set([...reserva.repetidos, ...ignoradosConcorrencia.map((r) => r.destinoId)])] } : i);
-        const concluida = !itens.some((i) => i.status === "aguardando");
-        const status = item.pauseRequested || (concluida ? "concluida" : "enviando");
-        return { ...item, inFlight: null, status,
-          destinosIds: status === "enviando" ? item.destinosIds : [],
-          pauseRequested: false, proximoEm: fim + item.intervaloMs, itens };
-      });
+    concluirMemoria(clienteId, proximo.canonicalKey, attemptId, resultados, fim);
+    storageManual.atualizarMetadadosEnvioManualV2(clienteId, manualId, {
+      status: resultados.some((r) => r.status === "enviado") ? "enviada" : ignoradosConcorrencia.length ? "salva" : "erro",
+      enviadoEm: resultados.some((r) => r.status === "enviado") ? new Date(fim).toISOString() : "",
+      envioManual: { solicitadoEm: new Date(fim).toISOString(), concluidoEm: new Date(fim).toISOString(),
+        resultados, enviados: resultado?.enviados || 0, erros: resultado?.erros || 0,
+        creditosDebitados: resultado?.creditosDebitados || 0 }
+    });
+    atualizarLista(clienteId, listaId, (item) => {
+      const houveEnvio = resultados.some((r) => r.status === "enviado");
+      const totalmenteIgnorado = !houveEnvio && ignoradosConcorrencia.length === reserva.permitidos.length;
+      const itens = item.itens.map((i) => i.id === proximo.id ? { ...i,
+        status: houveEnvio ? "enviado" : totalmenteIgnorado ? "repetido" : "erro",
+        motivo: houveEnvio ? "" : totalmenteIgnorado ? "ignorado_enviado_recentemente" : "falha_no_dispatcher",
+        terminalEm: fim, manualOfferId: manualId,
+        repetidos: [...new Set([...reserva.repetidos, ...ignoradosConcorrencia.map((r) => r.destinoId)])] } : i);
+      const concluida = !itens.some((i) => i.status === "aguardando");
+      const status = item.pauseRequested || (concluida ? "concluida" : "enviando");
+      return { ...item, inFlight: null, status,
+        destinosIds: status === "enviando" ? item.destinosIds : [],
+        pauseRequested: false, proximoEm: fim + item.intervaloMs, itens };
     });
     return { processado: true, motivo: ignoradosConcorrencia.length === reserva.permitidos.length
       ? "repetido" : "despachado", resultado,
     paresPulados: reserva.repetidos.length + ignoradosConcorrencia.length };
   } catch (e) {
-    await comMutacaoListas(clienteId, () => {
-      // Depois da reserva ou do início do dispatcher, o resultado externo pode ser indeterminado.
-      if (!manualId) liberarMemoriaAntesDoDispatcher(clienteId, proximo.canonicalKey, attemptId, reserva.permitidos);
-      atualizarLista(clienteId, listaId, (item) => ({ ...item, status: "pausada", destinosIds: [],
-        inFlight: null, pauseRequested: false,
-        itens: item.itens.map((i) => i.id === proximo.id ? { ...i, status: "erro",
-          motivo: manualId ? "resultado_indeterminado" : "falha_antes_do_dispatcher", manualOfferId: manualId } : i) }));
-    });
+    // Depois da reserva ou do início do dispatcher, o resultado externo pode ser indeterminado.
+    if (!manualId) liberarMemoriaAntesDoDispatcher(clienteId, proximo.canonicalKey, attemptId, reserva.permitidos);
+    atualizarLista(clienteId, listaId, (item) => ({ ...item, status: "pausada", destinosIds: [],
+      inFlight: null, pauseRequested: false,
+      itens: item.itens.map((i) => i.id === proximo.id ? { ...i, status: "erro",
+        motivo: manualId ? "resultado_indeterminado" : "falha_antes_do_dispatcher", manualOfferId: manualId } : i) }));
     return { processado: true, motivo: "resultado_indeterminado", erro: texto(e?.codigo || e?.message).slice(0, 120) };
   } finally { enviosEmMemoria.delete(memoriaKey); }
 }
 async function processarListasCliente(clienteId, deps = {}) {
-  if (!lerListas(clienteId).length) return [];
-  return comLockListas(clienteId, "processamento", async () => {
-    const recuperadas = await comMutacaoListas(clienteId, () => recuperarExecucoes(clienteId, deps));
-    for (const item of recuperadas) {
-      if (item.agendamento?.estado === "agendada") await iniciarAgendamento(clienteId, item, deps);
-    }
-    const listas = lerListas(clienteId).filter((item) => item.status === "enviando");
-    const resultados = await Promise.allSettled(listas.map(item => processarListaInterna(clienteId, item.id, deps)));
-    // Keep the processing lock until every in-flight list has settled.
-    const erroLista = resultados.find(resultado => resultado.status === "rejected");
-    if (erroLista) throw erroLista.reason;
-    return resultados.map(resultado => resultado.value);
-  });
+  const listas = recuperarExecucoes(clienteId, deps).filter((item) => item.status === "enviando");
+  return Promise.all(listas.map((item) => processarLista(clienteId, item.id, deps)));
 }
 
 module.exports = {
   ARQUIVO_LISTAS, ARQUIVO_DEDUPE, MAX_LISTAS, DEDUPE_MS,
-  comMutacaoListas, lerListas, listarListas, criarLista, duplicarLista, renomearLista, excluirLista, esvaziarLista,
-  adicionarItem, removerItem, reservarDestinos, agendarLista, cancelarAgendamento, interromperLista, recuperarExecucoes,
+  lerListas, listarListas, criarLista, duplicarLista, renomearLista, excluirLista, esvaziarLista,
+  adicionarItem, removerItem, reservarDestinos, interromperLista, recuperarExecucoes,
   preflightLista, processarLista, processarListasCliente, identidadeCanonica, ofertaDoAchado,
   linkAfiliadoAchado
 };
