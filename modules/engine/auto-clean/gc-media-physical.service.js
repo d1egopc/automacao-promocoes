@@ -251,7 +251,7 @@ function scopedUnlinkRelease(target) {
 }
 
 function deleteEnabled(options, target) {
-  if (target.kind === "worker-source") return false;
+  if (!target || target.kind === "worker-source") return false;
   const envEnabled = String(process.env.OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE || "").toLowerCase() === "true";
   return options.execute === true &&
     ((released(MEDIA_RELEASE) && (options.mediaDeleteEnabled === true || envEnabled)) || scopedRelease(target));

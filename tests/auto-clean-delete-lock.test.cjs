@@ -61,7 +61,8 @@ test("each release is exact and independent", async () => withoutRelease(async (
   assert.equal(clean.autoCleanExecuteAtivo({execute: true}), true);
   assert.equal(deleteEnabled({execute: true, mediaDeleteEnabled: true}), false);
   process.env[MEDIA_RELEASE] = "approved";
-  assert.equal(deleteEnabled({execute: true, mediaDeleteEnabled: true}), true);
+  assert.equal(deleteEnabled({execute: true, mediaDeleteEnabled: true}), false);
+  assert.equal(deleteEnabled({execute: true, mediaDeleteEnabled: true}, {kind:"identity",id:"identity:user_test"}), true);
   assert.throws(() => clean.executarArquivosAutoClean({}), {code: "AUTO_CLEAN_DELETE_LOCKED"});
 }));
 
