@@ -423,7 +423,7 @@ function buildPlan(repo, base, source, { releaseMode = "", ciUniversalAnchor = f
     // into the running image. All other full-build paths remain forbidden.
     if ((balancedProfile || bootstrapObservationProfile) && file === "Dockerfile") { ignoredFiles.push(file); continue; }
     if (FULL_BUILD_PATHS.has(file)) {
-      blocked.push({ file, stage: "classify", cause: "base_image_or_dependency_compatibility_required" });
+      blocked.push({ file, stage: "classify", cause: "full_image_build_not_supported_by_guardian_v1" });
       continue;
     }
     if (!(signalAggregationProfile && file === "scripts/apply-libsignal-log-aggregation.cjs") && !isOverlayRuntime(file) && ((!(balancedProfile || bootstrapObservationProfile)) || file !== "scripts/apply-baileys-retry-hotfix.cjs")) {

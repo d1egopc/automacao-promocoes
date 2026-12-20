@@ -66,6 +66,8 @@ jobs:
           fi
           export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55443/auto_clean_fixture
           export UF_TEST_PG_PORT=55443
+          export UF_TEST_PG_EXPECTED_SERVER_PORT=5432 UF_TEST_PG_EXPECTED_SERVER_HOST=private-container
+          export UF_TEST_PG_EXPECTED_DATA_DIR=/var/lib/postgresql/data
           if [ "$GITHUB_REF_NAME" = "validation/fast-ship-policy" ]; then
             psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE optimus_universal_fixture'
           fi

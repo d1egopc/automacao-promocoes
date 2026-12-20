@@ -115,6 +115,8 @@ jobs:
           test -z "${DATABASE_URL:-}"
           psql 'postgresql://postgres@127.0.0.1:55439/optimus_messenger_v4_fixture' -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE optimus_universal_fixture'
           export UF_TEST_PG_PORT=55439
+          export UF_TEST_PG_EXPECTED_SERVER_PORT=5432 UF_TEST_PG_EXPECTED_SERVER_HOST=private-container
+          export UF_TEST_PG_EXPECTED_DATA_DIR=/var/lib/postgresql/data
           node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
       - id: report
         run: |
