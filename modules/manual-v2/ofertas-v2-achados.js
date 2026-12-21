@@ -1,6 +1,7 @@
 const { avaliarSegurancaPublicacao } = require("../inteligencia-universal/foundation-v1.service");
 const fs = require("fs");
 const { registrarArquivo } = require("../../utils/painel-latencia");
+const { TTL_ACHADOS_MS, vigenciaComercialAte } = require("../../utils/retencao-superficies-ofertas");
 const { getClienteJsonPath, writeClienteJson, normalizarClienteId } = require("../../utils/storage");
 const { MARKETPLACES_MANUAL_V2 } = require("./manual-offers.contract");
 const { categoriaGenerica } = require("../inteligencia-universal/categoria.service");
@@ -11,7 +12,6 @@ const {
 } = require("./ofertas-v2-identidade");
 
 const ARQUIVO_ACHADOS = "manual_achados_v2.json";
-const TTL_ACHADOS_MS = 48 * 60 * 60 * 1000;
 const LIMITE_POR_MARKETPLACE = 40;
 const MARKETPLACES_ACHADOS = new Set(MARKETPLACES_MANUAL_V2.filter((item) => item !== "manual"));
 
@@ -206,7 +206,8 @@ function selecionarEstoque(achados, agoraMs = Date.now()) {
   for (const item of consolidarCanonicos(achados)) {
     const capturadoMs = Date.parse(texto(item?.capturadoEm));
     if (!MARKETPLACES_ACHADOS.has(item?.marketplace) || !Number.isFinite(capturadoMs) ||
-        capturadoMs > agoraMs || agoraMs - capturadoMs >= TTL_ACHADOS_MS) continue;
+        capturadoMs > agoraMs || agoraMs - capturadoMs >= TTL_ACHADOS_MS ||
+        (vigenciaComercialAte(item) ?? Infinity) <= agoraMs) continue;
     const grupo = porMarketplace.get(item.marketplace) || [];
     grupo.push(item);
     porMarketplace.set(item.marketplace, grupo);
@@ -230,6 +231,7 @@ function registrarAchado({ clienteId, ofertaId, ofertaUniversal, metadata = {}, 
 
   const capturadoEm = texto(capturedAt || universal.criadoEm || new Date().toISOString());
   if (!Number.isFinite(Date.parse(capturadoEm))) return { ok: false, motivo: "captura_sem_tempo" };
+  const vigencia = vigenciaComercialAte(universal, universal.comercial, metadata);
   const achado = {
     id: String(ofertaId), clienteId: id, marketplace: universal.marketplace,
     titulo: texto(universal.produto.titulo), produtoId: texto(universal.produto.idExterno),
@@ -256,6 +258,7 @@ function registrarAchado({ clienteId, ofertaId, ofertaUniversal, metadata = {}, 
     afiliacaoWorkspace: ["shopee", "aliexpress"].includes(universal.marketplace)
       ? provaCompacta(metadata.afiliacaoWorkspace) : objeto(metadata.afiliacaoWorkspace),
     capturadoEm,
+    ...(vigencia === null ? {} : { vigenciaComercialAte: vigencia }),
     ultimaObservacaoEm: capturadoEm
   };
   const atual = lerAchados(id);
@@ -304,12 +307,15 @@ function registrarAchadoCapacidadeClonador({ clienteId, bufferItem = {} } = {}) 
     return { ok: false, motivo: "INVALID_TECHNICAL" };
   }
   // The capture clock, not the replay clock, determines Achados eligibility.
-  if (Date.now() - Date.parse(capturadoEm) >= TTL_ACHADOS_MS) {
+  const vigencia = vigenciaComercialAte(candidato, bufferItem, metadata);
+  const agora = Date.now();
+  if (agora - Date.parse(capturadoEm) >= TTL_ACHADOS_MS || (vigencia ?? Infinity) <= agora) {
     return { ok: false, motivo: "EXPIRED_BEFORE_ACHADOS_PROJECTION" };
   }
 
   const achado = {
     id: `clonador-capacidade-${bufferId}`,
+    ...(vigencia === null ? {} : { vigenciaComercialAte: vigencia }),
     clienteId: id,
     marketplace,
     titulo,

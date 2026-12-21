@@ -556,10 +556,10 @@ for (let i = 0; i < 193; i += 1) {
     linksComerciais: [{ papel: "link_produto", urlOptimus: "https://go.optimuspromo.com.br/r/produto", renderizavel: true }]
   });
 }
-muitas.push({ id: "velho", titulo: "Velho", ultimoEnvioEm: new Date(agora - 73 * 60 * 60 * 1000).toISOString() });
+muitas.push({ id: "velho", titulo: "Velho", ultimoEnvioEm: new Date(agora - 241 * 60 * 60 * 1000).toISOString() });
 const retidas = storage.aplicarRetencaoOfertas(muitas, agora);
 assert.strictEqual(retidas.length, storage.VITRINE_MAX_OFERTAS, "Retencao 192 continua valendo");
-assert.ok(!retidas.some(item => item.id === "velho"), "Retencao 72h continua valendo");
+assert.strictEqual(storage.aplicarRetencaoOfertas([muitas.at(-1)], agora).length, 0);
 
 const index = ler("index.js");
 assert.ok(index.includes('require("./modules/vitrine/hook")'), "index deve usar hook da Vitrine");

@@ -105,6 +105,30 @@ function setup() {
   return { dataDir, dir, file, name, target: `identity:${workspace}` };
 }
 
+test("identity deletion requires complete peer references even outside the Magalu Worker scope", async () => {
+  const f = setup();
+  const peer = path.join(f.dataDir, "clientes", "peer_workspace");
+  const source = path.join(peer, "manual_achados_v2.json");
+  fs.mkdirSync(peer);
+  fs.writeFileSync(source, JSON.stringify([{
+    imagem: `https://example.test/clientes/user_safe/renderizados/${f.name}`
+  }]));
+  const target = { id: f.target, kind: "identity", workspace: "user_safe" };
+  const options = {
+    dataDir: f.dataDir, nowMs: now, fsApi: fs.promises, execute: true,
+    referenceIndexBuilder: async () => ({ complete: true, refs: new Map() })
+  };
+  try {
+    const live = await loadReferences(target, options);
+    assert.equal(live.complete, true);
+    assert.ok(live.refs.has(f.name.slice(0, -4)));
+    fs.writeFileSync(source, "{invalid");
+    assert.equal((await loadReferences(target, options)).complete, false);
+  } finally {
+    fs.rmSync(f.dataDir, { recursive: true, force: true });
+  }
+});
+
 async function withScoped(f) {
   const oldRelease = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE;
   const oldScopes = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPES;

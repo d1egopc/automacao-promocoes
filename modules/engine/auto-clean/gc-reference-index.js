@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { createHash } = require("node:crypto");
+const { VITRINE_RETENCAO_MS, TTL_ACHADOS_MS, vigenciaComercialAte } = require("../../../utils/retencao-superficies-ofertas");
 
 function chavesRenderCompartilhadoEmValor(value, workspaceId) {
   const keys=[];
@@ -30,7 +31,7 @@ function chavesFonteMagaluEmValor(value) {
 }
 
 const DEFAULT_MAX_REFERENCE_BYTES = 16 * 1024 * 1024;
-const VITRINE_RETENTION_MS = 72 * 60 * 60 * 1000;
+const VITRINE_RETENTION_MS = VITRINE_RETENCAO_MS;
 const HISTORY_DAYS = 7;
 const HISTORY_RETENTION_MS = HISTORY_DAYS * 24 * 60 * 60 * 1000;
 const REFERENCE_REASON = Object.freeze({
@@ -109,7 +110,8 @@ function ofertasVitrineVivas(documento, nowMs) {
   const ofertas = Array.isArray(documento?.ofertas) ? documento.ofertas : [];
   return ofertas.filter(oferta => {
     const when = Date.parse(oferta?.ultimoEnvioEm || oferta?.enviadoEm || oferta?.dataEnvio || oferta?.atualizadoEm || oferta?.criadoEm || "");
-    return !Number.isFinite(when) || nowMs - when <= VITRINE_RETENTION_MS;
+    return (!Number.isFinite(when) || nowMs - when <= VITRINE_RETENTION_MS) &&
+      (vigenciaComercialAte(oferta) ?? Infinity) > nowMs;
   });
 }
 
@@ -135,7 +137,8 @@ function selecionarConteudoVivo(parsed, file, source, nowMs) {
   if (base === "manual_achados_v2.json") {
     return parsed.filter(item => {
       const capturadoMs = Date.parse(item?.capturadoEm || "");
-      return !Number.isFinite(capturadoMs) || nowMs - capturadoMs <= 48 * 60 * 60 * 1000;
+      return (!Number.isFinite(capturadoMs) || nowMs - capturadoMs < TTL_ACHADOS_MS) &&
+        (vigenciaComercialAte(item) ?? Infinity) > nowMs;
     });
   }
   if (base === "manual_listas_v2.json") {

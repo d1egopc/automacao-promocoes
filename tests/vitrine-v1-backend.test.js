@@ -189,12 +189,17 @@ async function main() {
   ofertas.push({
     id: "velha",
     titulo: "Oferta velha",
-    ultimoEnvioEm: new Date(agora - 73 * 60 * 60 * 1000).toISOString()
+    ultimoEnvioEm: new Date(agora - 241 * 60 * 60 * 1000).toISOString()
   });
 
   const retidas = storage.aplicarRetencaoOfertas(ofertas, agora);
   assert.strictEqual(retidas.length, storage.VITRINE_MAX_OFERTAS, "Retencao deve limitar a 192 ofertas");
-  assert.ok(!retidas.some((oferta) => oferta.id === "velha"), "Retencao deve remover ofertas acima de 72h");
+  const janela = storage.aplicarRetencaoOfertas([
+    ofertas.at(-1),
+    { id: "expirada", ultimoEnvioEm: new Date(agora - 1000).toISOString(), vigenciaComercialAte: agora },
+    { id: "limite", ultimoEnvioEm: new Date(agora - 240 * 60 * 60 * 1000).toISOString() }
+  ], agora);
+  assert.deepStrictEqual(janela.map(oferta => oferta.id), ["limite"]);
   const comExcedente = storage.aplicarRetencaoOfertas([
     {
       id: "oferta-193",

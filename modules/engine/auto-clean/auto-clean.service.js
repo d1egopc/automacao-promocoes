@@ -33,6 +33,7 @@ const DEFAULT_DATA_DIR = process.env.DATA_DIR || "/data";
 const LOTE_LIMITE_PADRAO = 100;
 const LOTES_DB_POR_CICLO_PADRAO = 3;
 const LIMITE_TOTAL_MUTACOES_CANARIO_PADRAO = 32;
+const LOTE_MAXIMO_DB_RECORRENTE = 16;
 const WORKSPACES_FILA_POR_CICLO_PADRAO = 5;
 const AUTO_CLEAN_JOBS_LOCK_ID = 902260734;
 const AUTO_CLEAN_OFERTAS_LOCK_ID = 902260735;
@@ -69,14 +70,14 @@ const TTL_PADRAO = Object.freeze({
   linksOperacionaisMs: 12 * 60 * 60 * 1000,
   processamentosMs: 24 * 60 * 60 * 1000,
   eventosComerciaisMs: 7 * 24 * 60 * 60 * 1000,
-  historicoDefinitivoMs: 8 * 24 * 60 * 60 * 1000,
+  historicoDefinitivoMs: filaHistoricoPolicy.HISTORICO_COMPACTO_MS,
   logsMs: 24 * 60 * 60 * 1000,
   temporariosCacheMs: 24 * 60 * 60 * 1000,
   snapshotsMs: 30 * 24 * 60 * 60 * 1000
 });
 
 const RETENCAO_OPERACIONAL_PADRAO_HORAS = 7 * 24;
-const RETENCAO_HISTORICO_DEFINITIVO_HORAS = 8 * 24;
+const RETENCAO_HISTORICO_DEFINITIVO_HORAS = TTL_PADRAO.historicoDefinitivoMs / (60 * 60 * 1000);
 const STATUS_PROCESSAMENTO_TERMINAL_SQL = [
   "ok", "concluido", "concluida", "finalizado", "finalizada", "erro",
   "erro_final", "erro_permanente", "falha", "falha_final", "cancelado",
@@ -407,7 +408,9 @@ function criarPoliticaRetencao(opcoes = {}) {
     dataDir: opcoes.dataDir || DEFAULT_DATA_DIR
   };
   if (opcoes.canarioPostgres === true) {
-    politica.loteLimite = 1;
+    politica.loteLimite = opcoes.loteRecorrente === true
+      ? limitarInteiro(opcoes.loteLimite, 1, 1, Math.min(LOTE_MAXIMO_DB_RECORRENTE, politica.limiteTotalMutacoes))
+      : 1;
     politica.lotesDbPorCiclo = 1;
   }
   return politica;
@@ -2577,6 +2580,9 @@ async function executarAutoCleanPostgresRecorrenteSeguro(opcoes = {}) {
       agora - autoCleanRecorrenteUltimaExecucaoMs < intervaloMs) {
     return { ok: true, pulado: true, motivo: "recorrente_intervalo", aplicouMudancas: false };
   }
+  if (opcoes.loadGuard && !opcoes.loadGuard()) {
+    return { ok: true, pulado: true, motivo: "recorrente_pressao_recursos", aplicouMudancas: false };
+  }
 
   autoCleanRecorrenteRodando = true;
   autoCleanRecorrenteUltimaExecucaoMs = agora;
@@ -2592,7 +2598,8 @@ async function executarAutoCleanPostgresRecorrenteSeguro(opcoes = {}) {
     ...opcoes,
     canarioPostgres: true,
     pularExpiracaoLeases: true,
-    loteLimite: 1,
+    loteLimite: limitarInteiro(opcoes.loteLimite, 1, 1, Math.min(LOTE_MAXIMO_DB_RECORRENTE, limiteTotalMutacoes)),
+    loteRecorrente: true,
     lotesDbPorCiclo: 1,
     limiteTotalMutacoes,
     incluirOrfaosNoCanario: false,
@@ -2603,38 +2610,36 @@ async function executarAutoCleanPostgresRecorrenteSeguro(opcoes = {}) {
   };
 
   try {
-    let resultado;
-    if (typeof opcoes.executarEstagio === "function") {
-      resultado = await opcoes.executarEstagio(stage, base);
-    } else {
+    const executar = async (parametros) => {
+      if (typeof opcoes.executarEstagio === "function") {
+        return opcoes.executarEstagio(stage, parametros);
+      }
       const pool = base.pool || (typeof base.getEnginePool === "function" ? base.getEnginePool() : getEnginePool());
       const poolLimitado = criarPoolAutoCleanComLimites(pool);
-      const args = { ...base, pool: poolLimitado };
+      const args = { ...parametros, pool: poolLimitado };
       switch (stage) {
         case "jobs":
-          resultado = await executarJobsPostgresAutoClean(args);
-          break;
+          return executarJobsPostgresAutoClean(args);
         case "ofertas":
-          resultado = await executarOfertasPostgresAutoClean(args);
-          break;
+          return executarOfertasPostgresAutoClean(args);
         case "links":
-          resultado = await executarLinksPostgresAutoClean(args);
-          break;
+          return executarLinksPostgresAutoClean(args);
         case "eventos_brutos":
-          resultado = await executarEventosBrutosPostgresAutoClean(args);
-          break;
+          return executarEventosBrutosPostgresAutoClean(args);
         case "historico":
-          resultado = await executarHistoricoDefinitivoPostgresAutoClean(args);
-          break;
+          return executarHistoricoDefinitivoPostgresAutoClean(args);
         case "processamentos_orfaos":
-          resultado = await executarOrfaosPostgresAutoClean({ ...args, tipoOrfaos: "processamentos" });
-          break;
+          return executarOrfaosPostgresAutoClean({ ...args, tipoOrfaos: "processamentos" });
         case "eventos_comerciais_orfaos":
-          resultado = await executarOrfaosPostgresAutoClean({ ...args, tipoOrfaos: "eventos_comerciais" });
-          break;
+          return executarOrfaosPostgresAutoClean({ ...args, tipoOrfaos: "eventos_comerciais" });
         default:
           throw new Error("auto_clean_stage_invalido");
       }
+    };
+    let resultado = await executar(base);
+    if (base.loteLimite > 1 && resultado?.motivo === "auto_clean_limite_total_mutacoes_excedido" &&
+        (!opcoes.loadGuard || opcoes.loadGuard())) {
+      resultado = await executar({ ...base, loteLimite: 1 });
     }
     const mutacoes = contarMutacoesAutoClean(resultado);
     const resumo = {
@@ -2809,7 +2814,7 @@ const agendarAutoCleanRecorrente = createRecurringLane({
         maxTargetsPerRun: 4, microBatchSize: mediaBatchLimit / 2, maxDelete: mediaBatchLimit,
         maxDurationMs: 2000, loadGuard }) : null;
     const postgres = released(DB_RELEASE)
-      ? await executarAutoCleanPostgresRecorrenteSeguro()
+      ? await executarAutoCleanPostgresRecorrenteSeguro({ loteLimite: mediaBatchLimit, loadGuard })
       : null;
     if (!raw && !media && !postgres) return { ok: false, removed: 0, reason: "AUTO_CLEAN_RECURRING_SCOPE_NOT_RELEASED" };
     return { ok: (raw?.ok !== false) && (media?.errors || 0) === 0 && (postgres?.ok !== false),

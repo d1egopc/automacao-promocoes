@@ -51,8 +51,8 @@ function depsDestinos(ids) {
 }
 
 async function main() {
-  assert.strictEqual(registrar("old", "amazon", { idadeMs: 49 * 3600000 }).ok, true);
-  assert.strictEqual(achados.listarAchados(workspace).length, 0, "48h exclui achado velho");
+  assert.strictEqual(registrar("old", "amazon", { idadeMs: 37 * 3600000 }).ok, true);
+  assert.strictEqual(achados.listarAchados(workspace).length, 0, "36h exclui achado velho");
   for (let n = 1; n <= 41; n += 1) registrar(String(n), "amazon", { cupom: n === 41 ? "CUPOM" : "" });
   assert.strictEqual(achados.listarAchados(workspace).length, 40, "máximo 40");
   assert(achados.listarAchados(workspace).some((item) => item.id === "41"), "cupom novo vence substituição");
@@ -408,7 +408,7 @@ async function main() {
     "clone salvo por crash não entra no auto-dispatch");
   assert.strictEqual(ordenarElegiveis([{ status: "salva" }]).length, 1, "manual normal permanece elegível");
   assert.strictEqual(selecionarConteudoVivo([
-    { capturadoEm: new Date(agora - 49 * 3600000).toISOString(), imagem: "velha" },
+    { capturadoEm: new Date(agora - 36 * 3600000).toISOString(), imagem: "velha" },
     { capturadoEm: new Date(agora).toISOString(), imagem: "viva" }
   ], "manual_achados_v2.json", "manual", agora).length, 1, "GC não protege Achado expirado");
   assert.strictEqual(selecionarConteudoVivo([{ itens: [

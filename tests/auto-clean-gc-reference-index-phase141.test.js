@@ -281,6 +281,9 @@ async function main() {
     legacy.write(legacy.workspace, "fila-historico.json", [{ imagem: render(legacy, H1) }]);
     delete process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS;
     assert.equal((await build(legacy)).file, "fila-projecao-leve.json");
+    const candidate = await build(legacy, { repairMissingQueueProjection: true, fsApi: fs.promises });
+    assert.equal(candidate.file, "fila-projecao-leve.json");
+    assert.ok(!fs.existsSync(projection(legacy)), "um DATA_DIR não autorizado não recebe reparo");
     process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS = "approved";
     assert.equal((await build(legacy)).file, FILA_GC_REFERENCES_ARQUIVO);
     assert.equal((await bootstrapReferenciasFilaViva(legacy.workspace, legacy.deps)).ok, true);

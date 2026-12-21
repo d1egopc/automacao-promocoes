@@ -1,9 +1,9 @@
 "use strict";
 const { avaliarSegurancaPublicacao } = require("../inteligencia-universal/foundation-v1.service");
+const { VITRINE_RETENCAO_MS, vigenciaComercialAte } = require("../../utils/retencao-superficies-ofertas");
 
 const ARQUIVO_VITRINE = "vitrine.json";
 const ARQUIVO_SLUGS = "vitrine-slugs.json";
-const VITRINE_RETENCAO_MS = 72 * 60 * 60 * 1000;
 const VITRINE_MAX_OFERTAS = 192;
 const VITRINE_LIMIT_PADRAO = 20;
 const VITRINE_LIMIT_MAXIMO = 50;
@@ -397,17 +397,22 @@ function sanitizarOfertaPublica(oferta = {}) {
   return saida;
 }
 
-function aplicarRetencaoOfertas(ofertas = [], agora = Date.now()) {
+function aplicarRetencaoOfertas(ofertas = [], agora = Date.now(), preservarVigencia = false) {
   if (!Array.isArray(ofertas)) return [];
 
   return ofertas
     .filter((oferta) => {
       const ts = instanteOferta(oferta);
-      return ts > 0 && agora - ts <= VITRINE_RETENCAO_MS;
+      return ts > 0 && ts <= agora && agora - ts <= VITRINE_RETENCAO_MS &&
+        (vigenciaComercialAte(oferta) ?? Infinity) > agora;
     })
     .sort((a, b) => instanteOferta(b) - instanteOferta(a))
     .slice(0, VITRINE_MAX_OFERTAS)
-    .map(sanitizarOfertaPublica);
+    .map(oferta => {
+      const publica = sanitizarOfertaPublica(oferta);
+      const prazo = vigenciaComercialAte(oferta);
+      return preservarVigencia && prazo !== null ? { ...publica, vigenciaComercialAte: prazo } : publica;
+    });
 }
 
 function normalizarPaginacao(opcoes = {}) {
@@ -465,7 +470,10 @@ function upsertOfertaVitrine(clienteId = "", oferta = {}, deps = {}) {
     ultimoEnvioEm: oferta.ultimoEnvioEm || oferta.enviadoEm || agoraIso
   };
 
-  const ofertas = aplicarRetencaoOfertas([proximaOferta, ...base]);
+  const agora = Date.now();
+  const validade = vigenciaComercialAte(proximaOferta);
+  if (validade !== null && validade <= agora) return { ok: false, motivo: "vitrine_retention_expired" };
+  const ofertas = aplicarRetencaoOfertas([proximaOferta, ...base], agora, true);
   const vitrine = salvarVitrineWorkspace(clienteId, { ...atual, ofertas }, deps);
   return { ok: true, oferta: sanitizarOfertaPublica(proximaOferta), vitrine };
 }

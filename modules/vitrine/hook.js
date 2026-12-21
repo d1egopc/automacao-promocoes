@@ -1,5 +1,6 @@
 "use strict";
 const { avaliarSegurancaPublicacao } = require("../inteligencia-universal/foundation-v1.service");
+const { vigenciaComercialAte } = require("../../utils/retencao-superficies-ofertas");
 
 const storage = require("./storage");
 const { resolverImagemUniversal } = require("../imagens/resolver-imagem-universal");
@@ -318,6 +319,7 @@ function coletarLinksComerciaisFinais(oferta = {}) {
 function montarOfertaVitrine(oferta = {}) {
   const enviadoEm = texto(oferta.enviadoEm || oferta.dataEnvio || "") || new Date().toISOString();
   const cupons = coletarCuponsOferta(oferta);
+  const vigencia = vigenciaComercialAte(oferta, oferta.metadata, oferta.metadata?.ofertaUniversal?.comercial);
   return {
     idPublico: texto(oferta.ofertaId || oferta.engineOfertaId || oferta.id || oferta.linkAfiliado || oferta.titulo || ""),
     ofertaId: texto(oferta.ofertaId || oferta.engineOfertaId || oferta.id || ""),
@@ -335,6 +337,7 @@ function montarOfertaVitrine(oferta = {}) {
     moedas: oferta.moedas || oferta.moedasShopee || oferta.metadata?.radarMirror?.comercial?.condicoesComerciais?.moedas?.valor || "",
     enviadoEm,
     ultimoEnvioEm: enviadoEm,
+    ...(vigencia === null ? {} : { vigenciaComercialAte: vigencia }),
     linksComerciais: coletarLinksComerciaisFinais(oferta)
   };
 }

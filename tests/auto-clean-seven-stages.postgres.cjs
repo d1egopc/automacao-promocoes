@@ -108,12 +108,14 @@ async function stage(name, fn, removedField, removedId, protectedId, table) {
 
     await reset();
     await query(`INSERT INTO engine_history_items VALUES
-      (41,'tenant_a',NULL,${old}),(42,'tenant_b',NULL,${old})`);
+      (41,'tenant_a',NULL,now()-interval '7 days 1 hour'),(42,'tenant_b',NULL,${old}),
+      (43,'tenant_a',NULL,now()-interval '6 days 23 hours')`);
     const history = await clean.executarHistoricoDefinitivoPostgresAutoClean({pool,canarioPostgres:true,
       loteLimite:1,lotesDbPorCiclo:1,limiteTotalMutacoes:1,workspaceId:"tenant_a"});
     assert.equal(history.ok,true,JSON.stringify({motivo:history.motivo,erroTipo:history.erroTipo}));
     assert.equal(history.historicoItensRemovidos,1);
     assert.equal((await query("SELECT count(*)::int AS n FROM engine_history_items WHERE history_id=42")).rows[0].n,1);
+    assert.equal((await query("SELECT count(*)::int AS n FROM engine_history_items WHERE history_id=43")).rows[0].n,1);
 
     await reset();
     await query(`INSERT INTO engine_processamentos VALUES
@@ -148,12 +150,14 @@ async function stage(name, fn, removedField, removedId, protectedId, table) {
     // Exercise the actual recurring dispatcher and its bounded pool wrapper.
     await reset();
     await query(`INSERT INTO engine_jobs_cliente VALUES
-      (71,701,NULL,'tenant_a','concluido',${old},${old})`);
+      (71,701,NULL,'tenant_a','concluido',${old},${old}),
+      (72,702,NULL,'tenant_b','concluido',${old},${old})`);
     const recurring = await clean.executarAutoCleanPostgresRecorrenteSeguro({recorrente:true,pool,
-      logger:{log(){}},intervaloRecorrenteMinutos:10});
+      logger:{log(){}},intervaloRecorrenteMinutos:10,loteLimite:4,loadGuard:()=>true});
     assert.equal(recurring.ok,true,JSON.stringify({motivo:recurring.motivo,stage:recurring.stage}));
     assert.equal(recurring.stage,"jobs");
     assert.equal(await count("engine_jobs_cliente",71),0);
+    assert.equal(await count("engine_jobs_cliente",72),0);
     const returned = await pool.connect();
     try { assert.equal((await returned.query("SELECT 1 AS n")).rows[0].n,1); }
     finally { returned.release(); }

@@ -156,9 +156,10 @@ async function loadReferences(target, options) {
   if (target.kind === "identity" || target.kind === "worker-source") {
     const index = await builder({ ...common, workspaceId: target.workspace });
     const owners=String(process.env.LOCAL_WORKER_DEDICATED_OWNER_IDS||"").split(",").map(v=>v.trim());
-    if (!index?.complete || !owners.includes(target.workspace)) return index;
+    const magaluOwner = owners.includes(target.workspace);
+    if (!index?.complete || (!magaluOwner && options.execute !== true)) return index;
     try {
-    // Preserve legacy behavior for every non-Worker owner and every other marketplace.
+    // A mutation must protect render references held by any peer workspace.
     const started=Date.now(), refs=new Map(index.refs), clients=await listDirs(path.join(options.dataDir,"clientes"),options.fsApi);
     if (clients.length>64) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     let bytes=0;
@@ -187,10 +188,12 @@ async function loadReferences(target, options) {
         return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
       for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
       if (coverage.length) for (const [key, sources] of peer.refs) {
-        const hash = key.startsWith(ownerPrefix) ? key.slice(ownerPrefix.length) : key.startsWith("magalu:") ? key.slice(7) : "";
+        const hash = key.startsWith(ownerPrefix) ? key.slice(ownerPrefix.length) :
+          magaluOwner && key.startsWith("magalu:") ? key.slice(7) : "";
         if (hash) refs.set(hash, new Set([...(refs.get(hash)||[]), ...sources]));
       }
     }
+    if (!magaluOwner) return { ...index, refs };
     const remaining=MAX_DURATION_MS-(Date.now()-started)-200;
     if(remaining<=0)return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     const db=await (options.magaluReferenceProvider||referenciasMagaluWorkerPostgres)({pool:options.magaluReferencePool,timeoutMs:remaining});

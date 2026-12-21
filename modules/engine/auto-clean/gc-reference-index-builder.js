@@ -19,8 +19,8 @@ const {
   bootstrapReferenciasFilaViva
 } = require("../../fila/fila-gc-references");
 
-// Older indexes did not retain all cross-workspace reference keys.
-const SCHEMA_VERSION = 5;
+// Rebuild indexes materialized with the earlier Vitrine and Achados windows.
+const SCHEMA_VERSION = 6;
 const INDEX_ROOT = path.join("auto-clean", "gc-references");
 const CURRENT_FILE = "current.json";
 const BUILDING_FILE = "building.json";
@@ -739,22 +739,24 @@ async function buildOrLoadReferenceIndex(options = {}) {
   const buildingFile = path.join(directory, BUILDING_FILE);
   const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi);
   const persisted = await readSmallJson(buildingFile, workspaceId, validateBuilding, fsApi);
-  const allowHistorySource = process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS === "approved";
+  const repairProjection = options.repairMissingQueueProjection === true && fsApi === fs.promises &&
+    dataDir === path.resolve(process.env.DATA_DIR || "/data");
+  const allowHistorySource = repairProjection ||
+    process.env.OPTIMUS_AUTO_CLEAN_REPAIR_PROJECTIONS === "approved";
   const discoveryOptions = { dataDir, workspaceId, nowMs, fsApi, allowHistorySource };
   let discovery = await discoverSources(discoveryOptions);
   // Workspaces without a commercial round may never load their VIVA file.
   // Repair only its derived projection using the existing queue producer.
-  // Keep this opt-in on the existing recurring lane, not on read-only callers.
+  // Only the recurring lane requests writes; read-only callers keep their scope.
   const vivaFile = discovery.guards.find(item => item.key === "guard:fila-viva");
   const queueRefsNeedRepair = discovery.error?.file === FILA_GC_REFERENCES_ARQUIVO &&
     [REASON.COMPACT_SOURCE_MISSING, REASON.COMPACT_SOURCE_STALE, REASON.COMPACT_SOURCE_TOO_LARGE]
       .includes(discovery.error.reasonCode);
   const queueRefsNeedUpgrade = !discovery.error && vivaFile &&
     discovery.validatedQueueProjection && !Array.isArray(discovery.validatedQueueProjection.value.sharedRefs);
-  if (options.repairMissingQueueProjection === true && fsApi === fs.promises && allowHistorySource &&
+  if (repairProjection &&
       (queueRefsNeedRepair || queueRefsNeedUpgrade) && vivaFile?.size <= MAX_QUEUE_PROJECTION_BYTES &&
-      clock() - started < maxDurationMs &&
-      dataDir === path.resolve(process.env.DATA_DIR || "/data")) {
+      clock() - started < maxDurationMs) {
     const clientDirectory = path.join(dataDir, "clientes", workspaceId);
     const stat = await fsApi.lstat(clientDirectory).catch(() => null);
     if (stat?.isDirectory() && !stat.isSymbolicLink() && await fsApi.realpath(clientDirectory) === clientDirectory) {
