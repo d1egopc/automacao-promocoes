@@ -199,6 +199,10 @@ validate_runtime_overlay_path() {
             marketplaces/aliexpress/importar.js:cc7b2cbfd92385cceac866fbebf8d07d3479820cdff00f715570d14ced261f97) observed_hash=407e07d64228ea748dde986a03f2f657c48623d5bfc3c398b9ffbf892f9c51c7 ;;
             *) return 1 ;;
           esac
+        elif [[ "$BASE_SHA:$BASE_IMAGE:$path:$base_hash:$source_hash" == \
+          "4a580338623493a6c67ca50baa6e9ed7398ea996:sha256:45e6123f9f1bde06f752777483c23a1dd8678d227a602a4f413f8e3343660052:modules/engine/auto-clean/recurring-lane.js:e08aaced2dc9d7a18d95c0dcb1e3d112da9e497dc393b8413d79ecd83346c571:d34082ccbe45caf387a88ebefbca757301c4e8dc08c58324dfb6252f61871dcc" ]]; then
+          # Historical G50 overlay (356e7e99), with its throttling and cancellation retained.
+          observed_hash=b6d7e214dcd7813878dd5bc41e42ee096becd5888731f9e5f703383646e70fb6
         else
           echo "Base image content/hash mismatch: $path" >&2; return 1
         fi

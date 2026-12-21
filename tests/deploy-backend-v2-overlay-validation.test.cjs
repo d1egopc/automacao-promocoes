@@ -69,6 +69,7 @@ trap 'rc=$?; printf "harness_exit scenario=%s stage=%s code=%s\n" "$SCENARIO" "$
 trap 'rc=$?; printf "harness_error scenario=%s stage=%s line=%s code=%s\n" "$SCENARIO" "$STEP" "$LINENO" "$rc" >&2; exit "$rc"' ERR
 source_dir="$FIXTURE_DIR"
 BASE_SHA=base-sha
+BASE_IMAGE=fixture-image
 SOURCE_SHA=source-sha
 MOCK_PATH="$FIXTURE_PATH"
 MOCK_BASE_PRESENT="$FIXTURE_BASE_PRESENT"
@@ -166,7 +167,8 @@ esac
 `;
 
   try {
-    return spawnSync(bash, ["-c", harness], {
+    return spawnSync(bash, ["-s"], {
+      input: harness,
       cwd: root,
       encoding: "utf8",
       env: {

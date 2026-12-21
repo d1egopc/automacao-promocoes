@@ -40,12 +40,13 @@ function createRecurringLane({ enabled, intervalMs, validate, execute, mode,
 // each scope has at most one run. A process-wide cap protects I/O when many
 // workspaces are admitted at once. Aborting is cooperative: callers receive a
 // signal/deadline and must check it between bounded stages.
-function createShadowLane({ enabled, run, deadlineMs = () => 30000, maxGlobal = 1,
+function createShadowLane({ enabled, run, deadlineMs = () => 30000, minIntervalMs = () => 0, maxGlobal = 1,
   now = Date.now, defer = setImmediate, setTimer = setTimeout, clearTimer = clearTimeout,
   logger = console }) {
   const activeScopes = new Set();
   let active = 0;
   let sequence = 0;
+  let lastAdmittedAt = null;
 
   function release(scope) {
     activeScopes.delete(scope);
@@ -53,6 +54,7 @@ function createShadowLane({ enabled, run, deadlineMs = () => 30000, maxGlobal = 
   }
 
   function schedule(options = {}) {
+    const at = now();
     if (!enabled()) return { accepted: false, reason: "shadow_disabled" };
     const rawScope = String(options.scope || "global");
     const scope = /^[a-zA-Z0-9:_-]{1,96}$/.test(rawScope) ? rawScope : "invalid";
@@ -60,9 +62,14 @@ function createShadowLane({ enabled, run, deadlineMs = () => 30000, maxGlobal = 
     if (active >= Math.max(1, Number(maxGlobal) || 1)) {
       return { accepted: false, reason: "global_concurrency_limit" };
     }
+    const interval = Math.max(0, Number(typeof minIntervalMs === "function" ? minIntervalMs() : minIntervalMs) || 0);
+    if (lastAdmittedAt !== null && at - lastAdmittedAt < interval) {
+      return { accepted: false, reason: "interval" };
+    }
 
     active += 1;
     activeScopes.add(scope);
+    lastAdmittedAt = at;
     const admittedAt = now();
     const limitMs = Math.max(100, Math.min(120000, Number(deadlineMs()) || 30000));
     const runId = ++sequence;
@@ -110,14 +117,27 @@ function createShadowLane({ enabled, run, deadlineMs = () => 30000, maxGlobal = 
   return schedule;
 }
 
-async function validateReadOnly({ pool, inventory }) {
+async function validateReadOnly({ pool, inventory, signal }) {
+  const assertActive = () => {
+    if (!signal?.aborted) return;
+    const error = new Error("AUTO_CLEAN_SHADOW_ABORTED");
+    error.code = "AUTO_CLEAN_SHADOW_ABORTED";
+    throw error;
+  };
+  assertActive();
   const client = await pool.connect();
   try {
+    assertActive();
     await client.query("BEGIN READ ONLY");
     await client.query("SET LOCAL statement_timeout = '1000ms'");
     await client.query("SET LOCAL lock_timeout = '100ms'");
-    const rows = await inventory({ loteLimite: 32, execute: false, amostraRapida: true,
-      queryEngine: async (sql, params) => ({ ok: true, resultado: await client.query(sql, params) }) });
+    const rows = await inventory({ loteLimite: 32, execute: false, amostraRapida: true, signal,
+      queryEngine: async (sql, params) => {
+        assertActive();
+        const resultado = await client.query(sql, params);
+        assertActive();
+        return { ok: true, resultado };
+      } });
     return { ok: !rows.some(r => r.erro), eligible: rows.reduce((n, r) => n + Number(r.elegiveis || 0), 0),
       protected: rows.reduce((n, r) => n + Number(r.protegidos || 0), 0),
       blocked: rows.filter(r => r.erro).length, removed: 0, logicalBytesReleased: 0 };
