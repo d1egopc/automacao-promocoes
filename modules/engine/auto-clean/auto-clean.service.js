@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const os = require("node:os");
 const { queryEngine, getEnginePool } = require("../database");
 const {
   expirarJobsAtivosPorLease,
@@ -2795,10 +2796,18 @@ const agendarAutoCleanRecorrente = createRecurringLane({
   execute: async () => {
     const raw = process.env.OPTIMUS_AUTO_CLEAN_RECURRING_SCOPE === scopedRawAdmin.SCOPE
       ? await scopedRawAdmin.run({ pool: getEnginePool() }) : null;
+    const pool = getEnginePool();
+    const loadGuard = () => {
+      return pool?.waitingCount === 0 && os.freemem() >= 512 * 1024 * 1024 &&
+        os.loadavg()[0] < Math.max(1, os.availableParallelism());
+    };
+    const mediaBatchLimit = loadGuard() && os.loadavg()[0] < os.availableParallelism() / 2
+      && os.freemem() >= 1024 * 1024 * 1024 ? 16 : 4;
     const media = process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE === "approved" &&
       String(process.env.OPTIMUS_AUTO_CLEAN_MEDIA_SCOPES || "").trim()
       ? await runMediaPhysicalBatch({ dataDir: DEFAULT_DATA_DIR, execute: true, repairMissingQueueProjection: true,
-        maxTargetsPerRun: 4, microBatchSize: 2, maxDelete: 4, maxDurationMs: 2000 }) : null;
+        maxTargetsPerRun: 4, microBatchSize: mediaBatchLimit / 2, maxDelete: mediaBatchLimit,
+        maxDurationMs: 2000, loadGuard }) : null;
     const postgres = released(DB_RELEASE)
       ? await executarAutoCleanPostgresRecorrenteSeguro()
       : null;

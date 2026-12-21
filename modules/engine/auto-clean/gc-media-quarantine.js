@@ -46,13 +46,14 @@ function validManifest(meta, target, name) {
     meta.expiresAtMs === meta.archivedAtMs + HOLD_MS && /^[a-f0-9]{64}$/.test(meta.sha256 || "");
 }
 
-async function inventory(dir, io = fs.promises) {
+async function inventory(dir, io = fs.promises, shouldContinue = () => true) {
   const names = await io.readdir(dir);
   if (names.length > MAX_FILES * 2) fail("MEDIA_RECOVERY_CAPACITY_EXCEEDED");
   let files = 0, bytes = 0;
   const present = new Set(names);
   const manifests = [];
   for (const name of names) {
+    if (!await shouldContinue()) return null;
     if (!name.endsWith(".json") && !name.endsWith(".bin")) fail("MEDIA_RECOVERY_UNKNOWN_FILE");
     const stat = await io.lstat(path.join(dir, name));
     if (!stat.isFile() || stat.isSymbolicLink()) fail("MEDIA_RECOVERY_FILE_UNSAFE");
@@ -100,11 +101,14 @@ async function stage({ dataDir, target, item, nowMs = Date.now(), io = fs.promis
 }
 
 async function sweep({ dataDir, target, loadRefs, nowMs = Date.now(), max = 8,
-  allowUnlink = false, io = fs.promises }) {
+  allowUnlink = false, io = fs.promises, shouldContinue = () => true,
+  unlinkAuthorized = () => allowUnlink === true }) {
   const dir = await safeDirectory(dataDir, target, io);
-  const current = await inventory(dir, io);
+  const current = await inventory(dir, io, shouldContinue);
   const result = { removed: 0, bytesFreed: 0, restored: 0, blocked: 0 };
+  if (!current) return { ...result, throttled: true };
   for (const { name: manifestName } of current.manifests.slice(0, Math.max(1, Math.min(max, 32)))) {
+    if (!await shouldContinue()) { result.throttled = true; break; }
     const name = manifestName.slice(0, -5);
     const manifest = path.join(dir, manifestName);
     const meta = JSON.parse(await io.readFile(manifest, "utf8"));
@@ -127,6 +131,7 @@ async function sweep({ dataDir, target, loadRefs, nowMs = Date.now(), max = 8,
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== meta.size) fail("MEDIA_RECOVERY_CORRUPT");
     const references = await loadRefs();
     if (references?.complete !== true || !(references.refs instanceof Map)) fail("MEDIA_RECOVERY_REFERENCE_INCOMPLETE");
+    if (!await shouldContinue()) { result.throttled = true; break; }
     const key = target.kind === "identity" ? name.slice(0, -4).toLowerCase() : `social:${target.workspace}/${name}`;
     if (references.refs.has(key)) {
       if (SHA(await io.readFile(payload)) !== meta.sha256) fail("MEDIA_RECOVERY_CORRUPT");
@@ -139,6 +144,7 @@ async function sweep({ dataDir, target, loadRefs, nowMs = Date.now(), max = 8,
       result.restored++;
     } else if (meta.expiresAtMs <= nowMs && allowUnlink === true) {
       if (SHA(await io.readFile(payload)) !== meta.sha256) fail("MEDIA_RECOVERY_CORRUPT");
+      if (!await shouldContinue() || !await unlinkAuthorized()) { result.throttled = true; break; }
       await io.unlink(payload);
       await io.unlink(manifest);
       await syncDirectory(dir, io);

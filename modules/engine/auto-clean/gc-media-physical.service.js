@@ -342,6 +342,11 @@ async function runMediaPhysical(options = {}) {
   const maxDurationMs = Math.min(MAX_DURATION_MS, Math.max(50,
     Number(options.maxDurationMs) || MAX_DURATION_MS));
   const hasBudget = () => Date.now() - started >= maxDurationMs;
+  const canContinue = async () => {
+    if (hasBudget()) return false;
+    const allowed = await options.loadGuard?.({ elapsedMs: Date.now() - started, targetId: options.targetId });
+    return allowed !== false && allowed?.allow !== false;
+  };
   const state = await loadState(dataDir, fsApi);
   const targets = await listTargets(dataDir, fsApi);
   const requestedTarget = String(options.targetId || "");
@@ -385,11 +390,20 @@ async function runMediaPhysical(options = {}) {
     try {
       const swept = await quarantine.sweep({ dataDir, target, nowMs,
         allowUnlink: released(MEDIA_RELEASE) || scopedUnlinkRelease(target),
+        unlinkAuthorized: () => released(MEDIA_RELEASE) || scopedUnlinkRelease(target),
+        shouldContinue: canContinue,
         loadRefs: () => (options.referenceLoader || loadReferences)(target,
           { ...options, dataDir, nowMs: Date.now(), fsApi }) });
       summary.removed += swept.removed;
       summary.bytesFreed += swept.bytesFreed;
       summary.restored += swept.restored;
+      if (swept.throttled || hasBudget()) {
+        summary.throttled = true;
+        summary.stopReason = "time_budget";
+        await saveState(dataDir, state, fsApi);
+        summary.durationMs = Date.now() - started;
+        return summary;
+      }
     } catch (error) {
       summary.errors++;
       summary.stopReason = error.code || "media_recovery_failed";
@@ -530,6 +544,7 @@ async function runMediaPhysical(options = {}) {
         break;
       }
       if (revalidated.refs.has(item.key)) { delete state.candidates[item.candidateId]; summary.referenced++; continue; }
+      if (!await canContinue()) { summary.throttled = true; summary.stopReason = "time_budget"; break; }
       try {
         const stat = await fsApi.lstat(item.file);
         if (!stat.isFile() || stat.isSymbolicLink() || fingerprint(stat) !== item.fingerprint) {
