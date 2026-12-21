@@ -13,7 +13,7 @@ test("post-send projection handles success, retry, and expired offer", async () 
     { queueItemId: 2, attempts: 1,
       terminalAt: "2026-10-10T11:00:00Z" },
     { queueItemId: 3, attempts: 1,
-      terminalAt: "2026-10-01T11:00:00Z" }
+      terminalAt: "2026-10-06T11:00:00Z" }
   ];
   const finished = [];
   const published = [];
@@ -27,7 +27,7 @@ test("post-send projection handles success, retry, and expired offer", async () 
     cleanupVitrineProjections: async () => { cleanup += 1; }
   };
   const result = await processVitrineProjectionBatch({ pool: {}, repository,
-    now: () => current, retentionMs: 72 * 60 * 60 * 1000,
+    now: () => current, retentionMs: 10 * 24 * 60 * 60 * 1000,
     buildOffer: claim => ({ id: claim.queueItemId }),
     publish: async (claim, offer) => {
       published.push([claim.queueItemId, offer.id]);

@@ -89,12 +89,12 @@ async function testVitrineAndShared() {
   try {
     const file = render(f, H1, 60 * 60 * 60 * 1000);
     json(path.join(f.clientDir, "vitrine.json"), { ofertas: [
-      { imagem: url(f, H1), ultimoEnvioEm: new Date(NOW - 50 * 60 * 60 * 1000).toISOString() },
-      { imagem: url(f, H1), ultimoEnvioEm: new Date(NOW - 100 * 60 * 60 * 1000).toISOString() }
+      { imagem: url(f, H1), ultimoEnvioEm: new Date(NOW - 9 * 24 * 60 * 60 * 1000).toISOString() },
+      { imagem: url(f, H1), ultimoEnvioEm: new Date(NOW - 11 * 24 * 60 * 60 * 1000).toISOString() }
     ] });
     const result = await run(f);
     assert.strictEqual(result.live, 1, "uma referencia viva protege render compartilhado");
-    assert.strictEqual(result.vitrineConflicts, 1, "vitrine 72h protege render acima de 36h");
+    assert.strictEqual(result.vitrineConflicts, 1, "vitrine protege render de oferta válida há nove dias");
     assert.strictEqual(result.candidates, 0);
     assert.ok(fs.existsSync(file));
   } finally { await cleanup(f); }
@@ -165,7 +165,7 @@ async function testVitrineExpiredAndHistoryWindow() {
   try {
     render(f, H1, CANDIDATE_AGE_MS + 1000);
     json(path.join(f.clientDir, "vitrine.json"), { ofertas: [
-      { imagem: url(f, H1), ultimoEnvioEm: new Date(NOW - 4 * 24 * 60 * 60 * 1000).toISOString() }
+      { imagem: url(f, H1), ultimoEnvioEm: new Date(NOW - 11 * 24 * 60 * 60 * 1000).toISOString() }
     ] });
     json(path.join(f.clientDir, "fila-historico.json"), [{
       item: { imagem: url(f, H1), status: "enviado", enviadoEm: new Date(NOW - 8 * 24 * 60 * 60 * 1000).toISOString() }
