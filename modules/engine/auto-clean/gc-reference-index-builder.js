@@ -20,7 +20,7 @@ const {
 } = require("../../fila/fila-gc-references");
 
 // Rebuild indexes materialized with the earlier Vitrine and Achados windows.
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 const INDEX_ROOT = path.join("auto-clean", "gc-references");
 const CURRENT_FILE = "current.json";
 const BUILDING_FILE = "building.json";
@@ -534,6 +534,69 @@ async function processJsonSource({ source, workspaceId, nowMs, remainingBytes, m
   return { complete: true, bytes: prevalidatedQueueProjection || coveredProjection ? 0 : source.size, refs };
 }
 
+// Checkpoint only after a complete JSON element and its separator. A changed
+// source invalidates the checkpoint through reconcileState.
+async function processSocialArray({ source, sourceProgress, workspaceId, nowMs, remainingBytes, fsApi }) {
+  const cursor = sourceProgress.cursor;
+  const length = Math.min(remainingBytes, 1024 * 1024, source.size - cursor);
+  if (length <= 0) return { fatal: true, reasonCode: REASON.SOURCE_INVALID_JSON };
+  const buffer = Buffer.alloc(length);
+  let handle;
+  try {
+    handle = await fsApi.open(source.absolutePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const opened = await handle.stat({ bigint: true });
+    if (!opened.isFile() || !sameSourceMeta(source, safeMeta(opened, source.key, source.kind, source.source, source.absolutePath))) {
+      return { dangerous: true, reasonCode: REASON.SOURCE_CHANGED };
+    }
+    const { bytesRead } = await handle.read(buffer, 0, length, cursor);
+    const end = cursor + bytesRead === source.size;
+    let i = 0, boundary = 0, start = -1, depth = 0, quoted = false, escaped = false, closed = false;
+    const whitespace = b => b === 32 || b === 9 || b === 10 || b === 13;
+    const refs = {};
+    if (!cursor) {
+      while (i < bytesRead && whitespace(buffer[i])) i++;
+      if (buffer[i++] !== 91) throw new SyntaxError();
+    }
+    for (; i < bytesRead; i++) {
+      const b = buffer[i];
+      if (closed) { if (!whitespace(b)) throw new SyntaxError(); continue; }
+      if (start < 0) {
+        if (whitespace(b)) continue;
+        if (b === 93 && !cursor && !boundary) { closed = true; continue; }
+        if (b === 93 || b === 44) throw new SyntaxError();
+        start = i;
+      }
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (b === 92) escaped = true;
+        else if (b === 34) quoted = false;
+      } else if (b === 34) quoted = true;
+      else if (b === 123 || b === 91) depth++;
+      else if (b === 125 || (b === 93 && depth > 0)) depth--;
+      else if (depth === 0 && (b === 44 || b === 93)) {
+        const item = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(start, i)));
+        addValueRefs(liveDocument([item], source, source.file, nowMs, workspaceId), workspaceId, source.source, refs);
+        start = -1;
+        boundary = i + 1;
+        closed = b === 93;
+      }
+      if (depth < 0) throw new SyntaxError();
+    }
+    if (end && !closed) throw new SyntaxError();
+    if (closed && !end) return { fatal: true, reasonCode: REASON.COMPACT_SOURCE_TOO_LARGE };
+    const after = await statOptional(source.absolutePath, fsApi);
+    if (!after.stat || !sameSourceMeta(source, safeMeta(after.stat, source.key, source.kind, source.source, source.absolutePath))) {
+      return { dangerous: true, reasonCode: REASON.SOURCE_CHANGED };
+    }
+    if (!closed && !boundary) return { fatal: true, reasonCode: REASON.COMPACT_SOURCE_TOO_LARGE };
+    mergeSourceRefs(sourceProgress.refs, refs);
+    return { complete: closed, bytes: bytesRead, nextCursor: closed ? source.size : cursor + boundary,
+      reasonCode: closed ? "" : REASON.BUILD_BUDGET };
+  } catch (error) {
+    return { fatal: true, reasonCode: error instanceof SyntaxError ? REASON.SOURCE_INVALID_JSON : REASON.SOURCE_READ_ERROR };
+  } finally { if (handle) await handle.close(); }
+}
+
 function mergeSourceRefs(target = {}, chunk = {}) {
   for (const [hash, origins] of Object.entries(chunk)) {
     const merged = new Set(target[hash] || []);
@@ -789,7 +852,7 @@ async function buildOrLoadReferenceIndex(options = {}) {
     const reusable = reconcileState(probe, discovery);
     if (currentFresh && !reusable.dangerous && !hasPendingSources(probe) &&
         sameSnapshot(current.value.sourceSnapshot, discovery.snapshot)) {
-      return { complete: true, refs: refsToMap(current.value.refs), generation: current.value.generation,
+      return { complete: true, workspaceId, refs: refsToMap(current.value.refs), generation: current.value.generation,
         refsCount: Object.keys(current.value.refs).length, bytesProcessed: 0,
         discoveryBytesProcessed: discovery.bytesRead || 0,
         sourcesRead: discovery.validatedQueueProjection ? 1 : 0,
@@ -843,7 +906,10 @@ async function buildOrLoadReferenceIndex(options = {}) {
     lastFile = source.file;
     const remainingBytes = maxBytes - bytesProcessed;
     if (remainingBytes <= 0) { stopReason = REASON.BUILD_BUDGET; break; }
-    const result = source.kind === "jsonl"
+    const incrementalSocial = source.file === "social-agendamentos.json" && (source.size > maxBytes || progress.cursor > 0);
+    const result = incrementalSocial
+      ? await processSocialArray({ source, sourceProgress: progress, workspaceId, nowMs, remainingBytes, fsApi })
+      : source.kind === "jsonl"
       ? await processJsonlSource({ source, sourceProgress: progress, workspaceId, nowMs, remainingBytes, fsApi })
       : await processJsonSource({ source, workspaceId, nowMs, remainingBytes, maxBytes, fsApi,
         queueGuard: discovery.guards.find(item => item.key === "guard:fila-viva"),
@@ -878,7 +944,7 @@ async function buildOrLoadReferenceIndex(options = {}) {
       stopReason = result.reasonCode || REASON.SOURCE_CHANGED;
       break;
     }
-    if (source.kind === "jsonl") {
+    if (source.kind === "jsonl" || incrementalSocial) {
       progress.cursor = result.nextCursor || progress.cursor || 0;
     } else if (result.complete) {
       progress.refs = result.refs || {};
@@ -886,7 +952,11 @@ async function buildOrLoadReferenceIndex(options = {}) {
     }
     progress.complete = result.complete === true;
     state.sourceCursor = progress.cursor || 0;
-    if (!result.complete) { stopReason = result.reasonCode || REASON.BUILD_INCOMPLETE; break; }
+    if (!result.complete) {
+      stopReason = result.reasonCode || REASON.BUILD_INCOMPLETE;
+      if (incrementalSocial && result.nextCursor && result.bytes > 0 && maxBytes - bytesProcessed >= 1024 * 1024) continue;
+      break;
+    }
     state.sourceIndex += 1;
     state.sourceCursor = 0;
     sourcesRead += 1;

@@ -261,7 +261,7 @@ function fontesWorkspace(dataDir, workspaceId, nowMs) {
 }
 
 async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwnerId, nowMs = Date.now(),
-  maxBytes = DEFAULT_MAX_REFERENCE_BYTES, fsApi = fs.promises, coveredSharedQueues = [] } = {}) {
+  maxBytes = DEFAULT_MAX_REFERENCE_BYTES, fsApi = fs.promises, coveredSharedQueues = [], completeIndex } = {}) {
   if (!/^[a-zA-Z0-9_-]+$/.test(String(workspaceId || ""))) throw new Error("GC_WORKSPACE_INVALID");
   if (referenceOwnerId !== undefined && !/^[a-zA-Z0-9_-]+$/.test(referenceOwnerId)) throw new Error("GC_REFERENCE_OWNER_INVALID");
   const refs = new Map();
@@ -269,6 +269,27 @@ async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwne
   try {
     for (const { file, source } of fontesWorkspace(dataDir, workspaceId, nowMs)) {
       if (coveredSharedQueues.includes(path.basename(file))) continue;
+      if (path.basename(file) === "social-agendamentos.json" && completeIndex?.complete && completeIndex.workspaceId === workspaceId) {
+        const pin = completeIndex.sourceSnapshot?.find(s => s.key === "compact:social-agendamentos");
+        if (pin) {
+          const stat = await fsApi.lstat(file, { bigint: true });
+          if (!stat.isFile() || stat.isSymbolicLink() || pin.identity !== `${stat.dev}:${stat.ino}` ||
+              pin.size !== Number(stat.size) || pin.mtimeMs !== Math.trunc(Number(stat.mtimeMs))) {
+            throw erroReferencia(REFERENCE_REASON.SOURCE_CHANGED, file, source);
+          }
+          const owner = referenceOwnerId || workspaceId;
+          for (const [key, origins] of completeIndex.refs) {
+            if (!origins.has("social")) continue;
+            const prefix = `identity:${owner.toLowerCase()}/`;
+            const hash = key.startsWith(prefix) ? key.slice(prefix.length) :
+              key.startsWith("social:") ? key : referenceOwnerId && key.startsWith("magalu:") ? key.slice(7) :
+              owner === workspaceId && /^[a-f0-9]{32,64}$/.test(key) ? key : null;
+            if (hash) refs.set(hash, new Set([...(refs.get(hash) || []), source]));
+          }
+          budget.sources++;
+          continue;
+        }
+      }
       await lerFonte(file, source, workspaceId, refs, budget, fsApi, nowMs);
     }
     return { complete: true, refs, bytesRead: budget.bytes, sourcesRead: budget.sources };

@@ -180,7 +180,7 @@ async function loadReferences(target, options) {
       if (bytes >= limit) return { complete: false, refs: new Map(), reasonCode: "GC_MAGALU_SHARED_REFERENCE_BUDGET" };
       const shared=await inventariarReferenciasVivas({dataDir:options.dataDir,workspaceId,
         referenceOwnerId:target.workspace,nowMs:options.nowMs,fsApi:options.fsApi,
-        maxBytes:limit-bytes,coveredSharedQueues:coverage});
+        maxBytes:limit-bytes,coveredSharedQueues:coverage,completeIndex:peer});
       bytes+=shared.bytesRead||0;
       if (!shared.complete)
         return {complete:false,refs:new Map(),reasonCode:shared.reasonCode || "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
@@ -226,7 +226,7 @@ async function loadReferences(target, options) {
     if (remaining <= 0 || Date.now() - started >= MAX_DURATION_MS) return {
       complete: false, refs: new Map(), reasonCode: "GC_SOCIAL_REFERENCE_BUDGET" };
     const direct = await inventariarReferenciasVivas({ dataDir: options.dataDir, workspaceId,
-      nowMs: options.nowMs, fsApi: options.fsApi, maxBytes: remaining, coveredSharedQueues: index.coveredSharedQueues });
+      nowMs: options.nowMs, fsApi: options.fsApi, maxBytes: remaining, coveredSharedQueues: index.coveredSharedQueues, completeIndex:index });
     directBytes += direct.bytesRead || 0;
     if (!direct.complete || Date.now() - started >= MAX_DURATION_MS) return {
       complete: false, refs: new Map(), reasonCode: direct.reasonCode || "GC_SOCIAL_REFERENCE_BUDGET" };
