@@ -20,7 +20,7 @@ const {
 } = require("../../fila/fila-gc-references");
 
 // Rebuild indexes materialized with the earlier Vitrine and Achados windows.
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 const INDEX_ROOT = path.join("auto-clean", "gc-references");
 const CURRENT_FILE = "current.json";
 const BUILDING_FILE = "building.json";
@@ -363,6 +363,14 @@ async function discoverSources({ dataDir, workspaceId, nowMs, fsApi, validatedQu
       coveredSharedQueues.push("fila.json", "fila-projecao-leve.json");
     }
     if (filaGcProjection?.prevalidatedValue && Array.isArray(filaGcProjection.prevalidatedValue.sharedRefs)) coveredSharedQueues.push("fila-viva.json");
+    // Legacy VIVA projections without shared coverage and historical arrays
+    // must be scanned from their actual durable sources before cross-owner GC.
+    for (const [guard, name, origin] of [[filaVivaGuard, "fila-viva.json", "fila"], [legacyHistory, "fila-historico.json", "historico"]]) {
+      if (guard && !coveredSharedQueues.includes(name) && guard.size > DEFAULT_BUILD_BYTES &&
+          !sources.some(item => item.absolutePath === path.join(root, name))) {
+        sources.push({ ...guard, key: `incremental:${name}`, kind: "array", source: origin, absolutePath: path.join(root, name) });
+      }
+    }
   }
   return { guards, sources, error: discoveryError, bytesRead, coveredSharedQueues,
     validatedQueueProjection: validatedQueueProjectionNext, validatedCheckpoint: validatedCheckpointNext,
@@ -906,7 +914,7 @@ async function buildOrLoadReferenceIndex(options = {}) {
     lastFile = source.file;
     const remainingBytes = maxBytes - bytesProcessed;
     if (remainingBytes <= 0) { stopReason = REASON.BUILD_BUDGET; break; }
-    const incrementalSocial = source.file === "social-agendamentos.json" && (source.size > maxBytes || progress.cursor > 0);
+    const incrementalSocial = source.kind === "array" && (source.size > maxBytes || progress.cursor > 0);
     const result = incrementalSocial
       ? await processSocialArray({ source, sourceProgress: progress, workspaceId, nowMs, remainingBytes, fsApi })
       : source.kind === "jsonl"

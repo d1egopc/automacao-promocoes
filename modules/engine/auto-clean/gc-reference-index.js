@@ -269,8 +269,11 @@ async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwne
   try {
     for (const { file, source } of fontesWorkspace(dataDir, workspaceId, nowMs)) {
       if (coveredSharedQueues.includes(path.basename(file))) continue;
-      if (path.basename(file) === "social-agendamentos.json" && completeIndex?.complete && completeIndex.workspaceId === workspaceId) {
-        const pin = completeIndex.sourceSnapshot?.find(s => s.key === "compact:social-agendamentos");
+      const name = path.basename(file);
+      const indexedKey = name === "social-agendamentos.json" ? "compact:social-agendamentos" :
+        ["fila-viva.json", "fila-historico.json"].includes(name) ? `incremental:${name}` : null;
+      if (indexedKey && completeIndex?.complete && completeIndex.workspaceId === workspaceId) {
+        const pin = completeIndex.sourceSnapshot?.find(s => s.key === indexedKey);
         if (pin) {
           const stat = await fsApi.lstat(file, { bigint: true });
           if (!stat.isFile() || stat.isSymbolicLink() || pin.identity !== `${stat.dev}:${stat.ino}` ||
@@ -279,7 +282,7 @@ async function inventariarReferenciasVivas({ dataDir, workspaceId, referenceOwne
           }
           const owner = referenceOwnerId || workspaceId;
           for (const [key, origins] of completeIndex.refs) {
-            if (!origins.has("social")) continue;
+            if (!origins.has(source)) continue;
             const prefix = `identity:${owner.toLowerCase()}/`;
             const hash = key.startsWith(prefix) ? key.slice(prefix.length) :
               key.startsWith("social:") ? key : referenceOwnerId && key.startsWith("magalu:") ? key.slice(7) :

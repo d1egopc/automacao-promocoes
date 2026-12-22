@@ -183,7 +183,7 @@ async function loadReferences(target, options) {
         maxBytes:limit-bytes,coveredSharedQueues:coverage,completeIndex:peer});
       bytes+=shared.bytesRead||0;
       if (!shared.complete)
-        return {complete:false,refs:new Map(),reasonCode:shared.reasonCode || "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
+        return {complete:false,refs:new Map(),reasonCode:(!peer?.complete && peer?.reasonCode) || shared.reasonCode || "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
       if (bytes>=limit || Date.now()-started>MAX_DURATION_MS)
         return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
       for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));

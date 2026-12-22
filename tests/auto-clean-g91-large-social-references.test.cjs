@@ -43,3 +43,28 @@ test("fonte social acima de 16 MiB permanece bloqueada sem cobertura comprovada"
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("VIVA and legacy history above 16 MiB preserve peer references after incremental checkpoints", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gc-g93-queue-"));
+  try {
+    const workspaceId = "fixture_peer", owner = "fixture_owner";
+    const dir = path.join(dataDir, "clientes", workspaceId);
+    fs.mkdirSync(dir, { recursive: true });
+    const { projetarReferenciasFilaViva } = require("../modules/fila/fila-gc-references");
+    const h1 = "a".repeat(64), h2 = "b".repeat(64);
+    const data = (hash) => Array.from({ length: 17000 }, () => ({ imagem: `clientes/${owner}/renderizados/${hash}.png`, texto: "x".repeat(1024) }));
+    const viva = path.join(dir, "fila-viva.json"), history = path.join(dir, "fila-historico.json");
+    fs.writeFileSync(viva, JSON.stringify(data(h1)));
+    fs.writeFileSync(history, JSON.stringify(data(h2)));
+    fs.writeFileSync(path.join(dir, "fila-gc-references.json"), JSON.stringify(projetarReferenciasFilaViva([], workspaceId, fs.statSync(viva,{bigint:true}), false)));
+    fs.writeFileSync(path.join(dir, "fila-projecao-leve.json"), JSON.stringify({versao:1,clienteId:workspaceId,total:0,itens:[]}));
+    let index;
+    for (let i = 0; i < 60 && !index?.complete; i++) index = await buildOrLoadReferenceIndex({ dataDir, workspaceId, logger:{log(){}} });
+    assert.equal(index.complete,true);
+    const result = await inventariarReferenciasVivas({dataDir,workspaceId,referenceOwnerId:owner,completeIndex:index});
+    assert.equal(result.complete,true);
+    assert.ok(result.refs.has(h1)); assert.ok(result.refs.has(h2));
+    fs.appendFileSync(viva," ");
+    assert.equal((await inventariarReferenciasVivas({dataDir,workspaceId,referenceOwnerId:owner,completeIndex:index})).complete,false);
+  } finally { fs.rmSync(dataDir,{recursive:true,force:true}); }
+});
