@@ -116,6 +116,7 @@ assert_compose_image_matches_base() {
 }
 BASH
 
+source "$helpers"
 compose_files ""
 docker compose "${compose_args[@]}" up -d
 postgres_id="$(docker compose "${compose_args[@]}" ps -q postgres)"

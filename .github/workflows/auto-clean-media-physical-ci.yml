@@ -46,6 +46,7 @@ jobs:
           --health-retries 20
     env:
       BASE_SHA: a14152f991b38db8809f6e9b88142e2f075166b1
+      RECOVERY_SHA: 64505fa18ff6fa6a91394df700cfc4881bc34f24
       AUTO_CLEAN_TEST_DATABASE_URL: postgresql://auto_clean_media_ci:auto_clean_media_ci_disposable@127.0.0.1:5432/auto_clean_media_ci
       TEST_DATABASE_URL: postgresql://auto_clean_media_ci:auto_clean_media_ci_disposable@127.0.0.1:5432/auto_clean_media_ci
       DATABASE_URL: ""
@@ -169,8 +170,7 @@ jobs:
           const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
           const counts = audit.metadata.vulnerabilities;
           console.log(JSON.stringify({npmAuditExit:Number(exitCode),vulnerabilities:counts}));
-          if (counts.critical || counts.high) process.exit(1);
-          if (Number(exitCode) !== 0 && !counts.moderate && !counts.low && !counts.info) process.exit(1);
+          if (Number(exitCode) !== 0 || counts.total !== 0) process.exit(1);
           NODE
           node --test tests/baileys-link-preview-security.test.cjs
           node --test tests/security-dependency-compatibility.test.cjs
@@ -372,9 +372,15 @@ jobs:
           candidate="auto-clean-media-candidate:${source_sha}"
           recovery="auto-clean-media-recovery:${source_sha}"
           volume="auto-clean-media-v3-${GITHUB_RUN_ID}"
-          trap 'docker volume rm -f "$volume" >/dev/null 2>&1 || true' EXIT
+          recovery_context="$RUNNER_TEMP/auto-clean-media-recovery-${GITHUB_RUN_ID}"
+          trap 'docker volume rm -f "$volume" >/dev/null 2>&1 || true; rm -rf -- "$recovery_context"' EXIT
+          test "$RECOVERY_SHA" = 64505fa18ff6fa6a91394df700cfc4881bc34f24
+          git cat-file -e "$RECOVERY_SHA^{commit}"
+          git merge-base --is-ancestor "$RECOVERY_SHA" "$source_sha"
+          mkdir -m 700 "$recovery_context"
+          git archive "$RECOVERY_SHA" | tar -x -C "$recovery_context"
           docker build --pull=false -t "$candidate" .
-          docker build --pull=false --build-arg MENSAGEIRO_V3_RECOVERY_DISABLED=true -t "$recovery" .
+          docker build --pull=false --build-arg MENSAGEIRO_V3_RECOVERY_DISABLED=true -t "$recovery" "$recovery_context"
           docker run --rm --entrypoint node "$candidate" tests/auto-clean-media-physical.test.js
           python3 - "$candidate" "$recovery" <<'PY'
           import hashlib,json,subprocess,sys
