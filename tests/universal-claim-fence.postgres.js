@@ -210,6 +210,12 @@ async function main() {
 
     // The global fence must not let one workspace claim another workspace's
     // pending destination after admission is reopened.
+    const ownWorkspaceClaim = await queue.claimDestination({ pool, workspaceId: "ws_fence" });
+    assert.equal(ownWorkspaceClaim.ok, true);
+    assert.equal(ownWorkspaceClaim.empty, false);
+    assert.notEqual(String(ownWorkspaceClaim.queue_item_id), String(raceQueue.itemId));
+    await queue.releaseUnstarted({ pool, destinationId: ownWorkspaceClaim.id,
+      leaseToken: ownWorkspaceClaim.leaseToken });
     const wrongWorkspaceClaim = await queue.claimDestination({ pool, workspaceId: "ws_fence" });
     assert.deepEqual(wrongWorkspaceClaim, { ok: true, empty: true });
     const isolatedClaim = await queue.claimDestination({ pool, workspaceId: "ws_race" });
