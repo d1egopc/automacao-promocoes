@@ -9,6 +9,16 @@
     "dockerfileCopy": "COPY . .",
     "dockerignoreExcludesRuntimeSources": false
   },
+  "runtimeSecurityOverlays": [
+    {
+      "path": "modules/whatsapp/baileys-safe-link-preview.mjs",
+      "role": "Baileys 6.7.22 link preview resolver with public-address validation on every connection and redirect",
+      "sha256": "70295abcfa96560df2bc5f60ebde845663cd8a339897003294afd6442139770d",
+      "source": "security backport of the Baileys 7.0.2 SSRF fix, adapted to 6.7.22 helpers; no session or socket upgrade",
+      "installedBy": "scripts/apply-baileys-retry-hotfix.cjs",
+      "dependency": { "parse5": "8.1.1" }
+    }
+  ],
   "runtimeRecovered": [
     {"path":"modules/engine/universal-claim-fence.service.js","role":"Universal claim fencing and PostgreSQL 17 lease contracts","bytes":11108,"sha256":"2a7bc2fb8dc3ce26feac4ab12563747cb6c5672a390b31d2dc12b4f11ff0718d","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"a14ef950394a69c0ba3283601347219297087939","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
     {"path":"modules/solenoide/universal-demand.js","role":"Runtime module dynamically required by index.js for Universal demand origin modes","bytes":19030,"sha256":"3a30ef404883c0c624a39bdcc08555efd20a5af79cce7d37cd63d0057d8aaf6f","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"0652c60beae84205549bd96aaf0e9857ae2a3586","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
