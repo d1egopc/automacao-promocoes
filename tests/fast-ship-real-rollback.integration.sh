@@ -206,6 +206,15 @@ cat "$tmp/failure.log"
 test "$failure_rc" -eq 1
 grep -q 'deploy_failure stage=post_deploy_readiness' "$tmp/failure.log"
 test "$(docker inspect -f '{{.Image}}' optimus-backend)" = "$BASE_IMAGE"
+recovery_ready=0
+for attempt in $(seq 1 60); do
+  if [[ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 1 http://127.0.0.1:3000/ || true)" == 200 ]]; then
+    recovery_ready=1
+    break
+  fi
+  sleep 1
+done
+test "$recovery_ready" = 1
 test "$(docker inspect -f '{{.State.Health.Status}}' "$postgres_id")" = healthy
 test "$(docker compose -f "$compose" ps -q postgres)" = "$postgres_id"
 test "$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:3000/)" = 200
