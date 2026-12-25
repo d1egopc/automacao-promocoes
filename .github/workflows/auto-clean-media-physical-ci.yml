@@ -324,6 +324,7 @@ jobs:
           node tests/mensageiro-v3-lock-identity.test.cjs
           node tests/mensageiro-v3-m33-persistence.test.cjs
           node tests/mensageiro-v3-m34-p3-rollback.test.cjs
+          node --test tests/whatsapp-closed-queue.test.cjs tests/g69-signal-recovery.test.cjs tests/signal-aggregation-incident.test.cjs tests/baileys-session-observability.test.js
 
       - name: Compare unrelated ingress-boundary failure with G94 baseline
         shell: bash
