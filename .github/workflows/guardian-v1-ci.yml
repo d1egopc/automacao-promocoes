@@ -192,9 +192,26 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: optimus_universal_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d optimus_universal_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55433/optimus_universal_fixture
+      UF_TEST_PG_PORT: "55433"
+      UF_TEST_PG_EXPECTED_SERVER_PORT: "5432"
+      UF_TEST_PG_EXPECTED_DATA_DIR: /var/lib/postgresql/data
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 1e4866d0d0aebb49607e867e118cce4671771ded
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
