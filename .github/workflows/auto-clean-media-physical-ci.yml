@@ -215,16 +215,16 @@ jobs:
           trap 'docker volume rm -f "$volume" >/dev/null 2>&1 || true' EXIT
           docker build --pull=false -t "$candidate" .
           docker build --pull=false --build-arg MENSAGEIRO_V3_RECOVERY_DISABLED=true -t "$recovery" .
-          docker run --rm "$candidate" node tests/auto-clean-media-physical.test.js
+          docker run --rm --entrypoint node "$candidate" tests/auto-clean-media-physical.test.js
           docker volume create "$volume" >/dev/null
-          docker run --rm -v "$volume:/data" -e V3_SMOKE_MODE=seed "$candidate" \
-            node tests/mensageiro-v3-m34-p3-container-smoke.cjs
-          docker run --rm -v "$volume:/data" "$candidate" \
-            node tests/mensageiro-v3-m34-p3-container-smoke.cjs
-          docker run --rm -v "$volume:/data" -e V3_SMOKE_EXPECT_RECOVERY_DISABLED=true "$recovery" \
-            node tests/mensageiro-v3-m34-p3-container-smoke.cjs
-          docker run --rm -v "$volume:/data" -e V3_SMOKE_EXPECT_RECOVERY_DISABLED=true "$recovery" \
-            node tests/mensageiro-v3-m34-p3-container-smoke.cjs
+          docker run --rm -v "$volume:/data" -e V3_SMOKE_MODE=seed --entrypoint node "$candidate" \
+            tests/mensageiro-v3-m34-p3-container-smoke.cjs
+          docker run --rm -v "$volume:/data" --entrypoint node "$candidate" \
+            tests/mensageiro-v3-m34-p3-container-smoke.cjs
+          docker run --rm -v "$volume:/data" -e V3_SMOKE_EXPECT_RECOVERY_DISABLED=true --entrypoint node "$recovery" \
+            tests/mensageiro-v3-m34-p3-container-smoke.cjs
+          docker run --rm -v "$volume:/data" -e V3_SMOKE_EXPECT_RECOVERY_DISABLED=true --entrypoint node "$recovery" \
+            tests/mensageiro-v3-m34-p3-container-smoke.cjs
           bash tests/mensageiro-v3-release-http-smoke.sh "$candidate"
           bash tests/mensageiro-v3-release-http-smoke.sh "$recovery"
           echo "CANDIDATE_IMAGE_ID=$(docker image inspect "$candidate" --format '{{.Id}}')"
