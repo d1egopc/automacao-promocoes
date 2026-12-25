@@ -208,6 +208,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+          exec > >(tee "$RUNNER_TEMP/auto-clean-media-image-build.log") 2>&1
           candidate="auto-clean-media-candidate:${GITHUB_SHA}"
           recovery="auto-clean-media-recovery:${GITHUB_SHA}"
           volume="auto-clean-media-v3-${GITHUB_RUN_ID}"
@@ -228,6 +229,15 @@ jobs:
           bash tests/mensageiro-v3-release-http-smoke.sh "$recovery"
           echo "CANDIDATE_IMAGE_ID=$(docker image inspect "$candidate" --format '{{.Id}}')"
           echo "RECOVERY_IMAGE_ID=$(docker image inspect "$recovery" --format '{{.Id}}')"
+
+      - name: Preserve isolated image build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoclean-image-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/auto-clean-media-image-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Prove CI-only workflow
         shell: bash
