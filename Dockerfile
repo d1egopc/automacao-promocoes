@@ -6,6 +6,7 @@ WORKDIR /app
 
 COPY package*.json ./
 COPY scripts/apply-baileys-retry-hotfix.cjs ./scripts/
+COPY modules/whatsapp/baileys-safe-link-preview.mjs ./modules/whatsapp/
 COPY modules/whatsapp/baileys-buffer-hotfix.service.js ./modules/whatsapp/
 COPY modules/whatsapp/baileys-balanced-buffer-patch.js ./modules/whatsapp/
 RUN apt-get update \

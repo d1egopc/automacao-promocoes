@@ -81,6 +81,7 @@ jobs:
           changed="$(git diff --name-only "$BASE_SHA"..HEAD | sort)"
           expected="$(printf '%s\n' \
             .github/workflows/auto-clean-media-physical-ci.yml \
+            Dockerfile \
             modules/engine/auto-clean/auto-clean.service.js \
             modules/engine/auto-clean/gc-media-physical.service.js \
             modules/engine/auto-clean/gc-media-quarantine.js \
@@ -91,6 +92,7 @@ jobs:
             modules/engine/universal-queue.repository.js \
             modules/solenoide/universal-demand.js \
             modules/whatsapp/maintenance-ops-auth.js \
+            modules/whatsapp/baileys-safe-link-preview.mjs \
             modules/whatsapp/native-receiver-observation.js \
             modules/whatsapp/reception-foundation.service.js \
             modules/whatsapp/session-delete.service.js \
@@ -100,8 +102,10 @@ jobs:
             qualification/g94-startup/dependency-manifest.json \
             package-lock.json \
             package.json \
+            scripts/apply-baileys-retry-hotfix.cjs \
             tests/backend-runtime-dependency-closure.test.cjs \
             tests/baileys-link-preview-security.test.cjs \
+            tests/baileys-retry-hotfix.test.js \
             tests/security-dependency-compatibility.test.cjs \
             tests/whatsapp-ingress-boundary.test.cjs \
             tests/session-quiescence-admin-caller.test.cjs \
@@ -149,10 +153,14 @@ jobs:
             tests/universal-claim-fence.test.cjs \
             tests/universal-demand-config.test.cjs \
             tests/baileys-link-preview-security.test.cjs \
+            scripts/apply-baileys-retry-hotfix.cjs \
+            tests/baileys-retry-hotfix.test.js \
             tests/security-dependency-compatibility.test.cjs \
             tests/whatsapp-ingress-boundary.test.cjs \
             tests/whatsapp-native-receiver-observation.test.cjs \
             tests/whatsapp-reception-foundation.test.cjs | sort)"
+          test "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- '*.mjs' | sort)" = "modules/whatsapp/baileys-safe-link-preview.mjs"
+          test -z "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- modules/engine/auto-clean/auto-clean.service.js modules/engine/auto-clean/gc-media-physical.service.js modules/engine/auto-clean/gc-media-quarantine.js modules/engine/auto-clean/gc-relay.service.js modules/engine/auto-clean/gc-social-reference-index.js tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-gc-relay-phase1.test.js tests/auto-clean-media-physical.test.js tests/auto-clean-recurring-lane.test.cjs)"
           test -z "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- modules/engine/auto-clean/auto-clean.service.js modules/engine/auto-clean/gc-media-physical.service.js modules/engine/auto-clean/gc-media-quarantine.js modules/engine/auto-clean/gc-relay.service.js modules/engine/auto-clean/gc-social-reference-index.js tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-gc-relay-phase1.test.js tests/auto-clean-media-physical.test.js tests/auto-clean-recurring-lane.test.cjs)"
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL" = false
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE" = false
@@ -173,6 +181,7 @@ jobs:
           if (Number(exitCode) !== 0 || counts.total !== 0) process.exit(1);
           NODE
           node --test tests/baileys-link-preview-security.test.cjs
+          node --check modules/whatsapp/baileys-safe-link-preview.mjs
           node --test tests/security-dependency-compatibility.test.cjs
           node --test tests/backend-runtime-dependency-closure.test.cjs
           node --check modules/engine/auto-clean/gc-media-physical.service.js

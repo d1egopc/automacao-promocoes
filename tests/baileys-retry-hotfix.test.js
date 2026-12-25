@@ -9,7 +9,11 @@ const {
   TARGET_RELATIVE,
   ORIGINAL_BLOCK,
   PATCHED_BLOCK,
-  aplicarPatch
+  aplicarPatch,
+  PREVIEW_TARGET_RELATIVE,
+  PREVIEW_MODULE_RELATIVE,
+  PREVIEW_REEXPORT,
+  aplicarPreviewPatch
 } = require("../scripts/apply-baileys-retry-hotfix.cjs");
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -234,7 +238,13 @@ async function main() {
     try {
       const pacoteDir = path.join(temp, "node_modules", "@whiskeysockets", "baileys");
       const arquivo = path.join(temp, TARGET_RELATIVE);
+      const previewArquivo = path.join(temp, PREVIEW_TARGET_RELATIVE);
+      const previewModulo = path.join(temp, PREVIEW_MODULE_RELATIVE);
+      const parse5Package = path.join(temp, "node_modules", "parse5", "package.json");
       fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+      fs.mkdirSync(path.dirname(previewArquivo), { recursive: true });
+      fs.mkdirSync(path.dirname(previewModulo), { recursive: true });
+      fs.mkdirSync(path.dirname(parse5Package), { recursive: true });
       fs.writeFileSync(
         path.join(pacoteDir, "package.json"),
         JSON.stringify({ version: BAILEYS_VERSION }),
@@ -242,6 +252,14 @@ async function main() {
       );
       const originalCompleto = `prefixo\n${ORIGINAL_BLOCK}\nsufixo\n`;
       fs.writeFileSync(arquivo, originalCompleto, "utf8");
+      fs.writeFileSync(
+        previewArquivo,
+        "export const getUrlInfo = async (text, opts = {\n  });\n" +
+          "const { getLinkPreview } = await import('link-preview-js');\n",
+        "utf8"
+      );
+      fs.writeFileSync(previewModulo, "export const getUrlInfo = async () => undefined;\n", "utf8");
+      fs.writeFileSync(parse5Package, JSON.stringify({ version: "8.1.1" }), "utf8");
       const primeira = aplicarPatch({ rootDir: temp, log() {} });
       assert.equal(primeira.status, "applied");
       assert.equal(
@@ -250,6 +268,19 @@ async function main() {
       );
       const segunda = aplicarPatch({ rootDir: temp, log() {} });
       assert.equal(segunda.status, "already_applied");
+      const previewPrimeira = aplicarPreviewPatch({ rootDir: temp, log() {} });
+      assert.equal(previewPrimeira.status, "applied");
+      assert.equal(fs.readFileSync(previewArquivo, "utf8"), PREVIEW_REEXPORT);
+      const previewSegunda = aplicarPreviewPatch({ rootDir: temp, log() {} });
+      assert.equal(previewSegunda.status, "already_applied");
+      fs.writeFileSync(previewArquivo, "export const getUrlInfo = async () => 'unknown';\n", "utf8");
+      assert.throws(
+        () => aplicarPreviewPatch({ rootDir: temp, log() {} }),
+        /Assinatura original da prévia Baileys inesperada/
+      );
+      fs.writeFileSync(previewArquivo, PREVIEW_REEXPORT, "utf8");
+      fs.writeFileSync(parse5Package, JSON.stringify({ version: "8.1.0" }), "utf8");
+      assert.throws(() => aplicarPreviewPatch({ rootDir: temp, log() {} }), /Versão parse5 inesperada/);
       fs.writeFileSync(
         path.join(pacoteDir, "package.json"),
         JSON.stringify({ version: "6.7.24" }),
