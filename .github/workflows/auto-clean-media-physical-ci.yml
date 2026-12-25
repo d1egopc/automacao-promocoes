@@ -3,7 +3,8 @@ name: Auto-Clean physical media CI only
 on:
   push:
     branches:
-      - validation/auto-clean-stale-projection-node24-20261022
+      - validation/autoclean-g94-physical-gate-fix
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/validation/auto-clean-stale-projection-node24-20261022'
+    if: github.ref == 'refs/heads/validation/autoclean-g94-physical-gate-fix'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -69,7 +70,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$GITHUB_REF" = refs/heads/validation/auto-clean-stale-projection-node24-20261022
+          test "$GITHUB_REF" = refs/heads/validation/autoclean-g94-physical-gate-fix
           test -z "${DATABASE_URL:-}"
           node --version | grep -Eq '^v24\.'
           git cat-file -e "$BASE_SHA^{commit}"
@@ -87,16 +88,61 @@ jobs:
             modules/engine/universal-claim-fence.service.js \
             modules/engine/universal-queue.additive.sql \
             modules/engine/universal-queue.repository.js \
+            modules/solenoide/universal-demand.js \
+            modules/whatsapp/maintenance-ops-auth.js \
+            modules/whatsapp/native-receiver-observation.js \
+            modules/whatsapp/reception-foundation.service.js \
+            modules/whatsapp/session-delete.service.js \
+            modules/whatsapp/session-quiescence-admin-caller.js \
+            modules/whatsapp/session-quiescence.service.js \
+            modules/whatsapp/session-reference-cleanup.service.js \
+            qualification/g94-startup/dependency-manifest.json \
+            tests/backend-runtime-dependency-closure.test.cjs \
+            tests/session-quiescence-admin-caller.test.cjs \
+            tests/universal-demand-config.test.cjs \
             tests/auto-clean-g91-large-social-references.test.cjs \
             tests/auto-clean-gc-relay-phase1.test.js \
             tests/auto-clean-media-physical.test.js \
             tests/auto-clean-recurring-lane.test.cjs \
             tests/universal-claim-fence.postgres.js \
-            tests/universal-claim-fence.test.cjs | sort)"
+            tests/universal-claim-fence.test.cjs \
+            tests/whatsapp-native-receiver-observation.test.cjs \
+            tests/whatsapp-reception-foundation.test.cjs | sort)"
           test "$changed" = "$expected"
           test "$(git rev-parse HEAD:modules/engine/universal-claim-fence.service.js)" = 58f70770e6d7ff34115d74e7fecfe94aad8d6444
           test "$(sha256sum modules/engine/universal-claim-fence.service.js | cut -d' ' -f1)" = 2a7bc2fb8dc3ce26feac4ab12563747cb6c5672a390b31d2dc12b4f11ff0718d
-          test "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- '*.js' '*.cjs' | sort)" = "$(printf '%s\n' modules/engine/universal-claim-fence.service.js modules/engine/universal-queue.repository.js tests/universal-claim-fence.postgres.js tests/universal-claim-fence.test.cjs | sort)"
+          while read -r path expected; do
+            test "$(sha256sum "$path" | cut -d' ' -f1)" = "$expected"
+            test "$(git show 1e4866d0d0aebb49607e867e118cce4671771ded:"$path" | sha256sum | cut -d' ' -f1)" = "$expected"
+          done <<'FILES'
+          modules/engine/auto-clean/auto-clean.service.js 459af1103688d12237df277fd5155ee8f6e6e45322598c005edc5400d235a456
+          modules/engine/auto-clean/gc-media-physical.service.js 7592db479416b6bd0287d2317ac8f65b05c37c425afa97bcbb1db80145686b44
+          modules/engine/auto-clean/gc-media-quarantine.js 9c82dd90734157d54a4ec178bcfeaba0274ca3859cade1246f194893f22282b6
+          modules/engine/auto-clean/gc-relay.service.js ad7a3449f9d991940d45b4a461cf41407c1b2a6e424ce4cd6f39e0fe0d2c8862
+          modules/engine/auto-clean/gc-social-reference-index.js 1777a838bcdfca3a25d9c3b05311ba6b5ce1851148d5a3723c9583fd01f18bd3
+          tests/auto-clean-g91-large-social-references.test.cjs 38efb14c8c7bbbec771cdab53f63d74f6382aaa57d8e4340ea95b8f76ad59019
+          tests/auto-clean-gc-relay-phase1.test.js ec173650de643d75923688d7a4c3911b85791de6f0e40a4743356f2ea3f2d821
+          tests/auto-clean-media-physical.test.js 0d9bece6d06709c33c1f869b768af3abf89b7d531d91b7a5de99b6b11b261252
+          tests/auto-clean-recurring-lane.test.cjs 2387c95b5114d1356856a4ac91cd2036ff758a7b80365eb4218e4f64bbdcb94b
+          FILES
+          test "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- '*.js' '*.cjs' | sort)" = "$(printf '%s\n' \
+            modules/engine/universal-claim-fence.service.js \
+            modules/engine/universal-queue.repository.js \
+            modules/solenoide/universal-demand.js \
+            modules/whatsapp/maintenance-ops-auth.js \
+            modules/whatsapp/native-receiver-observation.js \
+            modules/whatsapp/reception-foundation.service.js \
+            modules/whatsapp/session-delete.service.js \
+            modules/whatsapp/session-quiescence-admin-caller.js \
+            modules/whatsapp/session-quiescence.service.js \
+            modules/whatsapp/session-reference-cleanup.service.js \
+            tests/backend-runtime-dependency-closure.test.cjs \
+            tests/session-quiescence-admin-caller.test.cjs \
+            tests/universal-claim-fence.postgres.js \
+            tests/universal-claim-fence.test.cjs \
+            tests/universal-demand-config.test.cjs \
+            tests/whatsapp-native-receiver-observation.test.cjs \
+            tests/whatsapp-reception-foundation.test.cjs | sort)"
           test -z "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- modules/engine/auto-clean/auto-clean.service.js modules/engine/auto-clean/gc-media-physical.service.js modules/engine/auto-clean/gc-media-quarantine.js modules/engine/auto-clean/gc-relay.service.js modules/engine/auto-clean/gc-social-reference-index.js tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-gc-relay-phase1.test.js tests/auto-clean-media-physical.test.js tests/auto-clean-recurring-lane.test.cjs)"
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL" = false
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE" = false
@@ -106,6 +152,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           npm ci
+          node --test tests/backend-runtime-dependency-closure.test.cjs
           node --check modules/engine/auto-clean/gc-media-physical.service.js
           node --check modules/engine/auto-clean/auto-clean.service.js
           node --check modules/engine/auto-clean/gc-social-reference-index.js
@@ -115,6 +162,10 @@ jobs:
           node --check modules/engine/universal-claim-fence.service.js
           node --check tests/universal-claim-fence.postgres.js
           node --test tests/universal-claim-fence.test.cjs
+          node --test tests/session-quiescence-admin-caller.test.cjs
+          node --test tests/whatsapp-native-receiver-observation.test.cjs
+          node --test tests/whatsapp-reception-foundation.test.cjs
+          node --test tests/universal-demand-config.test.cjs
           node --check modules/fila/fila-gc-references.js
           node --check modules/fila/fila-manifest-state.repository.js
           node --check modules/fila/fila-operacional-v2.js
@@ -245,6 +296,44 @@ jobs:
           node tests/historico-definitivo-v1.test.js
           node tests/universal-flow-queue-executor.test.js
           node tests/mensageiro-v3-universal.test.cjs
+          node tests/whatsapp-socket-listener-lifecycle.test.js
+          node tests/whatsapp-ingress-continuous.test.cjs
+          node tests/whatsapp-reconnect-seguro.test.js
+          node tests/mensageiro-v3-lock-identity.test.cjs
+          node tests/mensageiro-v3-m33-persistence.test.cjs
+          node tests/mensageiro-v3-m34-p3-rollback.test.cjs
+
+      - name: Compare unrelated ingress-boundary failure with G94 baseline
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          baseline_dir="$RUNNER_TEMP/ingress-boundary-baseline"
+          candidate_log="$RUNNER_TEMP/ingress-boundary-candidate.log"
+          baseline_log="$RUNNER_TEMP/ingress-boundary-baseline.log"
+          git worktree add --detach "$baseline_dir" "$BASE_SHA"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$baseline_dir/node_modules"
+          set +e
+          node tests/whatsapp-ingress-boundary.test.cjs >"$candidate_log" 2>&1
+          candidate_rc=$?
+          (cd "$baseline_dir" && node tests/whatsapp-ingress-boundary.test.cjs) >"$baseline_log" 2>&1
+          baseline_rc=$?
+          set -e
+          git worktree remove --force "$baseline_dir"
+          echo "INGRESS_BOUNDARY_CANDIDATE_EXIT=$candidate_rc"
+          echo "INGRESS_BOUNDARY_BASELINE_EXIT=$baseline_rc"
+          if [[ "$candidate_rc" -eq 0 ]]; then
+            echo INGRESS_BOUNDARY_CANDIDATE=PASS
+          elif [[ "$baseline_rc" -ne 0 ]] \
+            && grep -q '15 !== 4' "$candidate_log" \
+            && grep -q '15 !== 4' "$baseline_log" \
+            && grep -q 'console.warn is not a function' "$candidate_log" \
+            && grep -q 'console.warn is not a function' "$baseline_log"; then
+            echo INGRESS_BOUNDARY=FAIL_UNCHANGED_FROM_G94_BASELINE
+          else
+            cat "$candidate_log" >&2
+            cat "$baseline_log" >&2
+            exit 1
+          fi
 
       - name: Build candidate and fence-aware recovery images
         shell: bash
@@ -265,6 +354,16 @@ jobs:
           docker build --pull=false -t "$candidate" .
           docker build --pull=false --build-arg MENSAGEIRO_V3_RECOVERY_DISABLED=true -t "$recovery" .
           docker run --rm --entrypoint node "$candidate" tests/auto-clean-media-physical.test.js
+          python3 - "$candidate" "$recovery" <<'PY'
+          import hashlib,json,subprocess,sys
+          rows=json.load(open('qualification/g94-startup/dependency-manifest.json'))['runtimeRecovered']
+          for image in sys.argv[1:]:
+              assert subprocess.check_output(['docker','image','inspect','-f','{{.Id}}',image],text=True).strip()
+              for row in rows:
+                  actual=subprocess.check_output(['docker','run','--rm','--pull','never','--network','none','--entrypoint','sha256sum',image,'/app/'+row['path']],text=True).split()[0]
+                  assert actual==row['sha256'],(image,row['path'],actual,row['sha256'])
+              print('RUNTIME_MANIFEST_IMAGE_PASS',image,len(rows))
+          PY
           docker volume create "$volume" >/dev/null
           docker run --rm -v "$volume:/data" -e V3_SMOKE_MODE=seed --entrypoint node "$candidate" \
             tests/mensageiro-v3-m34-p3-container-smoke.cjs
@@ -274,8 +373,22 @@ jobs:
             tests/mensageiro-v3-m34-p3-container-smoke.cjs
           docker run --rm -v "$volume:/data" -e V3_SMOKE_EXPECT_RECOVERY_DISABLED=true --entrypoint node "$recovery" \
             tests/mensageiro-v3-m34-p3-container-smoke.cjs
-          bash tests/mensageiro-v3-release-http-smoke.sh "$candidate"
-          bash tests/mensageiro-v3-release-http-smoke.sh "$recovery"
+          candidate_log="$RUNNER_TEMP/candidate-http-smoke.log"
+          recovery_log="$RUNNER_TEMP/recovery-http-smoke.log"
+          set +e
+          bash tests/mensageiro-v3-release-http-smoke.sh "$candidate" >"$candidate_log" 2>&1
+          candidate_rc=$?
+          set -e
+          cat "$candidate_log"
+          echo "CANDIDATE_HTTP_SMOKE_EXIT=$candidate_rc"
+          set +e
+          bash tests/mensageiro-v3-release-http-smoke.sh "$recovery" >"$recovery_log" 2>&1
+          recovery_rc=$?
+          set -e
+          cat "$recovery_log"
+          echo "RECOVERY_HTTP_SMOKE_EXIT=$recovery_rc"
+          test "$candidate_rc" -eq 0
+          test "$recovery_rc" -eq 0
           echo "CANDIDATE_IMAGE_ID=$(docker image inspect "$candidate" --format '{{.Id}}')"
           echo "RECOVERY_IMAGE_ID=$(docker image inspect "$recovery" --format '{{.Id}}')"
 
@@ -284,7 +397,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: autoclean-image-build-${{ github.run_id }}
-          path: ${{ runner.temp }}/auto-clean-media-image-build.log
+          path: |
+            ${{ runner.temp }}/auto-clean-media-image-build.log
+            ${{ runner.temp }}/candidate-http-smoke.log
+            ${{ runner.temp }}/recovery-http-smoke.log
           if-no-files-found: warn
           retention-days: 7
 

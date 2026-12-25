@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "baseline": {
+    "g94Source": "a14152f991b38db8809f6e9b88142e2f075166b1",
+    "autoCleanCandidate": "1e4866d0d0aebb49607e867e118cce4671771ded",
+    "autoCleanCandidateManifestSha256": "e72b67f55a45919e6cda210b732f6f7f0140b7abf94bb39005cc427b54174f18"
+  },
+  "dockerContext": {
+    "dockerfileCopy": "COPY . .",
+    "dockerignoreExcludesRuntimeSources": false
+  },
+  "runtimeRecovered": [
+    {"path":"modules/engine/universal-claim-fence.service.js","role":"Universal claim fencing and PostgreSQL 17 lease contracts","bytes":11108,"sha256":"2a7bc2fb8dc3ce26feac4ab12563747cb6c5672a390b31d2dc12b4f11ff0718d","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"a14ef950394a69c0ba3283601347219297087939","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/solenoide/universal-demand.js","role":"Runtime module dynamically required by index.js for Universal demand origin modes","bytes":19030,"sha256":"3a30ef404883c0c624a39bdcc08555efd20a5af79cce7d37cd63d0057d8aaf6f","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"0652c60beae84205549bd96aaf0e9857ae2a3586","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/maintenance-ops-auth.js","role":"Runtime route authorization for Maintenance WhatsApp operations","bytes":5748,"sha256":"da3b37db30eaf2d80c536aaf7e2a4e011629b610df5d18b097e767cf3db70da2","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"ed6bf6be314d02fd872f399f37b52d141bfc69c6","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/reception-foundation.service.js","role":"Runtime WhatsApp receiver foundation required by index.js","bytes":4397,"sha256":"7fb6f438f4f7b267c4fdedbfecb632330ae8283f671176a3a5b1b431ff595824","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"15816beac211a3b2d0ab293e01954a9489325a73","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/session-delete.service.js","role":"Runtime controlled WhatsApp session deletion service required by index.js","bytes":7960,"sha256":"cb945e04e135b67a74942efe790602cd779327b95aefcbdcdcd7ca42c9b32a54","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"7cfc48281c6041f1430941f80164c6562bb8f805","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/session-quiescence-admin-caller.js","role":"Runtime Maintenance caller for session quiescence","bytes":19962,"sha256":"e73651200d690b3ab82ccd68ab73e33d39f40bc99945601fc339fc79b3a158a6","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"70fd64608fc9c2f02a1b895ae71bd17de85bbd2e","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/session-quiescence.service.js","role":"Runtime WhatsApp session quiescence lifecycle required by index.js","bytes":16074,"sha256":"0655f1a97d9a2c8c9a1b45ce20118ceee8608ac033be1d7d1a689d3bc38c74eb","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"7cfc48281c6041f1430941f80164c6562bb8f805","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/session-reference-cleanup.service.js","role":"Runtime cleanup of references following controlled session deletion","bytes":8069,"sha256":"0e858bd9de7630ab4f2cdbce3b2f911cc13513974d81db852fd951f51b55025c","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"7cfc48281c6041f1430941f80164c6562bb8f805","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true},
+    {"path":"modules/whatsapp/native-receiver-observation.js","role":"Transitive runtime dependency of reception-foundation.service.js","bytes":24192,"sha256":"4dd0c0ca555b76f4cb61991088e732a2b858178a662a2335d97888380cd492c9","originRepository":"d1egopc/optimus-maintenance-ci-private","originCommit":"15816beac211a3b2d0ab293e01954a9489325a73","originTree":"fae0527ed7c90ea27ee85c93c4d77d7c3cac527a","sourceBlobVerified":true}
+  ],
+  "originalAutoCleanCandidateFiles": [
+    {"path":"modules/engine/auto-clean/auto-clean.service.js","sha256":"459af1103688d12237df277fd5155ee8f6e6e45322598c005edc5400d235a456"},
+    {"path":"modules/engine/auto-clean/gc-media-physical.service.js","sha256":"7592db479416b6bd0287d2317ac8f65b05c37c425afa97bcbb1db80145686b44"},
+    {"path":"modules/engine/auto-clean/gc-media-quarantine.js","sha256":"9c82dd90734157d54a4ec178bcfeaba0274ca3859cade1246f194893f22282b6"},
+    {"path":"modules/engine/auto-clean/gc-relay.service.js","sha256":"ad7a3449f9d991940d45b4a461cf41407c1b2a6e424ce4cd6f39e0fe0d2c8862"},
+    {"path":"modules/engine/auto-clean/gc-social-reference-index.js","sha256":"1777a838bcdfca3a25d9c3b05311ba6b5ce1851148d5a3723c9583fd01f18bd3"},
+    {"path":"tests/auto-clean-g91-large-social-references.test.cjs","sha256":"38efb14c8c7bbbec771cdab53f63d74f6382aaa57d8e4340ea95b8f76ad59019"},
+    {"path":"tests/auto-clean-gc-relay-phase1.test.js","sha256":"ec173650de643d75923688d7a4c3911b85791de6f0e40a4743356f2ea3f2d821"},
+    {"path":"tests/auto-clean-media-physical.test.js","sha256":"0d9bece6d06709c33c1f869b768af3abf89b7d531d91b7a5de99b6b11b261252"},
+    {"path":"tests/auto-clean-recurring-lane.test.cjs","sha256":"2387c95b5114d1356856a4ac91cd2036ff758a7b80365eb4218e4f64bbdcb94b"}
+  ],
+  "historicalRegressionTests": [
+    {"path":"tests/session-quiescence-admin-caller.test.cjs","sha256":"dc65965090a7b1768dc6740a58075af275eafe1d5c96f6094628c00601c878f6","originCommit":"70fd64608fc9c2f02a1b895ae71bd17de85bbd2e"},
+    {"path":"tests/whatsapp-native-receiver-observation.test.cjs","sha256":"adb4961e7cba6640a74f89f1655dd1b59b87321f3d7da5d26f8e00486deebf82","originSha256":"3520f88852107a923e3608f8640fa2706d6a20c9abdd2f7fc0efc6e61a178375","originCommit":"15816beac211a3b2d0ab293e01954a9489325a73","adaptation":"removed an unrelated createBufferRecovery API expectation; test now exercises the native observer module public factory and stop contract"},
+    {"path":"tests/whatsapp-reception-foundation.test.cjs","sha256":"65bb34596bed42a67ee98dfaeae5e6f231a48c34aba4b74e2dc6f09d3634b9d7","originSha256":"55b4324744dd9e9d54088c3777bfca1fe91761276004201ce5f3d0a9aabd40a7","originCommit":"15816beac211a3b2d0ab293e01954a9489325a73","adaptation":"tests the G94 ServCel-only buffer recovery policy and passive owned-session observation; the historical generic transport-recovery assertions did not match the G94 recovery module"},
+    {"path":"tests/universal-demand-config.test.cjs","sha256":"5cca39a3b9df07e96e6d38c71c933c23a9747e83970f49392339edcfc9a374f4","originCommit":"0652c60beae84205549bd96aaf0e9857ae2a3586"}
+  ],
+  "testOnlyNotIncluded": [
+    {"path":"tests/universal-demand-isolation.test.cjs","reason":"exercises demand-scheduler.iniciarTurnoUniversal, not modules/solenoide/universal-demand.js"},
+    {"path":"tests/universal-demand-planning.test.cjs","reason":"requires modules/solenoide/admission-contract, which is test-only and absent from the G94 runtime graph; no test-only module was added to production composition"}
+  ]
+}
