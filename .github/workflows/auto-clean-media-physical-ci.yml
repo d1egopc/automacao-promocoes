@@ -32,7 +32,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      BASE_SHA: 08663a561a3890a2986e5b94adc3bbc897dfda7f
+      BASE_SHA: a14152f991b38db8809f6e9b88142e2f075166b1
       AUTO_CLEAN_TEST_DATABASE_URL: postgresql://auto_clean_media_ci:auto_clean_media_ci_disposable@127.0.0.1:5432/auto_clean_media_ci
       TEST_DATABASE_URL: postgresql://auto_clean_media_ci:auto_clean_media_ci_disposable@127.0.0.1:5432/auto_clean_media_ci
       DATABASE_URL: ""
@@ -43,6 +43,7 @@ jobs:
       - name: Checkout isolated validation branch
         uses: actions/checkout@v4
         with:
+          ref: 1e4866d0d0aebb49607e867e118cce4671771ded
           fetch-depth: 0
           persist-credentials: false
 
@@ -65,25 +66,15 @@ jobs:
           git diff --check "$BASE_SHA"..HEAD
           changed="$(git diff --name-only "$BASE_SHA"..HEAD | sort)"
           expected="$(printf '%s\n' \
-            .github/workflows/auto-clean-media-physical-ci.yml \
-            modules/engine/auto-clean/gc-reference-index-builder.js \
-            modules/fila/fila-gc-references.js \
-            modules/fila/fila-manifest-state.repository.js \
-            modules/fila/fila-operacional-v2.js \
-            modules/fila/persistence-coordinator.js \
-            modules/fila/persistence-worker.js \
-            index.js \
-            scripts/checkpoint-proof-recovery-admin.cjs \
-            tests/checkpoint-85681-postgres.test.cjs \
-            tests/checkpoint-proof-recovery-admin.postgres.test.cjs \
-            tests/checkpoint-resume-admin.postgres.test.cjs \
-            tests/checkpoint-projecao-coerencia.test.js \
+            modules/engine/auto-clean/auto-clean.service.js \
+            modules/engine/auto-clean/gc-media-physical.service.js \
+            modules/engine/auto-clean/gc-media-quarantine.js \
+            modules/engine/auto-clean/gc-relay.service.js \
+            modules/engine/auto-clean/gc-social-reference-index.js \
+            tests/auto-clean-g91-large-social-references.test.cjs \
             tests/auto-clean-gc-relay-phase1.test.js \
-            tests/auto-clean-gc-reference-index-phase12.test.js \
-            tests/auto-clean-gc-reference-index-phase13.test.js \
-            tests/auto-clean-gc-reference-index-phase141.test.js \
-            tests/fila-manifest-state-repository.test.js | sort)"
-          expected="$(printf '%s\n' "$expected" scripts/checkpoint-resume-admin.cjs tests/checkpoint-resume-admin.test.cjs | sort)"
+            tests/auto-clean-media-physical.test.js \
+            tests/auto-clean-recurring-lane.test.cjs | sort)"
           test "$changed" = "$expected"
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL" = false
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE" = false
