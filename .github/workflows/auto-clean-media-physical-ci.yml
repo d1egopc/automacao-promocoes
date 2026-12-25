@@ -85,6 +85,8 @@ jobs:
             modules/engine/auto-clean/gc-relay.service.js \
             modules/engine/auto-clean/gc-social-reference-index.js \
             modules/engine/universal-claim-fence.service.js \
+            modules/engine/universal-queue.additive.sql \
+            modules/engine/universal-queue.repository.js \
             tests/auto-clean-g91-large-social-references.test.cjs \
             tests/auto-clean-gc-relay-phase1.test.js \
             tests/auto-clean-media-physical.test.js \
@@ -94,7 +96,7 @@ jobs:
           test "$changed" = "$expected"
           test "$(git rev-parse HEAD:modules/engine/universal-claim-fence.service.js)" = 58f70770e6d7ff34115d74e7fecfe94aad8d6444
           test "$(sha256sum modules/engine/universal-claim-fence.service.js | cut -d' ' -f1)" = 2a7bc2fb8dc3ce26feac4ab12563747cb6c5672a390b31d2dc12b4f11ff0718d
-          test "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- '*.js' '*.cjs' | sort)" = "$(printf '%s\n' modules/engine/universal-claim-fence.service.js tests/universal-claim-fence.postgres.js tests/universal-claim-fence.test.cjs | sort)"
+          test "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- '*.js' '*.cjs' | sort)" = "$(printf '%s\n' modules/engine/universal-claim-fence.service.js modules/engine/universal-queue.repository.js tests/universal-claim-fence.postgres.js tests/universal-claim-fence.test.cjs | sort)"
           test -z "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- modules/engine/auto-clean/auto-clean.service.js modules/engine/auto-clean/gc-media-physical.service.js modules/engine/auto-clean/gc-media-quarantine.js modules/engine/auto-clean/gc-relay.service.js modules/engine/auto-clean/gc-social-reference-index.js tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-gc-relay-phase1.test.js tests/auto-clean-media-physical.test.js tests/auto-clean-recurring-lane.test.cjs)"
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL" = false
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE" = false
