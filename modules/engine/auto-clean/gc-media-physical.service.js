@@ -340,6 +340,8 @@ async function runMediaPhysical(options = {}) {
   const fsApi = options.fsApi || fs.promises;
   const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || "/data");
   const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+  const quarantineOnly = options.quarantineOnly === true;
+  const minimumAgeMs = Math.max(RETENTION_MS, Number(options.minimumAgeMs) || 0);
   const maxScan = Math.min(2000, Math.max(1, Number(options.maxScan) || MAX_SCAN_PER_RUN));
   const maxDelete = Math.min(MAX_DELETE_PER_RUN, Math.max(1, Number(options.maxDelete) || MAX_DELETE_PER_RUN));
   const maxDurationMs = Math.min(MAX_DURATION_MS, Math.max(50,
@@ -353,13 +355,16 @@ async function runMediaPhysical(options = {}) {
   const state = await loadState(dataDir, fsApi);
   const targets = await listTargets(dataDir, fsApi);
   const requestedTarget = String(options.targetId || "");
+  if (quarantineOnly && !targets.some(item => item.id === requestedTarget && scopedUnlinkRelease(item))) {
+    throw new Error("media_maintenance_scope_missing");
+  }
   const selectedId = targets.some(item => item.id === requestedTarget)
     ? requestedTarget
     : selecionarRoundRobin(targets.map(item => item.id), state.lastTarget, 1).selecionados[0] || "";
   const target = targets.find(item => item.id === selectedId);
   const summary = { target: selectedId, kind: target?.kind || "", workspace: target?.workspace || "",
     scanned: 0, createdSinceLastRun: 0, createdBytes: 0, referenced: 0, young: 0,
-    candidates: 0, candidateBytes: 0, removed: 0, bytesFreed: 0, errors: 0,
+    candidates: 0, candidateBytes: 0, removed: 0, bytesFreed: 0, allocatedBytesRemoved: 0, errors: 0,
     blocked: 0, candidateCapacityEvictions: 0, candidateCapacityBlocked: 0,
     backlog: 0, backlogBytes: 0, revalidations: 0, microBatches: 1,
     quarantined: 0, quarantineBytes: 0, restored: 0,
@@ -389,7 +394,7 @@ async function runMediaPhysical(options = {}) {
     return summary;
   }
 
-  if (scopedRelease(target) && options.execute === true) {
+  if (!quarantineOnly && scopedRelease(target) && options.execute === true) {
     try {
       const swept = await quarantine.sweep({ dataDir, target, nowMs,
         allowUnlink: released(MEDIA_RELEASE) || scopedUnlinkRelease(target),
@@ -399,6 +404,7 @@ async function runMediaPhysical(options = {}) {
           { ...options, dataDir, nowMs: Date.now(), fsApi }) });
       summary.removed += swept.removed;
       summary.bytesFreed += swept.bytesFreed;
+      summary.allocatedBytesRemoved += swept.allocatedBytesRemoved;
       summary.restored += swept.restored;
       if (swept.throttled || hasBudget()) {
         summary.throttled = true;
@@ -458,7 +464,7 @@ async function runMediaPhysical(options = {}) {
       if (references.refs.has(key)) {
         summary.referenced++; census.protected++; delete state.candidates[candidateId]; continue;
       }
-      if (nowMs - stat.mtimeMs <= RETENTION_MS) {
+      if (nowMs - stat.mtimeMs <= minimumAgeMs) {
         summary.young++; census.protected++; delete state.candidates[candidateId]; continue;
       }
       summary.candidates++; summary.candidateBytes += stat.size;
@@ -554,18 +560,33 @@ async function runMediaPhysical(options = {}) {
           delete state.candidates[item.candidateId]; summary.errors++; continue;
         }
         // The release can be revoked while reference revalidation is running.
-        if (!deleteEnabled(options, target)) { summary.throttled = true; summary.stopReason = "delete_release_revoked"; break; }
+        if (!deleteEnabled(options, target) || (quarantineOnly && !scopedUnlinkRelease(target))) {
+          summary.throttled = true; summary.stopReason = "delete_release_revoked"; break;
+        }
         if (scopedRelease(target)) {
-          await quarantine.stage({ dataDir, target, item, nowMs, io: fsApi });
+          await quarantine.stage({ dataDir, target, item, nowMs, io: fsApi,
+            ...(quarantineOnly ? { beforeMove: async () => {
+              const finalReferences = await options.referenceLoader(target, { ...options, dataDir, nowMs: Date.now(), fsApi });
+              if (!finalReferences?.complete || finalReferences.refs.has(item.key)) {
+                throw new Error("media_maintenance_reference_changed");
+              }
+              if (!scopedUnlinkRelease(target) || !await canContinue()) throw new Error("media_maintenance_quarantine_interrupted");
+            } } : {}) });
           summary.quarantined++;
           summary.quarantineBytes += item.size;
         } else {
           await fsApi.unlink(item.file);
           summary.removed++;
           summary.bytesFreed += item.size;
+          if (Number.isSafeInteger(stat.blocks) && stat.blocks >= 0) {
+            summary.allocatedBytesRemoved += stat.blocks * 512;
+          }
         }
         delete state.candidates[item.candidateId];
-      } catch (error) { if (error?.code !== "ENOENT") summary.errors++; }
+      } catch (error) {
+        if (quarantineOnly) throw error;
+        if (error?.code !== "ENOENT") summary.errors++;
+      }
     }
   }
   const remainingCandidates = Object.entries(state.candidates)
@@ -576,6 +597,7 @@ async function runMediaPhysical(options = {}) {
   summary.durationMs = Date.now() - started;
   summary.createdGiB = summary.createdBytes / (1024 ** 3);
   summary.bytesFreedGiB = summary.bytesFreed / (1024 ** 3);
+  summary.allocatedBytesRemovedGiB = summary.allocatedBytesRemoved / (1024 ** 3);
   summary.backlogGiB = summary.backlogBytes / (1024 ** 3);
   return summary;
 }
@@ -628,7 +650,7 @@ async function runMediaPhysicalBatchInternal(options = {}) {
     kind: "batch", workspace: "", targetsProcessed: summaries.length,
     targets: summaries.map(item => item.target).filter(Boolean),
     scanned: 0, createdSinceLastRun: 0, createdBytes: 0, referenced: 0, young: 0,
-    candidates: 0, candidateBytes: 0, removed: 0, bytesFreed: 0, errors: 0,
+    candidates: 0, candidateBytes: 0, removed: 0, bytesFreed: 0, allocatedBytesRemoved: 0, errors: 0,
     blocked: 0,
     backlog: 0, backlogBytes: 0, revalidations: 0, microBatches: summaries.length,
     quarantined: 0, quarantineBytes: 0, restored: 0,
@@ -649,7 +671,7 @@ async function runMediaPhysicalBatchInternal(options = {}) {
   };
   for (const item of summaries) {
     for (const key of ["scanned", "createdSinceLastRun", "createdBytes", "referenced", "young", "candidates",
-      "candidateBytes", "removed", "bytesFreed", "errors", "blocked", "backlog", "backlogBytes", "revalidations",
+      "candidateBytes", "removed", "bytesFreed", "allocatedBytesRemoved", "errors", "blocked", "backlog", "backlogBytes", "revalidations",
       "quarantined", "quarantineBytes", "restored"]) {
       aggregate[key] += Number(item[key] || 0);
     }
@@ -660,6 +682,7 @@ async function runMediaPhysicalBatchInternal(options = {}) {
   }
   aggregate.createdGiB = aggregate.createdBytes / (1024 ** 3);
   aggregate.bytesFreedGiB = aggregate.bytesFreed / (1024 ** 3);
+  aggregate.allocatedBytesRemovedGiB = aggregate.allocatedBytesRemoved / (1024 ** 3);
   aggregate.backlogGiB = aggregate.backlogBytes / (1024 ** 3);
   return aggregate;
 }
@@ -669,7 +692,7 @@ async function runMediaPhysicalBatch(options = {}) {
   if (mediaBatchActive) {
     return {
       target: "", kind: "batch", workspace: "", targetsProcessed: 0, targets: [],
-      scanned: 0, candidates: 0, candidateBytes: 0, removed: 0, bytesFreed: 0,
+      scanned: 0, candidates: 0, candidateBytes: 0, removed: 0, bytesFreed: 0, allocatedBytesRemoved: 0,
       blocked: 1, errors: 0, backlog: 0, backlogBytes: 0, quarantined: 0,
       dryRun: true, throttled: true, stopReason: "media_batch_single_flight",
       targetResults: [], censusResults: [], durationMs: 0

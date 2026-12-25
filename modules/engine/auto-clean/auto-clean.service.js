@@ -2822,7 +2822,7 @@ const agendarAutoCleanRecorrente = createRecurringLane({
       removed: Number(raw?.removed || 0) + Number(media?.removed || 0) + Number(postgres?.mutacoes || 0),
       logicalBytesReleased: Number(raw?.logicalBytesReleased || 0) +
         Number(postgres?.resultado?.espacoLogicoLiberadoBytes || 0),
-      physicalBytesRecovered: Number(media?.bytesFreed || 0),
+      physicalBytesRecovered: Number(media?.allocatedBytesRemoved || 0),
       backlog: Number(media?.backlog || 0), backlogBytes: Number(media?.backlogBytes || 0),
       quarantined: Number(media?.quarantined || 0),
       blocked: Number(media?.blocked || 0) + Number(media?.errors || 0) + (postgres?.ok === false ? 1 : 0),
@@ -2840,9 +2840,21 @@ const agendarAutoCleanShadow = createShadowLane({
   // checkpointed recurring lanes, outside the commercial hot path.
   minIntervalMs: () => intervaloAutoCleanRecorrenteMs(),
   maxGlobal: 1,
-  run: async ({ signal }) => {
-    const result = await validateReadOnly({ pool: getEnginePool(), inventory: inventariarPostgres, signal });
-    return { ok: result.ok, totalElegiveis: result.eligible, totalProtegidos: result.protected };
+  run: async ({ signal, deadlineAt }) => {
+    // The scheduled Shadow lane must also advance the GC Relay's durable
+    // reference-index checkpoints. Previously this callback sampled only
+    // PostgreSQL, so current/building indexes had no recurring caller when
+    // destructive recurring execution was not explicitly enabled.
+    // shadowReadOnly keeps physical deletion disabled regardless of flags.
+    const result = await executarAutoCleanShadowSeguro({ signal, deadlineAt, shadowReadOnly: true });
+    const media = result?.gcRelay?.mediaPhysical;
+    return {
+      ok: result?.ok === true,
+      totalElegiveis: Number(result?.totalElegiveis || 0),
+      totalProtegidos: Number(result?.totalProtegidos || 0),
+      referenceIndexBlocked: Number(media?.blocked || 0),
+      physicalBytesRecovered: 0
+    };
   }
 });
 

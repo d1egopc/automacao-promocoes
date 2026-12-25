@@ -119,6 +119,57 @@ test("wiring admits recurring and shadow lanes without awaiting commercial cycle
   assert.doesNotMatch(source,/await executarEtapaRastreada\("auto_clean_shadow"/);
 });
 
+test("orchestrator Shadow executes the existing V1 GC Relay read-only so index checkpoints recur", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  // This test exercises only Auto-Clean orchestration, not image processing.
+  // The Windows sandbox does not carry the native `sharp` package, so stub
+  // that optional runtime dependency while loading the existing service.
+  const Module = require("node:module");
+  const load = Module._load;
+  Module._load = function(request, parent, isMain) {
+    if (request === "sharp") return () => ({ resize() { return this; }, png() { return this; }, toBuffer: async () => Buffer.alloc(0) });
+    return load.call(this, request, parent, isMain);
+  };
+  let autoClean;
+  try { autoClean = require("../modules/engine/auto-clean/auto-clean.service"); }
+  finally { Module._load = load; }
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-clean-shadow-relay-"));
+  const keys = ["OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL", "OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_DELETE_RELEASE"];
+  const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, {
+    OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL: "true",
+    OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE: "true",
+    OPTIMUS_AUTO_CLEAN_MEDIA_DELETE_RELEASE: "approved"
+  });
+  try {
+    let relayCalls = 0;
+    const result = await autoClean.executarAutoCleanShadowSeguro({
+      dataDir, incluirPostgres: false, shadowReadOnly: true, logger: { log() {} },
+      gcRelay: async options => {
+        relayCalls++;
+        assert.equal(options.mediaPhysicalEnabled, true);
+        assert.equal(options.execute, false);
+        assert.equal(options.mediaDeleteEnabled, false);
+        return { mediaPhysical: { blocked: 0, removed: 0, bytesFreed: 0, targetResults: [] } };
+      }
+    });
+    assert.equal(result.ok, true);
+    assert.equal(relayCalls, 1);
+    assert.equal(result.aplicouMudancas, false);
+    const source = fs.readFileSync(require.resolve("../modules/engine/auto-clean/auto-clean.service"), "utf8");
+    assert.match(source, /run: async \(\{ signal, deadlineAt \}\) => \{[\s\S]*?executarAutoCleanShadowSeguro\(\{ signal, deadlineAt, shadowReadOnly: true \}\)/);
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    for (const key of keys) {
+      if (before[key] === undefined) delete process.env[key];
+      else process.env[key] = before[key];
+    }
+  }
+});
+
 test("shadow lane is detached, read-only, scope single-flight and globally bounded", async()=>{
   const deferred=[]; const releases=[]; const calls=[];
   const lane=createShadowLane({enabled:()=>true,maxGlobal:1,deadlineMs:()=>5000,
