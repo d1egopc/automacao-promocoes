@@ -224,6 +224,7 @@ jobs:
           node tests/universal-claim-fence.postgres.js 2>&1 | tee "$output"
           grep -q 'CLAIM_FENCE_PG17=PASS' "$output"
           grep -q 'CLAIM_RACE=PASS' "$output"
+          grep -q 'CLAIM_WORKSPACE_ISOLATION=PASS' "$output"
 
       - name: Checkpoint 85681 adversarial PostgreSQL 17 gate
         shell: bash

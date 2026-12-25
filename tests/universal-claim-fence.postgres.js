@@ -153,12 +153,18 @@ async function main() {
       leaseToken: activeClaim.leaseToken })).ok, true);
     assert.equal((await fence.confirmDrain({ pool })).reason, "claims_still_open");
     const confirmationKey = crypto.randomUUID();
+    const ackTargetKey = activeClaim.channel === "whatsapp"
+      ? `grupo:${activeClaim.target_key}`
+      : activeClaim.channel === "discord"
+        ? `canal:${activeClaim.target_key}`
+        : activeClaim.target_key;
     await admin.query(`INSERT INTO fila_checkpoints_entrega
       (cliente_id,fila_item_id,destino_chave,alvo_chave,attempt_id,
        estado,provider_message_id,confirmado_em)
       VALUES ($1,$2,$3,$4,$5,'enviado',$6,clock_timestamp())`,
-    ["ws_fence", `universal_${activeQueue.itemId}`, "whatsapp:dest_active",
-      "grupo:group_active", confirmationKey, "provider-fence-ack"]);
+    [activeClaim.workspace_id, `universal_${activeClaim.queue_item_id}`,
+      `${activeClaim.channel}:${activeClaim.destination_id}`, ackTargetKey,
+      confirmationKey, "provider-fence-ack"]);
     assert.equal((await queue.confirmSend({ pool, destinationId: activeClaim.id,
       leaseToken: activeClaim.leaseToken, confirmationKey,
       providerMessageId: "provider-fence-ack" })).ok, true);
@@ -201,6 +207,18 @@ async function main() {
     } finally {
       await restartedPool.end();
     }
+
+    // The global fence must not let one workspace claim another workspace's
+    // pending destination after admission is reopened.
+    const wrongWorkspaceClaim = await queue.claimDestination({ pool, workspaceId: "ws_fence" });
+    assert.deepEqual(wrongWorkspaceClaim, { ok: true, empty: true });
+    const isolatedClaim = await queue.claimDestination({ pool, workspaceId: "ws_race" });
+    assert.equal(isolatedClaim.ok, true);
+    assert.equal(isolatedClaim.empty, false);
+    assert.equal(String(isolatedClaim.queue_item_id), String(raceQueue.itemId));
+    await queue.releaseUnstarted({ pool, destinationId: isolatedClaim.id,
+      leaseToken: isolatedClaim.leaseToken });
+    console.log("CLAIM_WORKSPACE_ISOLATION=PASS");
 
     // A missing persistent row is an infrastructure failure, never an OPEN
     // default. Restore it afterwards because this is a disposable schema.
