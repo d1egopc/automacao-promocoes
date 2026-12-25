@@ -59,7 +59,9 @@ for (const row of manifest.runtimeRecovered) {
 }
 
 for (const row of manifest.runtimeSecurityOverlays || []) {
-  const raw = fs.readFileSync(path.join(root, row.path));
+  // The repository stores text as LF. Normalize the Windows checkout's CRLF
+  // before comparing it with the manifest's canonical Git-blob hash.
+  const raw = Buffer.from(fs.readFileSync(path.join(root, row.path), "utf8").replace(/\r\n/g, "\n"));
   assert.equal(crypto.createHash("sha256").update(raw).digest("hex"), row.sha256, `${row.path}: security overlay hash differs`);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "node_modules/parse5/package.json"), "utf8")).version, row.dependency.parse5);
   assert.match(fs.readFileSync(path.join(root, "Dockerfile"), "utf8"), /COPY modules\/whatsapp\/baileys-safe-link-preview\.mjs \.\/modules\/whatsapp\//);

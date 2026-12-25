@@ -13,7 +13,7 @@
     {
       "path": "modules/whatsapp/baileys-safe-link-preview.mjs",
       "role": "Baileys 6.7.22 link preview resolver with public-address validation on every connection and redirect",
-      "sha256": "70295abcfa96560df2bc5f60ebde845663cd8a339897003294afd6442139770d",
+      "sha256": "47196812d6a681dc0c3f8612f4dcad6fff41f5eb9d59c64d1307cef4b1828b6b",
       "source": "security backport of the Baileys 7.0.2 SSRF fix, adapted to 6.7.22 helpers; no session or socket upgrade",
       "installedBy": "scripts/apply-baileys-retry-hotfix.cjs",
       "dependency": { "parse5": "8.1.1" }
