@@ -1,33 +1,43 @@
 {
-    "name":  "whatsapp-api",
-    "version":  "1.0.0",
-    "main":  "index.js",
-    "scripts":  {
-                    "start":  "node index.js",
-                    "test:radar-cupom":  "node tests/radar-cupom-mensagem.test.js",
-                    "test:baileys-retry-hotfix":  "node tests/baileys-retry-hotfix.test.js",
-                    "postinstall":  "node scripts/apply-baileys-retry-hotfix.cjs",
-                    "audit:encoding":  "node scripts/audit-encoding.cjs"
-                },
-    "dependencies":  {
-                         "@whiskeysockets/baileys":  "6.7.22",
-                         "axios": "^1.16.0",
-                         "bcryptjs":  "^2.4.3",
-                         "cheerio":  "1.0.0-rc.11",
-                         "cors":  "^2.8.5",
-                         "csv-parser":  "^3.2.1",
-                         "dotenv":  "^16.4.5",
-                         "express":  "^4.19.2",
-                         "express-rate-limit":  "^7.2.0",
-                         "helmet":  "^7.1.0",
-                         "jsonwebtoken":  "^9.0.2",
-                         "link-preview-js": "^3.0.0",
-                         "mercadopago": "^3.3.0",
-                         "node-cron":  "^3.0.3",
-                         "pino":  "^9.3.2",
-                         "qrcode":  "^1.5.4",
-                         "sharp":  "^0.35.1",
-                         "pg":  "^8.12.0",
-                         "teleproto":  "1.229.0"
-                     }
+  "name": "whatsapp-api",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test:radar-cupom": "node tests/radar-cupom-mensagem.test.js",
+    "test:baileys-retry-hotfix": "node tests/baileys-retry-hotfix.test.js",
+    "postinstall": "node scripts/apply-baileys-retry-hotfix.cjs",
+    "audit:encoding": "node scripts/audit-encoding.cjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "6.7.22",
+    "axios": "^1.23.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "csv-parser": "^3.2.1",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.2.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mercadopago": "^3.3.0",
+    "node-cron": "^3.0.3",
+    "pg": "^8.12.0",
+    "pino": "^9.3.2",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "teleproto": "1.229.0"
+  },
+  "overrides": {
+    "protobufjs": "7.6.6",
+    "proxy-addr": "2.0.8",
+    "body-parser": "1.20.9",
+    "follow-redirects": "1.16.3",
+    "form-data": "4.0.7",
+    "ip-address": "10.7.8",
+    "music-metadata": "11.16.0",
+    "qs": "6.17.2",
+    "ws": "8.23.4",
+    "uuid": "11.1.1"
+  }
 }

@@ -109,8 +109,21 @@ test("old emitter wrapper is attributed to its original binding, and retained sn
  f.o.stop();f.advance(900000);assert.deepEqual(f.o.status(),{state:"off"});
 });
 test("Admin Master routes are explicit and independent from Garimpei sensor controls",()=>{
- const code=fs.readFileSync(path.resolve(__dirname,"../index.js"),"utf8");const start=code.indexOf('app.get("/admin/whatsapp/ingress-boundary"'),end=code.indexOf('app.get("/admin/radar/ingress-observation"',start);const routes=code.slice(start,end);
- assert.equal((routes.match(/exigirAdminMasterEngine\(req, res\)/g)||[]).length,4);assert.match(routes,/ingress-boundary\/journal/);assert.match(routes,/OP_TEST_RADAR_BOUNDARY_5M/);assert.match(routes,/OP_TEST_RADAR_NEXT_BOOTSTRAP_24H/);assert.match(routes,/mode === "next_bootstrap"/);assert.match(routes,/validarAlvoObservacaoOpTesteRadar/);assert.doesNotMatch(routes,/radarIngressObservation\.(start|stop)|garimpeiSensorEnabled\s*=/);
+ const code=fs.readFileSync(path.resolve(__dirname,"../index.js"),"utf8");
+ const start=code.indexOf('app.get("/admin/whatsapp/ingress-boundary", (req, res) => {');
+ const end=code.indexOf('app.get("/admin/radar/ingress-observation", (req, res) => {',start);
+ assert.ok(start>=0&&end>start,"the Admin Master boundary route block must be present and bounded");
+ const routes=code.slice(start,end);
+ const endpoints=[...routes.matchAll(/app\.(get|post)\("([^"]+)"/g)].map(([,method,route])=>`${method.toUpperCase()} ${route}`);
+ assert.deepEqual(endpoints,[
+  "GET /admin/whatsapp/ingress-boundary",
+  "GET /admin/whatsapp/ingress-boundary/journal",
+  "POST /admin/whatsapp/ingress-boundary/start",
+  "POST /admin/whatsapp/ingress-boundary/stop"
+ ],"only the four intended boundary endpoints may appear in this block");
+ assert.equal((routes.match(/exigirAdminMasterEngine\(req, res\)/g)||[]).length,endpoints.length,
+  "every boundary endpoint must keep its Admin Master guard");
+ assert.match(routes,/OP_TEST_RADAR_BOUNDARY_5M/);assert.match(routes,/OP_TEST_RADAR_NEXT_BOOTSTRAP_24H/);assert.match(routes,/mode === "next_bootstrap"/);assert.match(routes,/validarAlvoObservacaoOpTesteRadar/);assert.doesNotMatch(routes,/radarIngressObservation\.(start|stop)|garimpeiSensorEnabled\s*=/);
 });
 
 test("exact production registration reaches mocked Radar/Engine across generations and isolates early returns",async()=>{
@@ -122,6 +135,7 @@ test("exact production registration reaches mocked Radar/Engine across generatio
  const f=fixture(),sessions={},generations={},engine=[];
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const observation={observeWrapper(){},observeUpsert(){}};
+ const warnings=[];
  function install(sock,{sessionId="admin_Zoiao Claro",workspaceId="admin",userActive=true}={}){
   const generation=marcarSocketAtual({sessoes:sessions,geracoes:generations,sessaoId:sessionId,sock,logger}).socketGeracao;
   f.o.trackSocket({sock,sessionId,workspaceId,generation});
@@ -135,7 +149,10 @@ test("exact production registration reaches mocked Radar/Engine across generatio
    obterNomeGrupoRadar:()=>"",executarConsumidorMensagemIsolado:async({executar})=>({ok:true,resultado:await executar()}),
    processarMensagemRadarAutomatica:async({mensagem,diagnosticoWorkspaceId})=>{engine.push({kind:mensagem.fixtureKind,workspaceId:diagnosticoWorkspaceId});return {ok:true};},
    dispatchMensageiroV3Ingress:async()=>({}),clienteTemRecursoMensageiro:()=>true,
-   resolverClienteClonePorSessao:()=>({valido:false}),clonadorGruposService:{},console:logger});
+   resolverClienteClonePorSessao:()=>({valido:false}),clonadorGruposService:{},
+   mensageiro:{resolverPerfilMensageiro:()=>({ok:false}),tratarMensagemGrupoComando:async()=>({ok:true})},
+   mensageiroV3Routes:{store:{state:{}}},
+   console:{...logger,warn:(...args)=>warnings.push(args)}});
  }
  const emit=async(sock)=>{for(const kind of ["magalu","mercadolivre","shopee"]){
   sock.ev.emit("messages.upsert",{type:"notify",messages:[{fixtureKind:kind,key:{id:kind,remoteJid:"120363408782037034@g.us",fromMe:false},message:{conversation:"local fixture"}}]});await tick();await tick();
@@ -151,6 +168,7 @@ test("exact production registration reaches mocked Radar/Engine across generatio
  const third={ev:makeBuffer(logger)};install(third,{userActive:false});await emit(third);
  const s=f.o.status().generations[2];assert.equal(s.counters.callbackCalls,3);assert.equal(s.counters.earlyReturns,3);assert.equal(s.counters.radarEntries,0);
  assert.ok(f.o.status().records.some(x=>x.kind==="user_inactive"));assert.equal(engine.length,6);
+ assert.deepEqual(warnings,[],"the production callback fixture must satisfy the exercised Mensageiro contract without falling into its warning handler");
  f.o.stop();assert.deepEqual(engine.map(x=>x.kind),["magalu","mercadolivre","shopee","magalu","mercadolivre","shopee"]);
 });
 const TARGET_JID='120363408782037034@g.us';

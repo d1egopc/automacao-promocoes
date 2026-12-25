@@ -97,13 +97,19 @@ jobs:
             modules/whatsapp/session-quiescence.service.js \
             modules/whatsapp/session-reference-cleanup.service.js \
             qualification/g94-startup/dependency-manifest.json \
+            package-lock.json \
+            package.json \
             tests/backend-runtime-dependency-closure.test.cjs \
+            tests/baileys-link-preview-security.test.cjs \
+            tests/security-dependency-compatibility.test.cjs \
+            tests/whatsapp-ingress-boundary.test.cjs \
             tests/session-quiescence-admin-caller.test.cjs \
             tests/universal-demand-config.test.cjs \
             tests/auto-clean-g91-large-social-references.test.cjs \
             tests/auto-clean-gc-relay-phase1.test.js \
             tests/auto-clean-media-physical.test.js \
             tests/auto-clean-recurring-lane.test.cjs \
+            tests/fast-ship-real-rollback.integration.sh \
             tests/universal-claim-fence.postgres.js \
             tests/universal-claim-fence.test.cjs \
             tests/whatsapp-native-receiver-observation.test.cjs \
@@ -141,6 +147,9 @@ jobs:
             tests/universal-claim-fence.postgres.js \
             tests/universal-claim-fence.test.cjs \
             tests/universal-demand-config.test.cjs \
+            tests/baileys-link-preview-security.test.cjs \
+            tests/security-dependency-compatibility.test.cjs \
+            tests/whatsapp-ingress-boundary.test.cjs \
             tests/whatsapp-native-receiver-observation.test.cjs \
             tests/whatsapp-reception-foundation.test.cjs | sort)"
           test -z "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- modules/engine/auto-clean/auto-clean.service.js modules/engine/auto-clean/gc-media-physical.service.js modules/engine/auto-clean/gc-media-quarantine.js modules/engine/auto-clean/gc-relay.service.js modules/engine/auto-clean/gc-social-reference-index.js tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-gc-relay-phase1.test.js tests/auto-clean-media-physical.test.js tests/auto-clean-recurring-lane.test.cjs)"
@@ -152,6 +161,19 @@ jobs:
         run: |
           set -Eeuo pipefail
           npm ci
+          audit_rc=0
+          npm audit --json >"$RUNNER_TEMP/npm-audit.json" || audit_rc=$?
+          node - "$RUNNER_TEMP/npm-audit.json" "$audit_rc" <<'NODE'
+          const fs = require('node:fs');
+          const [file, exitCode] = process.argv.slice(2);
+          const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const counts = audit.metadata.vulnerabilities;
+          console.log(JSON.stringify({npmAuditExit:Number(exitCode),vulnerabilities:counts}));
+          if (counts.critical || counts.high) process.exit(1);
+          if (Number(exitCode) !== 0 && !counts.moderate && !counts.low && !counts.info) process.exit(1);
+          NODE
+          node --test tests/baileys-link-preview-security.test.cjs
+          node --test tests/security-dependency-compatibility.test.cjs
           node --test tests/backend-runtime-dependency-closure.test.cjs
           node --check modules/engine/auto-clean/gc-media-physical.service.js
           node --check modules/engine/auto-clean/auto-clean.service.js
@@ -391,6 +413,7 @@ jobs:
           test "$recovery_rc" -eq 0
           echo "CANDIDATE_IMAGE_ID=$(docker image inspect "$candidate" --format '{{.Id}}')"
           echo "RECOVERY_IMAGE_ID=$(docker image inspect "$recovery" --format '{{.Id}}')"
+          bash tests/fast-ship-real-rollback.integration.sh "$candidate" "$recovery"
 
       - name: Preserve isolated image build evidence
         if: always()
