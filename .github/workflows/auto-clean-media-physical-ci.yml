@@ -209,8 +209,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           exec > >(tee "$RUNNER_TEMP/auto-clean-media-image-build.log") 2>&1
-          candidate="auto-clean-media-candidate:${GITHUB_SHA}"
-          recovery="auto-clean-media-recovery:${GITHUB_SHA}"
+          source_sha="$(git rev-parse HEAD)"
+          test "$source_sha" = 1e4866d0d0aebb49607e867e118cce4671771ded
+          candidate="auto-clean-media-candidate:${source_sha}"
+          recovery="auto-clean-media-recovery:${source_sha}"
           volume="auto-clean-media-v3-${GITHUB_RUN_ID}"
           trap 'docker volume rm -f "$volume" >/dev/null 2>&1 || true' EXIT
           docker build --pull=false -t "$candidate" .
