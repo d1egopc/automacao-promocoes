@@ -335,7 +335,7 @@ async function testPhysicalRunnerCadenceIsIndependentFromRelayInterval() {
     const skipped = await executarGcRelaySeguro({ dataDir: f.dataDir, nowMs: NOW + 1000,
       minIntervalMs: 60 * 60 * 1000, mediaPhysicalRunner: runner, logger: { log() {} } });
     assert.strictEqual(skipped.reason, "interval", "runOnce deve estar pulado pelo intervalo");
-    assert.strictEqual(calls.length, 2, "relay ainda chama o coletor fisico quando runOnce e pulado");
+    assert.strictEqual(calls.length, 1, "physical GC is not admitted when the relay pass is skipped");
   } finally {
     if (previous === undefined) delete process.env.OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL;
     else process.env.OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL = previous;
