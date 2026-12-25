@@ -737,6 +737,14 @@ jobs:
             guardian_args+=(--release-mode overlay)
           fi
           node scripts/guardian-v1.cjs "${guardian_args[@]}"
+      - name: Preserve Guardiao affected-contract report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-v1-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/guardian-v1-report.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: ML Polycard anchored image queue regression
         if: github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor'
         shell: bash
