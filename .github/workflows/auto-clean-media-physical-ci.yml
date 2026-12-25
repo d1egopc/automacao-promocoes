@@ -31,6 +31,18 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      claimpostgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: optimus_universal_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d optimus_universal_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       BASE_SHA: a14152f991b38db8809f6e9b88142e2f075166b1
       AUTO_CLEAN_TEST_DATABASE_URL: postgresql://auto_clean_media_ci:auto_clean_media_ci_disposable@127.0.0.1:5432/auto_clean_media_ci
@@ -43,7 +55,6 @@ jobs:
       - name: Checkout isolated validation branch
         uses: actions/checkout@v4
         with:
-          ref: 1e4866d0d0aebb49607e867e118cce4671771ded
           fetch-depth: 0
           persist-credentials: false
 
@@ -63,19 +74,28 @@ jobs:
           node --version | grep -Eq '^v24\.'
           git cat-file -e "$BASE_SHA^{commit}"
           git merge-base --is-ancestor "$BASE_SHA" HEAD
+          git merge-base --is-ancestor 1e4866d0d0aebb49607e867e118cce4671771ded HEAD
           git diff --check "$BASE_SHA"..HEAD
           changed="$(git diff --name-only "$BASE_SHA"..HEAD | sort)"
           expected="$(printf '%s\n' \
+            .github/workflows/auto-clean-media-physical-ci.yml \
             modules/engine/auto-clean/auto-clean.service.js \
             modules/engine/auto-clean/gc-media-physical.service.js \
             modules/engine/auto-clean/gc-media-quarantine.js \
             modules/engine/auto-clean/gc-relay.service.js \
             modules/engine/auto-clean/gc-social-reference-index.js \
+            modules/engine/universal-claim-fence.service.js \
             tests/auto-clean-g91-large-social-references.test.cjs \
             tests/auto-clean-gc-relay-phase1.test.js \
             tests/auto-clean-media-physical.test.js \
-            tests/auto-clean-recurring-lane.test.cjs | sort)"
+            tests/auto-clean-recurring-lane.test.cjs \
+            tests/universal-claim-fence.postgres.js \
+            tests/universal-claim-fence.test.cjs | sort)"
           test "$changed" = "$expected"
+          test "$(git rev-parse HEAD:modules/engine/universal-claim-fence.service.js)" = 58f70770e6d7ff34115d74e7fecfe94aad8d6444
+          test "$(sha256sum modules/engine/universal-claim-fence.service.js | cut -d' ' -f1)" = 2a7bc2fb8dc3ce26feac4ab12563747cb6c5672a390b31d2dc12b4f11ff0718d
+          test "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- '*.js' '*.cjs' | sort)" = "$(printf '%s\n' modules/engine/universal-claim-fence.service.js tests/universal-claim-fence.postgres.js tests/universal-claim-fence.test.cjs | sort)"
+          test -z "$(git diff --name-only 1e4866d0d0aebb49607e867e118cce4671771ded..HEAD -- modules/engine/auto-clean/auto-clean.service.js modules/engine/auto-clean/gc-media-physical.service.js modules/engine/auto-clean/gc-media-quarantine.js modules/engine/auto-clean/gc-relay.service.js modules/engine/auto-clean/gc-social-reference-index.js tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-gc-relay-phase1.test.js tests/auto-clean-media-physical.test.js tests/auto-clean-recurring-lane.test.cjs)"
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL" = false
           test "$OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE" = false
 
@@ -90,6 +110,9 @@ jobs:
           node --check modules/engine/auto-clean/gc-reference-index-builder.js
           node --check modules/engine/auto-clean/gc-reference-index.js
           node --check modules/engine/auto-clean/gc-relay.service.js
+          node --check modules/engine/universal-claim-fence.service.js
+          node --check tests/universal-claim-fence.postgres.js
+          node --test tests/universal-claim-fence.test.cjs
           node --check modules/fila/fila-gc-references.js
           node --check modules/fila/fila-manifest-state.repository.js
           node --check modules/fila/fila-operacional-v2.js
@@ -184,6 +207,22 @@ jobs:
           node tests/auto-clean-media-physical.postgres.js 2>&1 | tee "$output"
           grep -q 'AUTO_CLEAN_MEDIA_PHYSICAL_POSTGRES17_PASS' "$output"
 
+      - name: Disposable PostgreSQL 17 Universal claim fence contracts
+        shell: bash
+        env:
+          UF_TEST_PG_PORT: '55433'
+          UF_TEST_PG_EXPECTED_SERVER_PORT: '5432'
+          UF_TEST_PG_EXPECTED_DATA_DIR: /var/lib/postgresql/data
+          PGSSLMODE: disable
+        run: |
+          set -Eeuo pipefail
+          export UF_TEST_PG_EXPECTED_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.claimpostgres.id }}')"
+          test -n "$UF_TEST_PG_EXPECTED_SERVER_HOST"
+          output="$RUNNER_TEMP/universal-claim-fence-postgres17.log"
+          node tests/universal-claim-fence.postgres.js 2>&1 | tee "$output"
+          grep -q 'CLAIM_FENCE_PG17=PASS' "$output"
+          grep -q 'CLAIM_RACE=PASS' "$output"
+
       - name: Checkpoint 85681 adversarial PostgreSQL 17 gate
         shell: bash
         run: |
@@ -210,7 +249,12 @@ jobs:
           set -Eeuo pipefail
           exec > >(tee "$RUNNER_TEMP/auto-clean-media-image-build.log") 2>&1
           source_sha="$(git rev-parse HEAD)"
-          test "$source_sha" = 1e4866d0d0aebb49607e867e118cce4671771ded
+          test "$source_sha" = "$GITHUB_SHA"
+          test "$(git rev-parse 1e4866d0d0aebb49607e867e118cce4671771ded:modules/engine/auto-clean/auto-clean.service.js)" = "$(git rev-parse HEAD:modules/engine/auto-clean/auto-clean.service.js)"
+          test "$(git rev-parse 1e4866d0d0aebb49607e867e118cce4671771ded:modules/engine/auto-clean/gc-media-physical.service.js)" = "$(git rev-parse HEAD:modules/engine/auto-clean/gc-media-physical.service.js)"
+          test "$(git rev-parse 1e4866d0d0aebb49607e867e118cce4671771ded:modules/engine/auto-clean/gc-media-quarantine.js)" = "$(git rev-parse HEAD:modules/engine/auto-clean/gc-media-quarantine.js)"
+          test "$(git rev-parse 1e4866d0d0aebb49607e867e118cce4671771ded:modules/engine/auto-clean/gc-relay.service.js)" = "$(git rev-parse HEAD:modules/engine/auto-clean/gc-relay.service.js)"
+          test "$(git rev-parse 1e4866d0d0aebb49607e867e118cce4671771ded:modules/engine/auto-clean/gc-social-reference-index.js)" = "$(git rev-parse HEAD:modules/engine/auto-clean/gc-social-reference-index.js)"
           candidate="auto-clean-media-candidate:${source_sha}"
           recovery="auto-clean-media-recovery:${source_sha}"
           volume="auto-clean-media-v3-${GITHUB_RUN_ID}"
