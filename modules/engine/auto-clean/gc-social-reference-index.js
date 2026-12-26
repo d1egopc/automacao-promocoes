@@ -1,6 +1,6 @@
 "use strict";
 
-const { queryEngine } = require("../database");
+const { queryEngine, queryEngineShadow } = require("../database");
 
 const TERMINAL = [
   "enviado", "enviada", "historico", "terminal", "expirada", "expirado",
@@ -47,6 +47,27 @@ async function referenciasSocialPostgres({ bucket, query = queryEngine } = {}) {
   return { complete: true,
     refs: new Set(result.resultado.rows.map(row => `social:${safeBucket}/${String(row.nome || "")}`)),
     reasonCode: "" };
+}
+
+async function referenciasRenderPostgres({ workspaceId, query = queryEngineShadow }) {
+  if (!/^[A-Za-z0-9_-]+$/.test(workspaceId)) throw new Error("GC_RENDER_WORKSPACE_INVALID");
+  // Keep references from retained rows regardless of status or workspace.
+  // A partial or timed-out result never authorizes a move or unlink.
+  const pattern = `/clientes/${workspaceId}/(?:renderizados|worker-fontes)/([a-f0-9]{32,64})[.]png`;
+  const sql = `SELECT DISTINCT lower(m[1]) AS hash FROM (
+    SELECT regexp_matches(coalesce(imagem, '') || ' ' || coalesce(metadata::text, ''), $1, 'gi') m FROM engine_ofertas
+    UNION ALL SELECT regexp_matches(coalesce(metadata::text, ''), $1, 'gi') FROM engine_jobs_cliente
+    UNION ALL SELECT regexp_matches(coalesce(metadata::text, ''), $1, 'gi') FROM engine_eventos_brutos
+    UNION ALL SELECT regexp_matches(coalesce(metadata::text, ''), $1, 'gi') FROM engine_eventos_comerciais
+    UNION ALL SELECT regexp_matches(coalesce(item_payload::text, ''), $1, 'gi') FROM engine_universal_queue_items
+    UNION ALL SELECT regexp_matches(coalesce(thumbnail_url, ''), $1, 'gi') FROM engine_history_items
+  ) refs LIMIT 16385`;
+  const result = await query(sql, [pattern], { timeoutSqlMs: 8000 });
+  const rows = result?.resultado?.rows;
+  if (!result?.ok || !Array.isArray(rows) || rows.length > 16384 || rows.some(row => !/^[a-f0-9]{32,64}$/.test(row.hash))) {
+    return { complete: false, refs: new Set(), reasonCode: "GC_RENDER_DB_REFERENCE_INCOMPLETE" };
+  }
+  return { complete: true, refs: new Set(rows.map(row => row.hash)) };
 }
 
 // Worker images are public technical data shared across tenants. This opt-in
@@ -112,4 +133,4 @@ async function referenciasMagaluWorkerPostgres({ pool, timeoutMs = 1500 } = {}) 
   }
 }
 
-module.exports = { referenciasSocialPostgres, referenciasMagaluWorkerPostgres, bucketSeguro, TERMINAL };
+module.exports = { referenciasSocialPostgres, referenciasRenderPostgres, referenciasMagaluWorkerPostgres, bucketSeguro, TERMINAL };

@@ -1,0 +1,71 @@
+name: Auto Clean G94 installed overlay qualification
+on:
+  push:
+    branches: [candidate/autoclean-g94-installed-overlay-20261226]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: auto_clean_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["55439:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d auto_clean_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Exact Auto-Clean scope and unchanged build controls
+        run: |
+          node - <<'JS'
+          const assert = require('node:assert/strict');
+          const cp = require('node:child_process');
+          const git = (...args) => cp.execFileSync('git', args, {encoding:'utf8'}).trim();
+          const base = 'a14152f991b38db8809f6e9b88142e2f075166b1';
+          const original = 'd24847c94a191cd26095e518a894c672ab48a723';
+          const runtime = ['auto-clean.service.js','gc-media-physical.service.js','gc-media-quarantine.js','gc-relay.service.js','gc-social-reference-index.js'].map(name=>'modules/engine/auto-clean/'+name).sort();
+          const tests = ['auto-clean-g91-large-social-references.test.cjs','auto-clean-gc-relay-phase1.test.js','auto-clean-media-physical.test.js','auto-clean-recurring-lane.test.cjs'].map(name=>'tests/'+name);
+          const changed = git('diff','--name-only',base,'HEAD').split('\n');
+          assert.deepEqual(changed.filter(name=>name.startsWith('modules/')).sort(), runtime);
+          for (const file of [...runtime,...tests]) assert.equal(git('rev-parse','HEAD:'+file),git('rev-parse',original+':'+file),file);
+          for (const file of ['Dockerfile','.dockerignore','package.json','package-lock.json','scripts/guardian-v1.cjs','scripts/maintenance-ci-sign.cjs','scripts/deploy-backend-vps-manual.sh','.github/workflows/deploy-backend-vps.yml']) assert.equal(git('rev-parse','HEAD:'+file),git('rev-parse',base+':'+file),file);
+          JS
+      - name: Auto-Clean safety and PostgreSQL fixtures
+        env:
+          AUTO_CLEAN_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55439/auto_clean_fixture
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55439/auto_clean_fixture
+        run: |
+          test -z "${DATABASE_URL:-}"
+          node --test tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-recurring-lane.test.cjs tests/auto-clean-delete-lock.test.cjs tests/auto-clean-media-scoped-recovery.test.cjs
+          node tests/auto-clean-gc-relay-phase1.test.js
+          node tests/auto-clean-media-physical.test.js
+          node tests/auto-clean-media-physical.postgres.js
+          node tests/auto-clean-seven-stages.postgres.cjs
+      - name: Complete installed Guardian matrix
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55439/auto_clean_fixture
+          UF_TEST_PG_PORT: 55439
+          UF_TEST_PG_EXPECTED_SERVER_PORT: 5432
+          UF_TEST_PG_EXPECTED_SERVER_HOST: private-container
+          UF_TEST_PG_EXPECTED_DATA_DIR: /var/lib/postgresql/data
+        run: |
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE optimus_universal_fixture'
+          node scripts/guardian-v1.cjs validate --base a14152f991b38db8809f6e9b88142e2f075166b1 --source "$GITHUB_SHA" --report "$RUNNER_TEMP/g94-overlay-guardian.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g94-overlay-guardian
+          path: ${{ runner.temp }}/g94-overlay-guardian.json

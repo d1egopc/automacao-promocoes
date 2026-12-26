@@ -79,6 +79,17 @@ async function runOnce(options = {}) {
   const fsApi = options.fsApi || fs.promises;
   const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || "/data");
   const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+  try {
+    const dataStat = await fsApi.lstat(dataDir);
+    if (!dataStat.isDirectory() || dataStat.isSymbolicLink()) {
+      return { dryRun: true, skipped: true, reason: "data_directory_unavailable", inspected: 0 };
+    }
+  } catch (error) {
+    if (error?.code === "ENOENT") {
+      return { dryRun: true, skipped: true, reason: "data_directory_missing", inspected: 0 };
+    }
+    throw error;
+  }
   const minIntervalMs = options.minIntervalMs ?? MIN_INTERVAL_MS;
   const maxEntries = Math.min(MAX_ENTRIES_PER_RUN, Math.max(1, Number(options.maxEntries) || MAX_ENTRIES_PER_RUN));
   const maxDurationMs = Math.min(MAX_DURATION_MS, Math.max(1, Number(options.maxDurationMs) || MAX_DURATION_MS));
@@ -202,7 +213,9 @@ async function executarGcRelaySeguro(options = {}) {
   inFlight = runOnce(options);
   try {
     const summary = sanitizeSummary(await inFlight);
-    summary.mediaPhysical = mediaPhysicalEnabled(options)
+    summary.mediaPhysical = summary.skipped
+      ? { skipped: true, reason: summary.reason || "relay_skipped", dryRun: true }
+      : mediaPhysicalEnabled(options)
       ? await (options.mediaPhysicalRunner || runMediaPhysicalBatch)(options)
       : { skipped: true, reason: "media_physical_disabled", dryRun: true };
     if (!summary.skipped) {

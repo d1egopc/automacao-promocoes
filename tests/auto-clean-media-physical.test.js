@@ -44,6 +44,7 @@ async function testIdentityProtectionExpiryAndGate() {
   const f = fixture(); const hashLive = "a".repeat(64); const hashOrphan = "b".repeat(64);
   try {
     const live = file(f.identity, `${hashLive}.png`); const orphan = file(f.identity, `${hashOrphan}.png`);
+    const orphanAllocatedBytes = fs.statSync(orphan).blocks * 512;
     const young = file(f.identity, `${"c".repeat(64)}.png`, false);
     const refs = new Map([[hashLive, new Set(["fila"])]]);
     const first = await run(f, NOW, { referenceLoader: loader(refs) });
@@ -55,6 +56,8 @@ async function testIdentityProtectionExpiryAndGate() {
     const deleted = await run(f, NOW + 2 * OBSERVATION_DELAY_MS + 2,
       { execute: true, mediaDeleteEnabled: true, referenceLoader: loader(refs) });
     assert.strictEqual(deleted.removed, 1); assert.strictEqual(deleted.bytesFreed, 16);
+    assert.strictEqual(deleted.allocatedBytesRemoved, orphanAllocatedBytes);
+    assert.strictEqual(deleted.bytesFreed, 16, "bytesFreed remains the logical payload size");
     assert.ok(!fs.existsSync(orphan)); assert.ok(fs.existsSync(live)); assert.ok(fs.existsSync(young));
     const repeat = await run(f, NOW + 3 * OBSERVATION_DELAY_MS + 3,
       { execute: true, mediaDeleteEnabled: true, referenceLoader: loader(refs) });
@@ -184,6 +187,7 @@ async function testTenWorkspaceMicroBatchesAndMetrics() {
         files.push(file(identity, `${String.fromCharCode(97 + index)}${item}`.padEnd(64, "a") + ".png"));
       }
     }
+    const allocatedByFile = new Map(files.map(target => [target, fs.statSync(target).blocks * 512]));
     const observed = await runMediaPhysicalBatch({ dataDir, nowMs: NOW, maxTargetsPerRun: 10,
       microBatchSize: 2, maxDelete: 20, maxDurationMs: 2000, referenceLoader: loader() });
     assert.strictEqual(observed.targetsProcessed, 10, "dez workspaces devem receber uma rodada justa");
@@ -204,6 +208,10 @@ async function testTenWorkspaceMicroBatchesAndMetrics() {
     assert.strictEqual(revalidationCalls.count, deleted.revalidations + deleted.targetsProcessed,
       "leituras iniciais e revalidacoes devem ser contabilizadas separadamente");
     assert.strictEqual(deleted.bytesFreedGiB, deleted.removed * 16 / (1024 ** 3));
+    const expectedAllocated = files.filter(target => !fs.existsSync(target))
+      .reduce((sum, target) => sum + allocatedByFile.get(target), 0);
+    assert.strictEqual(deleted.allocatedBytesRemoved, expectedAllocated,
+      "batch reports allocated bytes from actual unlinked files");
     assert.ok(deleted.backlog <= observed.candidates,
       "o backlog final nao pode exceder os candidatos observados");
     assert.strictEqual(files.filter(target => fs.existsSync(target)).length,

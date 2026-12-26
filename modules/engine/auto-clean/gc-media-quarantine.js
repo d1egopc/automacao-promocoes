@@ -67,7 +67,7 @@ async function inventory(dir, io = fs.promises, shouldContinue = () => true) {
   return { files, bytes, names, manifests };
 }
 
-async function stage({ dataDir, target, item, nowMs = Date.now(), io = fs.promises }) {
+async function stage({ dataDir, target, item, nowMs = Date.now(), io = fs.promises, beforeMove }) {
   if (!item || path.dirname(path.resolve(item.file)) !== path.resolve(target.dir) ||
       !/^[A-Za-z0-9_.-]+$/.test(path.basename(item.file))) fail("MEDIA_RECOVERY_SOURCE_UNSAFE");
   const dir = await safeDirectory(dataDir, target, io);
@@ -91,6 +91,14 @@ async function stage({ dataDir, target, item, nowMs = Date.now(), io = fs.promis
   const handle = await io.open(manifest, "wx", 0o600);
   try { await handle.writeFile(JSON.stringify(meta)); await handle.sync(); } finally { await handle.close(); }
   await syncDirectory(dir, io);
+  if (beforeMove) {
+    try { await beforeMove(); }
+    catch (error) {
+      await io.unlink(manifest);
+      await syncDirectory(dir, io);
+      throw error;
+    }
+  }
   await io.rename(item.file, payload);
   await syncDirectory(target.dir, io);
   await syncDirectory(dir, io);
@@ -102,15 +110,21 @@ async function stage({ dataDir, target, item, nowMs = Date.now(), io = fs.promis
 
 async function sweep({ dataDir, target, loadRefs, nowMs = Date.now(), max = 8,
   allowUnlink = false, io = fs.promises, shouldContinue = () => true,
-  unlinkAuthorized = () => allowUnlink === true }) {
+  unlinkAuthorized = () => allowUnlink === true, minimumAgeMs = 0, afterManifest = "" }) {
+  if (!Number.isSafeInteger(minimumAgeMs) || minimumAgeMs < 0) fail("MEDIA_RECOVERY_AGE_INVALID");
   const dir = await safeDirectory(dataDir, target, io);
   const current = await inventory(dir, io, shouldContinue);
-  const result = { removed: 0, bytesFreed: 0, restored: 0, blocked: 0 };
+  const result = { removed: 0, bytesFreed: 0, allocatedBytesRemoved: 0, restored: 0, blocked: 0 };
   if (!current) return { ...result, throttled: true };
-  for (const { name: manifestName } of current.manifests.slice(0, Math.max(1, Math.min(max, 32)))) {
+  const offset = afterManifest ? current.manifests.findIndex(entry => entry.name === afterManifest) + 1 : 0;
+  if (afterManifest && offset === 0) fail("MEDIA_RECOVERY_CURSOR_CHANGED");
+  const page = current.manifests.slice(offset, offset + Math.max(1, Math.min(max, 32)));
+  for (const { name: manifestName } of page) {
     if (!await shouldContinue()) { result.throttled = true; break; }
     const name = manifestName.slice(0, -5);
     const manifest = path.join(dir, manifestName);
+    const manifestStat = await io.lstat(manifest);
+    if (!manifestStat.isFile() || manifestStat.isSymbolicLink() || manifestStat.nlink !== 1) fail("MEDIA_RECOVERY_MANIFEST_INVALID");
     const meta = JSON.parse(await io.readFile(manifest, "utf8"));
     if (!validManifest(meta, target, name)) fail("MEDIA_RECOVERY_MANIFEST_INVALID");
     const payload = path.join(dir, `${name}.bin`);
@@ -142,15 +156,27 @@ async function sweep({ dataDir, target, loadRefs, nowMs = Date.now(), max = 8,
       await syncDirectory(target.dir, io);
       await syncDirectory(dir, io);
       result.restored++;
-    } else if (meta.expiresAtMs <= nowMs && allowUnlink === true) {
+    } else if (meta.expiresAtMs <= nowMs && allowUnlink === true && nowMs - stat.mtimeMs >= minimumAgeMs) {
       if (SHA(await io.readFile(payload)) !== meta.sha256) fail("MEDIA_RECOVERY_CORRUPT");
-      if (!await shouldContinue() || !await unlinkAuthorized()) { result.throttled = true; break; }
+      if (!await shouldContinue() || !await unlinkAuthorized({ key })) { result.throttled = true; break; }
+      const confirmed = await io.lstat(payload);
+      if (!confirmed.isFile() || confirmed.isSymbolicLink() || fingerprint(confirmed) !== fingerprint(stat) || confirmed.nlink !== 1) fail("MEDIA_RECOVERY_SOURCE_CHANGED");
+      const confirmedManifest = await io.lstat(manifest);
+      if (!confirmedManifest.isFile() || confirmedManifest.isSymbolicLink() ||
+          fingerprint(confirmedManifest) !== fingerprint(manifestStat) || confirmedManifest.nlink !== 1)
+        fail("MEDIA_RECOVERY_MANIFEST_CHANGED");
       await io.unlink(payload);
       await io.unlink(manifest);
       await syncDirectory(dir, io);
       result.removed++;
       result.bytesFreed += meta.size;
-    } else result.blocked++;
+      if (Number.isSafeInteger(confirmed.blocks) && confirmed.blocks >= 0) {
+        result.allocatedBytesRemoved += confirmed.blocks * 512;
+      }
+      if (Number.isSafeInteger(confirmedManifest.blocks) && confirmedManifest.blocks >= 0) {
+        result.allocatedBytesRemoved += confirmedManifest.blocks * 512;
+      }
+    } else { result.blocked++; if (afterManifest || minimumAgeMs > 0) result.lastBlockedManifest = manifestName; }
   }
   return result;
 }
