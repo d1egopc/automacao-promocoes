@@ -28,6 +28,20 @@ Prioridade acordada com Diego: Optimus Fast-Ship. Consulte o [contrato de public
 3. Para operacao, siga [PLATFORM-TOPOLOGY.md](docs/contracts/PLATFORM-TOPOLOGY.md), [PRODUCTION-DEPLOYMENT.md](docs/contracts/PRODUCTION-DEPLOYMENT.md) e, para WhatsApp, [MESSENGER.md](docs/contracts/MESSENGER.md). Nao presuma SSH funcional nem reutilize workflows de deploy para diagnostico.
 4. Worktrees antigas e commits WIP preservam experimentos, mas nunca substituem a base oficial nem autorizam mescla ou publicacao automatica.
 
+
+## Entrada operacional obrigatoria para todas as sessoes
+
+- Backend oficial no Windows: `C:\Users\Liva D1EGOPC\Documents\BACKEND-OFICIAL-2026`.
+- Frontend oficial no Windows: `C:\Users\Liva D1EGOPC\Documents\optimuspromo-frontend`, repositorio `d1egopc/optimuspromo-frontend`; publicacao Vercel continua com seu contrato proprio.
+- Extensao: `optimus-capture` dentro do backend oficial; conferir separadamente o artefato e a instalacao real.
+- Painel padrao do backend: `C:\Users\Liva D1EGOPC\Documents\Codex\2026-12-10\nesta-etapa-realizar-exclusivamente-diagn-stico\outputs\optimus-fast-ship\panel`; servidor `server.cjs`. Atalho: `C:\Users\Liva D1EGOPC\Desktop\Optimus Deploy.lnk`.
+- Fluxo de publicacao e recuperacao: **Optimus Deploy → GitHub Actions → Fast-Ship/Maintenance → recuperacao oficial**. Nao criar publicador paralelo nem substituir o painel por comandos manuais.
+- Comece identificando os acessos reais da sessao: filesystem local, GitHub, navegador conectado, runner e VPS. Uma sandbox Linux nao e o Windows do proprietario. Caminhos registrados nao provam que os arquivos estejam montados na sessao.
+- Confira separadamente checkout/alteracoes locais, `origin/main`, Audit/imagem ativa e controles/recuperacao efetivamente disponiveis. CI, branch e IDs de imagens de laboratorio nao comprovam instalacao na VPS.
+- Se o painel nao estiver localizado, consulte primeiro este caminho, o atalho, o processo/porta local e o historico ja registrado. Nao peca ao proprietario para redescobrir caminhos conhecidos. Se faltar acesso, registre a tentativa e a capacidade concreta ausente.
+- Antes de reconciliar a pasta oficial, preserve alteracoes locais e worktrees em refs ou backups verificaveis. Nao use reset, limpeza ou sobrescrita de trabalho nao preservado. Sem prova da versao ativa, nao declare equivalencia.
+- Reutilize autorizacoes explicitas ja concedidas dentro do mesmo escopo; registre-as temporalmente em EVIDENCE-REGISTER.md. Uma autorizacao de campanha pode cobrir varios lotes elegiveis; nao a transforme em permissao para apagar dados protegidos ou dispensar gates.
+
 ## Telemetria Primeiro — regra operacional obrigatória
 
 Antes de investigar defeitos em qualquer workspace ou motor, consultar primeiro a Telemetria Operacional existente, conforme [TELEMETRIA-OPERACIONAL.md](docs/contracts/TELEMETRIA-OPERACIONAL.md#telemetria-primeiro--contrato-permanente).
@@ -99,7 +113,7 @@ Pare e solicite decisao para mudanca irreversivel, exclusao de dados, schema/mig
 - Nunca use `docker compose down`, remova volumes, recrie PostgreSQL ou toque `/data` sem plano explicito.
 - Nao altere env/flags durante deploy fora do escopo aprovado.
 - Sempre registre baseline e prove saude depois do deploy.
-- O overlay de tres arquivos do deploy manual de outubro/2026 e exclusivo do hotfix do Mensageiro aprovado no SHA 4db00b0b. Nao o reutilize como procedimento geral. Publicacoes fora desse hotfix devem usar somente um perfil de imagem completa aceito pelo Guardiao, com comparacao de runtime contra a base ativa, CI, rollback e deploy manual controlado. Alteracoes de dependencia seguem a excecao hash-pinned abaixo, nunca `npm ci`/postinstall genérico no runner de producao.
+- O overlay de tres arquivos do deploy manual de outubro/2026 e exclusivo do hotfix do Mensageiro aprovado no SHA 4db00b0b. Nao o reutilize como procedimento geral. Publicacoes fora desse hotfix devem usar somente um perfil de imagem completa aceito pelo Guardiao, com comparacao de runtime contra a base ativa, CI, rollback e publicacao controlada pelo fluxo oficial do Optimus Deploy. Alteracoes de dependencia seguem a excecao hash-pinned abaixo, nunca `npm ci`/postinstall genérico no runner de producao.
 - Frontend: confira o deployment e o SHA ativos, promova o build de produção staged conferido e valide o alias e HTTP. Gate visual permanece na autorização.
 - Exceção fechada de dependência: somente o perfil hash-pinned `baileys_buffer_patch` descrito em `PRODUCTION-DEPLOYMENT.md` pode executar o instalador Baileys 6.7.22 durante o build derivado da imagem ativa. Não autoriza npm/postinstall genérico, Dockerfile modificado ou outros scripts; source/base/hashes/Compose/rollback continuam obrigatórios.
 - Extensao: distribua somente artefato versionado, verificado por hash e aprovado por humano.

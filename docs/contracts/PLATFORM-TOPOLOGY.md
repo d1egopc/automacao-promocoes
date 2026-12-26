@@ -10,6 +10,17 @@
 
 SHAs e deployments datados ficam em [EVIDENCE-REGISTER.md](EVIDENCE-REGISTER.md). Nenhuma branch, tag ou numero do manifesto prova sozinho o runtime ativo.
 
+## Pastas oficiais e painel de publicacao
+
+- Backend Windows: `C:\Users\Liva D1EGOPC\Documents\BACKEND-OFICIAL-2026`.
+- Frontend Windows: `C:\Users\Liva D1EGOPC\Documents\optimuspromo-frontend`.
+- Extensao no checkout: `C:\Users\Liva D1EGOPC\Documents\BACKEND-OFICIAL-2026\optimus-capture`; a instalacao real e uma referencia distinta.
+- Painel local: `C:\Users\Liva D1EGOPC\Documents\Codex\2026-12-10\nesta-etapa-realizar-exclusivamente-diagn-stico\outputs\optimus-fast-ship\panel`; entrada `server.cjs`.
+- Atalho: `C:\Users\Liva D1EGOPC\Desktop\Optimus Deploy.lnk`.
+- Fluxo: **Optimus Deploy → GitHub Actions → Fast-Ship/Maintenance → recuperacao oficial**.
+- A URL local observada e a porta podem mudar; conferir o processo e o atalho. O localhost de uma sandbox nao e o localhost do Windows.
+- Os caminhos descrevem a topologia acordada, nao uma verificacao de existencia/acesso em toda sessao. Siga a entrada operacional do AGENTS.md e o contrato de publicacao.
+
 ## Runtime de producao
 
 - Backend: Hostinger VPS, checkout `/opt/optimus/backend`.
