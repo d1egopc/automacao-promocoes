@@ -402,13 +402,17 @@ function validateBuilding(value, workspaceId) {
     validateSourceStates(value?.sourceStates, value?.sourceOrder) && validateRefs(value?.refs);
 }
 
-async function readSmallJson(file, workspaceId, validator, fsApi) {
+async function readSmallJson(file, workspaceId, validator, fsApi, allowObsoleteCurrent = false) {
   try {
     const stat = await fsApi.lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_INDEX_FILE_BYTES) {
       return { ok: false, reasonCode: REASON.INDEX_CORRUPT };
     }
     const value = JSON.parse(await fsApi.readFile(file, "utf8"));
+    if (allowObsoleteCurrent && value?.status === "complete" && value?.workspaceId === workspaceId &&
+        Number.isInteger(value?.schemaVersion) && value.schemaVersion > 0 && value.schemaVersion < SCHEMA_VERSION) {
+      return { ok: false, reasonCode: "REFERENCE_INDEX_OBSOLETE" };
+    }
     return validator(value, workspaceId)
       ? { ok: true, value }
       : { ok: false, reasonCode: REASON.INDEX_CORRUPT };
@@ -808,7 +812,7 @@ async function buildOrLoadReferenceIndex(options = {}) {
   const directory = indexDir(dataDir, workspaceId);
   const currentFile = path.join(directory, CURRENT_FILE);
   const buildingFile = path.join(directory, BUILDING_FILE);
-  const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi);
+  const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi, true);
   const persisted = await readSmallJson(buildingFile, workspaceId, validateBuilding, fsApi);
   const repairProjection = options.repairMissingQueueProjection === true && fsApi === fs.promises &&
     dataDir === path.resolve(process.env.DATA_DIR || "/data");
