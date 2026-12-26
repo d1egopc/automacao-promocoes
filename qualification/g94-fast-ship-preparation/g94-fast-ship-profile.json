@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "candidate": {
+    "repository": "d1egopc/automacao-promocoes",
+    "sha": "d24847c94a191cd26095e518a894c672ab48a723",
+    "tree": "b32a6b246fbd70c910fdf8fb8955558bddc4f81b",
+    "ciRun": 51853676977,
+    "ciConclusion": "success"
+  },
+  "sourceBaseline": {
+    "sha": "a14152f991b38db8809f6e9b88142e2f075166b1",
+    "lastDeploymentRun": 51035292633,
+    "lastDeploymentImageId": "sha256:83f8c047a418ceb3c033cbe7545833409c0c8207e2439d8ec37cf5661ffb0d47",
+    "liveConfirmed": false
+  },
+  "delta": [
+    {
+      "path": ".github/workflows/auto-clean-media-physical-ci.yml",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "5711da7af60192ec58cb39c8c4f3c55feab21c08"
+    },
+    {
+      "path": "Dockerfile",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "9d021a39ddf0bb580827efa4da0c63fcc0a1a442"
+    },
+    {
+      "path": "modules/engine/auto-clean/auto-clean.service.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "d64ade5342ee2e9ee063e12d67d0e19d2dc80214"
+    },
+    {
+      "path": "modules/engine/auto-clean/gc-media-physical.service.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "93db23bc570d4ab78e3828a5dc84ac8ce72909bf"
+    },
+    {
+      "path": "modules/engine/auto-clean/gc-media-quarantine.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "70e120d3584e0f59ab4546076ac820fd410e85d8"
+    },
+    {
+      "path": "modules/engine/auto-clean/gc-relay.service.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "594052f49c73d598bd6ee39f7f32766535b66aae"
+    },
+    {
+      "path": "modules/engine/auto-clean/gc-social-reference-index.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "d001806649ce95ef00da07bb4bcbe0a0bee5f8e5"
+    },
+    {
+      "path": "modules/engine/universal-claim-fence.service.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "58f70770e6d7ff34115d74e7fecfe94aad8d6444"
+    },
+    {
+      "path": "modules/engine/universal-queue.additive.sql",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "28939bddbcf0cbf8ca329bb53e5569af7436fc28"
+    },
+    {
+      "path": "modules/engine/universal-queue.repository.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "8b8e6ae0675e426005672552452da29b74693f78"
+    },
+    {
+      "path": "modules/solenoide/universal-demand.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "2d6a129750c070bda0cbfedd8ae8a61fb67b8c87"
+    },
+    {
+      "path": "modules/whatsapp/baileys-safe-link-preview.mjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "46d592c751a847f758bc2e8375905530901286c2"
+    },
+    {
+      "path": "modules/whatsapp/maintenance-ops-auth.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "8ec25455b1a424e295e69a9e509451ecacd7867c"
+    },
+    {
+      "path": "modules/whatsapp/native-receiver-observation.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "cda211e290aad1cf0a0d5b6cd29bb7fbf7ca4ffe"
+    },
+    {
+      "path": "modules/whatsapp/reception-foundation.service.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "95091462a2cc16db1faaa210fcaab2154b5b85b4"
+    },
+    {
+      "path": "modules/whatsapp/session-delete.service.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "2b19aaa94e0dc0340335823b6ae0593be9c4467d"
+    },
+    {
+      "path": "modules/whatsapp/session-quiescence-admin-caller.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "001ad0c136394296ba2e21272e8488f578a5131d"
+    },
+    {
+      "path": "modules/whatsapp/session-quiescence.service.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "84866f8256d1c26c41ff2df58f9b8cdc86217b6d"
+    },
+    {
+      "path": "modules/whatsapp/session-reference-cleanup.service.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "87239526acef7b81eeef09e205b407aa2902990d"
+    },
+    {
+      "path": "package-lock.json",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "e8927c92b60f15a8ad2d2738f973802ab8e63e21"
+    },
+    {
+      "path": "package.json",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "70fbeec07311286c769d63effac83fc91237ea8b"
+    },
+    {
+      "path": "qualification/g94-startup/dependency-manifest.json",
+      "change": "added",
+      "mode": "100644",
+      "blob": "3ae3688090ec0b6e0bde11f6ba15b860eb83d4cb"
+    },
+    {
+      "path": "scripts/apply-baileys-retry-hotfix.cjs",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "8b060f55a57a27667c993b645f03a22c948fa212"
+    },
+    {
+      "path": "tests/auto-clean-g91-large-social-references.test.cjs",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "943ab1f74a38d44bf4a9e024a9a540f06634fc30"
+    },
+    {
+      "path": "tests/auto-clean-gc-relay-phase1.test.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "4272ddcd86ca91e9b27bd06af5204e53da16b37b"
+    },
+    {
+      "path": "tests/auto-clean-media-physical.test.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "be3f2e6caf84761a12b04aaa99c8c172ba77cec2"
+    },
+    {
+      "path": "tests/auto-clean-recurring-lane.test.cjs",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "bcf23895e624e5878a5b54a2f8bb2b5f61e1fbee"
+    },
+    {
+      "path": "tests/backend-runtime-dependency-closure.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "6ffb953b25be919bb96da61f0179a00ddeacc6d3"
+    },
+    {
+      "path": "tests/baileys-link-preview-security.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "779b4876e1e09769c5713782924f2afb5a2e9543"
+    },
+    {
+      "path": "tests/baileys-retry-hotfix.test.js",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "e3ecaacb730e4d6544da3e950550a662df5f758a"
+    },
+    {
+      "path": "tests/fast-ship-real-rollback.integration.sh",
+      "change": "added",
+      "mode": "100644",
+      "blob": "80993011ccf9a58b6878d54e7dffe178594cc57d"
+    },
+    {
+      "path": "tests/security-dependency-compatibility.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "e208279494f64d6556593250742f26401b4af1f4"
+    },
+    {
+      "path": "tests/session-quiescence-admin-caller.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "39c4e42107158ee7df3164e1dae863448ef511bd"
+    },
+    {
+      "path": "tests/universal-claim-fence.postgres.js",
+      "change": "added",
+      "mode": "100644",
+      "blob": "49b7d5e308bb682da724035d0d85ba5abb07bb96"
+    },
+    {
+      "path": "tests/universal-claim-fence.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "418064963ffd45d752d4ccaa4cc06e6c718426ae"
+    },
+    {
+      "path": "tests/universal-demand-config.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "542d14c353bc13e1b375e15764fe7521c2baa46d"
+    },
+    {
+      "path": "tests/whatsapp-ingress-boundary.test.cjs",
+      "change": "modified",
+      "mode": "100644",
+      "blob": "cd648bbb305b8c068c1bd9bd42bdf5eb10a9ee97"
+    },
+    {
+      "path": "tests/whatsapp-native-receiver-observation.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "8118b94a1b9244a4208dafb31ae66e0af7ef011c"
+    },
+    {
+      "path": "tests/whatsapp-reception-foundation.test.cjs",
+      "change": "added",
+      "mode": "100644",
+      "blob": "850ff34f1e69b0aa05b357e7d8e361ab48bd39c0"
+    }
+  ],
+  "productionReady": false,
+  "requiredEvidence": [
+    "active source/image/container and effective flags from authenticated VPS",
+    "current protected Guardian, signer, submitter, builder, broker and deployment hashes",
+    "closed profile accepted end-to-end with signed evidence and official rollback",
+    "exact candidate artifact available to protected builder",
+    "all deletion authorizations disabled before startup",
+    "post-install operational sessions/groups/capture/queue/ACK evidence"
+  ],
+  "baselineDebt": {
+    "test": "tests/engine-v2-oferta-universal-ml.test.js",
+    "result": "FAIL",
+    "classification": "BASELINE_DEBT",
+    "source": "reported identical failure on G94; not rerun here"
+  },
+  "labImages": {
+    "candidate": "sha256:ecba07c58450889bf0d285a872559d30e36db0ce8ff5fa2becb271a87aa41632",
+    "recovery": "sha256:4e280ff04edb2aebf862937d7b70ccd26c3d252830219af6f679b7c1bfc1ed11",
+    "type": "docker image inspect .Id; not registry manifest digests; not confirmed on VPS"
+  },
+  "disabledEnvironment": {
+    "OPTIMUS_AUTO_CLEAN_EXECUTE": "false",
+    "OPTIMUS_AUTO_CLEAN_RECURRING": "false",
+    "OPTIMUS_AUTO_CLEAN_RECURRING_MODE": "validate",
+    "OPTIMUS_AUTO_CLEAN_RECURRING_SCOPE": "",
+    "OPTIMUS_AUTO_CLEAN_DB_DELETE_RELEASE": "",
+    "OPTIMUS_AUTO_CLEAN_FILE_DELETE_RELEASE": "",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_DELETE_RELEASE": "",
+    "OPTIMUS_AUTO_CLEAN_RAW_ADMIN_RELEASE": "",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_PHYSICAL": "false",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE": "false",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_RELEASE": "",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_SCOPES": "",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_SCOPED_UNLINK_RELEASE": "",
+    "OPTIMUS_AUTO_CLEAN_MEDIA_UNLINK_SCOPES": ""
+  }
+}
+
