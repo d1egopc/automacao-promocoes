@@ -696,8 +696,10 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
-          export UF_TEST_PG_EXPECTED_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
-          test -n "$UF_TEST_PG_EXPECTED_SERVER_HOST"
+          export CI_POSTGRES_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$CI_POSTGRES_CONTAINER_IP"
+          node -e 'const {Client}=require("pg"); (async()=>{const c=new Client({host:"127.0.0.1",port:55433,user:"postgres",database:"optimus_universal_fixture"}); await c.connect(); const r=await c.query("SELECT host(inet_server_addr()) AS host"); await c.end(); if(r.rows[0].host!==process.env.CI_POSTGRES_CONTAINER_IP) throw Error("postgres_container_identity_mismatch");})().catch(e=>{console.error(e.message);process.exit(1)});'
+          export UF_TEST_PG_EXPECTED_SERVER_HOST=private-container
           base="$(git merge-base origin/main HEAD)"
           case "$GITHUB_REF" in
             refs/heads/fix/marketplaces-g81|refs/heads/fix/marketplaces-g81-receipt) base=d83c8c97a972642d608b04cf9cab2e9ff348b9d7 ;;
@@ -772,8 +774,10 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
           test "$(git rev-parse HEAD)" = '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9'
-          export UF_TEST_PG_EXPECTED_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
-          test -n "$UF_TEST_PG_EXPECTED_SERVER_HOST"
+          export CI_POSTGRES_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$CI_POSTGRES_CONTAINER_IP"
+          node -e 'const {Client}=require("pg"); (async()=>{const c=new Client({host:"127.0.0.1",port:55433,user:"postgres",database:"optimus_universal_fixture"}); await c.connect(); const r=await c.query("SELECT host(inet_server_addr()) AS host"); await c.end(); if(r.rows[0].host!==process.env.CI_POSTGRES_CONTAINER_IP) throw Error("postgres_container_identity_mismatch");})().catch(e=>{console.error(e.message);process.exit(1)});'
+          export UF_TEST_PG_EXPECTED_SERVER_HOST=private-container
           node tests/universal-flow-queue-epoch.postgres.js
       - name: ML Polycard anchored image queue regression
         if: github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor'
