@@ -91,8 +91,42 @@ jobs:
             tests/workspace-registry-engine-v2.test.js \
             tests/executor-relogio-multiworkspace.test.js
           node --check index.js
+      - name: Compose G95 observed modules in isolated SaaS fixture
+        if: github.ref == 'refs/heads/validation/autoclean-g95-ci-only'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git diff --name-only 64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9 HEAD)" = '.github/workflows/guardian-v1-ci.yml'
+          test "$(git rev-parse '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9^{tree}')" = '7f7482af5432fa065a34477323a03d1038a284c1'
+          fixture="$RUNNER_TEMP/autoclean-g95-saas-fixture"
+          test ! -e "$fixture"
+          mkdir -p "$fixture"
+          git archive 64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9 | tar -x -C "$fixture"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$fixture/node_modules"
+          while read -r checksum file; do
+            test -n "$checksum" && test -n "$file"
+            test ! -e "$fixture/$file"
+            mkdir -p "$(dirname "$fixture/$file")"
+            git show "64505fa18ff6fa6a91394df700cfc4881bc34f24:$file" > "$fixture/$file"
+            printf '%s  %s\n' "$checksum" "$fixture/$file" | sha256sum -c -
+          done <<'MODULES'
+          2a7bc2fb8dc3ce26feac4ab12563747cb6c5672a390b31d2dc12b4f11ff0718d  modules/engine/universal-claim-fence.service.js
+          3a30ef404883c0c624a39bdcc08555efd20a5af79cce7d37cd63d0057d8aaf6f  modules/solenoide/universal-demand.js
+          da3b37db30eaf2d80c536aaf7e2a4e011629b610df5d18b097e767cf3db70da2  modules/whatsapp/maintenance-ops-auth.js
+          7fb6f438f4f7b267c4fdedbfecb632330ae8283f671176a3a5b1b431ff595824  modules/whatsapp/reception-foundation.service.js
+          cb945e04e135b67a74942efe790602cd779327b95aefcbdcdcd7ca42c9b32a54  modules/whatsapp/session-delete.service.js
+          e73651200d690b3ab82ccd68ab73e33d39f40bc99945601fc339fc79b3a158a6  modules/whatsapp/session-quiescence-admin-caller.js
+          0655f1a97d9a2c8c9a1b45ce20118ceee8608ac033be1d7d1a689d3bc38c74eb  modules/whatsapp/session-quiescence.service.js
+          0e858bd9de7630ab4f2cdbce3b2f911cc13513974d81db852fd951f51b55025c  modules/whatsapp/session-reference-cleanup.service.js
+          4dd0c0ca555b76f4cb61991088e732a2b858178a662a2335d97888380cd492c9  modules/whatsapp/native-receiver-observation.js
+          MODULES
+          echo 'SAAS_FIXTURE=exact_candidate_plus_nine_live_observed_sha256_modules'
+          echo 'IMMUTABLE_IMAGE_CONTENT=not_verified'
       - name: Google Auth HTTP integration
         if: ${{ !cancelled() }}
+        working-directory: ${{ github.ref == 'refs/heads/validation/autoclean-g95-ci-only' && format('{0}/autoclean-g95-saas-fixture', runner.temp) || github.workspace }}
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:55433/optimus_universal_fixture
           PGSSLMODE: disable
@@ -110,6 +144,7 @@ jobs:
 
       - name: Password recovery HTTP integration
         if: ${{ !cancelled() }}
+        working-directory: ${{ github.ref == 'refs/heads/validation/autoclean-g95-ci-only' && format('{0}/autoclean-g95-saas-fixture', runner.temp) || github.workspace }}
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:55433/optimus_universal_fixture
           PGSSLMODE: disable
