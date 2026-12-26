@@ -14,7 +14,7 @@ Este contrato substitui, para topologia de dominios, a descricao legada de `docs
 
 ## Optimus Fast-Ship
 
-O GO DEPLOY autoriza um SHA exato. A instalação dos controles e a publicação de cada atualização são autorizações distintas. Depois da instalação, a rotina usa o painel local ou o dispatch oficial do GitHub. O executor continua no GitHub Actions após o painel fechar.
+O GO DEPLOY autoriza um SHA exato. A instalação dos controles e a publicação de cada atualização são autorizações distintas. Depois da instalação, a entrada padrao e o Optimus Deploy existente; ele aciona o dispatch oficial do GitHub. O dispatch e uma etapa desse fluxo, nao um publicador alternativo. O executor continua no GitHub Actions após o painel fechar.
 
 ### Backend
 
@@ -31,6 +31,20 @@ O overlay cobre arquivos regulares adicionados ou modificados nas raízes de run
 ### Frontend
 
 O Fast-Ship cobre o backend. Preserve o fluxo oficial existente do frontend no Vercel. A publicação coordenada está adiada.
+
+### Caminho obrigatorio do painel em qualquer sessao
+
+Painel: `C:\Users\Liva D1EGOPC\Documents\Codex\2026-12-10\nesta-etapa-realizar-exclusivamente-diagn-stico\outputs\optimus-fast-ship\panel`.
+Servidor: `server.cjs`; procedimento existente: `outputs/optimus-fast-ship/INSTALACAO.md`, relativo a pasta da missao que contem `outputs`.
+Atalho: `C:\Users\Liva D1EGOPC\Desktop\Optimus Deploy.lnk`.
+
+Identifique os acessos antes de operar. Use navegador conectado quando disponivel para consultar o painel; nao confunda acesso a pagina com acesso ao filesystem/processo Windows. Consulte o Audit e os resultados oficiais para conferir a autoridade real. A ausencia de SSH em uma sandbox nao prova que o publicador ou o executor estejam indisponiveis.
+
+Confirme candidata, gates, controles instalados e recuperacao. Se a composicao exigir reconciliacao de Guardiao, assinador ou builder, use os mecanismos existentes, sem liberacoes genericas ou alteracao do painel sem evidencia causal. CI-only nao conclui essa etapa.
+
+Antes de acionar GO DEPLOY, confira se ja existe execucao do mesmo SHA em andamento ou concluida; acompanhe-a em vez de repetir a publicacao. O botao deve apresentar o SHA realmente integrado e autorizado; uma branch isolada nao aparece automaticamente em main.
+
+Preserve trabalho local antes de sincronizar pastas. Mudanca apenas documental em main nao comprova alteracao do runtime produtivo. Registre por separado a versao do codigo, a versao instalada, a autorizacao e a execucao.
 
 ### Leitura do painel
 

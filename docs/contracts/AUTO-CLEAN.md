@@ -13,6 +13,16 @@ Auto Clean vive em `modules/engine/auto-clean` e trabalha com rotacao por worksp
 - Dry-run/shadow, quando existentes, nao autorizam apagar dados.
 - Mudanca de TTL, janela, lote, referencia ou politica de exclusao exige decisao humana.
 
+## Politica acordada de historico comercial
+
+Historico comercial leve: **sete dias por workspace**. Achados e Vitrine seguem seus contratos existentes e a validade das ofertas; expiracao nao ressuscita oferta ou autoriza reenvio. Esta politica nao reduz automaticamente a retencao propria da midia nem a janela de quarentena descritas abaixo.
+
+O contrato registra o requisito; sua existencia nao comprova que o runtime ja o implemente. Antes da mudanca efetiva, localizar produtores/consumidores e testar retencao, referencias e isolamento em fixtures.
+
+Campanhas extraordinarias podem eliminar historico comercial antigo e dados comerciais descartaveis conforme autorizacao explicita registrada em EVIDENCE-REGISTER.md. Preserve contas, planos, creditos, e-mails, autenticacao, workspaces, conexoes/sessoes, configuracoes, dados financeiros, operacoes ativas, midias compartilhadas ainda em uso e uma recuperacao valida. Nunca interprete descarte de historico comercial como autorizacao para apagar ledger ou comprovacoes financeiras.
+
+A autorizacao de uma campanha cobre seus lotes elegiveis, sem novo pedido por lote. Continue os alvos seguros quando outro estiver bloqueado por referencias. Elegibilidade, referencias completas, carga limitada, locks e validacoes existentes continuam obrigatorios. Nao remova indiscriminadamente tabelas, volumes, backups ou camadas Docker.
+
 ## Trava de exclusão produtiva
 
 Os caminhos de exclusão do Auto-Clean exigem liberações independentes com valor exato `approved`:
@@ -21,7 +31,7 @@ Os caminhos de exclusão do Auto-Clean exigem liberações independentes com val
 - `OPTIMUS_AUTO_CLEAN_FILE_DELETE_RELEASE` para compactação da fila, thumbnails e arquivos operacionais.
 - `OPTIMUS_AUTO_CLEAN_MEDIA_DELETE_RELEASE` para o GC físico de mídia, inclusive quando `OPTIMUS_AUTO_CLEAN_MEDIA_EXECUTE=true` já estiver configurado.
 
-Ausência ou qualquer outro valor mantém a exclusão bloqueada. As liberações não substituem as flags, limites, referências e demais condições existentes. O modo `validate` não precisa dessas liberações. A habilitação futura exige recuperação atual testada e autorização explícita para o lote ou origem correspondente.
+Ausência ou qualquer outro valor mantém a exclusão bloqueada. As liberações não substituem as flags, limites, referências e demais condições existentes. O modo `validate` não precisa dessas liberações. A habilitação futura exige recuperação atual testada e autorização explícita para o lote, origem ou campanha correspondente. Uma campanha autorizada pode abranger varios lotes elegiveis; nao e necessario renovar a autorizacao a cada lote dentro do mesmo escopo.
 
 ### Candidata recorrente restrita — eventos brutos `admin`
 
