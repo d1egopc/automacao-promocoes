@@ -742,7 +742,7 @@ jobs:
           fi
           node scripts/guardian-v1.cjs "${guardian_args[@]}"
       - name: Auto-Clean checkpoint continuation regression
-        if: github.ref == 'refs/heads/validation/autoclean-g95-ci-only'
+        if: ${{ !cancelled() && github.ref == 'refs/heads/validation/autoclean-g95-ci-only' }}
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -751,7 +751,7 @@ jobs:
           test "$(git rev-parse 'HEAD^{tree}')" = '7f7482af5432fa065a34477323a03d1038a284c1'
           node --test tests/auto-clean-g91-large-social-references.test.cjs
       - name: Six marketplace representative regressions
-        if: github.ref == 'refs/heads/validation/autoclean-g95-ci-only'
+        if: ${{ !cancelled() && github.ref == 'refs/heads/validation/autoclean-g95-ci-only' }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9'
@@ -761,6 +761,20 @@ jobs:
           node tests/aliexpress-app-moedas-contrato.test.js
           node tests/magalu-v2-golden-path.test.js
           node tests/kabum-hotfix.test.js
+      - name: Queue epoch isolated diagnostic
+        if: ${{ !cancelled() && github.ref == 'refs/heads/validation/autoclean-g95-ci-only' }}
+        env:
+          UF_TEST_PG_PORT: '55433'
+          UF_TEST_PG_EXPECTED_SERVER_PORT: '5432'
+          UF_TEST_PG_EXPECTED_DATA_DIR: /var/lib/postgresql/data
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9'
+          export UF_TEST_PG_EXPECTED_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$UF_TEST_PG_EXPECTED_SERVER_HOST"
+          node tests/universal-flow-queue-epoch.postgres.js
       - name: ML Polycard anchored image queue regression
         if: github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor'
         shell: bash
