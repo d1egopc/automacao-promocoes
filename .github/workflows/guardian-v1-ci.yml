@@ -192,9 +192,21 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: optimus_universal_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d optimus_universal_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref == 'refs/heads/validation/autoclean-g95-ci-only' && '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9' || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -675,8 +687,17 @@ jobs:
           git diff --exit-code 227c860e43d1d31904bd5a1332fa29b629a5b3de HEAD -- modules/radar modules/teleradar modules/clonador-grupos modules/engine modules/executor modules/fila modules/mensageiro modules/mensageiro-v4
       - name: Validate affected contracts
         shell: bash
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55433/optimus_universal_fixture
+          UF_TEST_PG_PORT: '55433'
+          UF_TEST_PG_EXPECTED_SERVER_PORT: '5432'
+          UF_TEST_PG_EXPECTED_DATA_DIR: /var/lib/postgresql/data
         run: |
           set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "${DATABASE_URL:-}"
+          export UF_TEST_PG_EXPECTED_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$UF_TEST_PG_EXPECTED_SERVER_HOST"
           base="$(git merge-base origin/main HEAD)"
           case "$GITHUB_REF" in
             refs/heads/fix/marketplaces-g81|refs/heads/fix/marketplaces-g81-receipt) base=d83c8c97a972642d608b04cf9cab2e9ff348b9d7 ;;
@@ -720,6 +741,26 @@ jobs:
             guardian_args+=(--release-mode overlay)
           fi
           node scripts/guardian-v1.cjs "${guardian_args[@]}"
+      - name: Auto-Clean checkpoint continuation regression
+        if: github.ref == 'refs/heads/validation/autoclean-g95-ci-only'
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9'
+          test "$(git rev-parse 'HEAD^{tree}')" = '7f7482af5432fa065a34477323a03d1038a284c1'
+          node --test tests/auto-clean-g91-large-social-references.test.cjs
+      - name: Six marketplace representative regressions
+        if: github.ref == 'refs/heads/validation/autoclean-g95-ci-only'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '64a4ede483b1b4d01b62dfe0bb8ddeb25a7d9bf9'
+          node tests/mercadolivre-identidade-canonica.test.js
+          node tests/amazon-shortlink-afiliacao.test.js
+          node tests/shopee-resgate-ocorrencias.test.js
+          node tests/aliexpress-app-moedas-contrato.test.js
+          node tests/magalu-v2-golden-path.test.js
+          node tests/kabum-hotfix.test.js
       - name: ML Polycard anchored image queue regression
         if: github.ref == 'refs/heads/validation/guardian-v1-universal-offer-anchor'
         shell: bash
