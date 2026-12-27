@@ -664,7 +664,7 @@ jobs:
           node tests/contrato-comercial-final-universal.test.js
           node tests/radar-commercial-fidelity.test.cjs
           node tests/guardian-v1.test.cjs
-      - name: GuardiÃ£o V1 self-tests
+      - name: GuardiÃƒÂ£o V1 self-tests
         run: node tests/guardian-v1.test.cjs
       - name: AliExpress real source fidelity and marketplace regressions
         if: github.ref == 'refs/heads/validation/guardian-v1-aliexpress-reconciled-20261027'
@@ -737,6 +737,7 @@ jobs:
           export UF_TEST_PG_EXPECTED_SERVER_HOST=private-container
           base="$(git merge-base origin/main HEAD)"
           case "$GITHUB_REF" in
+            refs/heads/validation/guardian-v1-autoclean-shared-0f5a) base=2c409b9fe8dde3f3cb12eaa400db94604bc6e269 ;;
             refs/heads/fix/marketplaces-g81|refs/heads/fix/marketplaces-g81-receipt) base=d83c8c97a972642d608b04cf9cab2e9ff348b9d7 ;;
             refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116) base=681031f559e3d6632f98b2afa0bf9fba8e54ae42 ;;
             refs/heads/validation/guardian-v1-inteligencia-universal-p0) base=757d6258e4baf3a57903c20af2b8637568606c3a ;;
@@ -1089,7 +1090,7 @@ jobs:
             tests/universal-flow-turbo-commercial.test.js \
             tests/universal-flow-queue-executor.test.js \
             tests/universal-flow-queue-preflight.test.js
-          node --test --test-name-pattern='CI da Ã¢ncora' tests/guardian-v1.test.cjs
+          node --test --test-name-pattern='CI da ÃƒÂ¢ncora' tests/guardian-v1.test.cjs
           if [[ "$GITHUB_REF" == "refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116" ]]; then
             node tests/optimus-capture-local-worker-liveness.test.js
           fi
@@ -1425,7 +1426,7 @@ jobs:
               urlResolvida: url
             }, "https://meli.la/captured-occurrence", { priorizarSelecaoCatalogo: true }), url);
             assert.equal(tituloComercialUniversalValido("Carretilha Maruri Black Tamba BG", { marketplace: "mercadolivre" }), true);
-            assert.equal(tituloComercialUniversalValido("Sujeito a alteraÃ§Ã£o de preÃ§o/estoque.", { marketplace: "mercadolivre" }), false);
+            assert.equal(tituloComercialUniversalValido("Sujeito a alteraÃƒÂ§ÃƒÂ£o de preÃƒÂ§o/estoque.", { marketplace: "mercadolivre" }), false);
             const now = Date.parse("2026-10-10T12:30:00.000Z");
             let rendered = false;
             const pass = async () => ({ ok: true });
@@ -1439,7 +1440,7 @@ jobs:
             const claim = { workspace_id: "ws_fixture", destination_id: "dest_fixture",
               capturado_em: "2026-10-10T12:10:00.000Z", operationEpochStartedAt: "2026-10-10T11:00:00.000Z",
               evento_id: 1, oferta_id: 2, origem_fluxo: "optimus",
-              item_payload: { clienteId: "ws_fixture", engineOfertaId: 2, marketplace: "mercadolivre", titulo: "Sujeito a alteraÃ§Ã£o de preÃ§o/estoque." } };
+              item_payload: { clienteId: "ws_fixture", engineOfertaId: 2, marketplace: "mercadolivre", titulo: "Sujeito a alteraÃƒÂ§ÃƒÂ£o de preÃƒÂ§o/estoque." } };
             const rejected = await preflight(claim);
             assert.equal(rejected.reason, "ml_titulo_nao_produto");
             assert.equal(rejected.terminalNoSend, true);
@@ -1628,7 +1629,7 @@ jobs:
               "fila-historico-v2-leitura.test.js": (10, r"GET /fila/status"),
               "universal-flow-job-destination-fanout.test.js": (38, r"false !== true"),
               "template-universal-visual-contract.test.js": (63, r"Resgate:"),
-              "social-instagram-fase-a.test.js": (515, r"resposta Token invÃ¡lido deve estar em UTF-8"),
+              "social-instagram-fase-a.test.js": (515, r"resposta Token invÃƒÂ¡lido deve estar em UTF-8"),
           }
 
           def compare(root, file, line, expected):
