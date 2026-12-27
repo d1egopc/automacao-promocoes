@@ -16,6 +16,9 @@ function fixture() {
 test("round robin builds all peers before TTL and preserves shared references",async()=>{
  const f=fixture();let now=1800000000000;const seen=new Set();let blocked=0;
  try{
+  let expired;
+  for(let n=0;n<10 && !expired?.complete;n++) expired=await buildOrLoadReferenceIndex({dataDir:f.dataDir,workspaceId:"a",nowMs:now-INDEX_MAX_AGE_MS-1,maxBytesPerRun:512*1024,maxDurationMs:10000,logger:silent});
+  assert.equal(expired.complete,true);
   const lane=createReferenceWarmup({dataDir:f.dataDir,enabled:()=>true,loadGuard:()=>true,logger:silent,
    builder:async o=>{seen.add(o.workspaceId);const v=await buildOrLoadReferenceIndex({...o,nowMs:now,maxBytesPerRun:512*1024,maxDurationMs:10000});if(!v.complete)blocked++;return v;}});
   for(let n=0;n<24;n++){await lane.tick();now+=15000;}
@@ -53,4 +56,18 @@ test("Linux writer death releases kernel lock for another process",{skip:process
   let release=null;for(let i=0;i<50&&!release;i++){release=await lock.acquire(file);if(!release)await new Promise(r=>setTimeout(r,20));}
   assert.equal(typeof release,"function");await release();
  }finally{child.kill("SIGKILL");fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test("shared budget records bytes and time separately while retaining the gate",async()=>{
+ const {loadReferences}=require("../modules/engine/auto-clean/gc-media-physical.service");
+ const f=fixture(), events=[], realNow=Date.now;
+ const target={kind:"identity",workspace:"a"};
+ const opts={dataDir:f.dataDir,fsApi:fs.promises,execute:true,logger:{log:(k,v)=>events.push([k,JSON.parse(v)])},
+   referenceIndexBuilder:async o=>({complete:true,workspaceId:o.workspaceId,refs:new Map(),bytesProcessed:16*1024*1024,sourceSnapshot:[]})};
+ try {
+  let r=await loadReferences(target,opts);assert.equal(r.complete,false);assert.equal(r.reasonCode,"GC_MAGALU_SHARED_REFERENCE_BUDGET");assert.equal(events.at(-1)[1].kind,"bytes");
+  events.length=0;let calls=0;Date.now=()=>calls++===0?0:2000;
+  r=await loadReferences(target,{...opts,referenceIndexBuilder:async o=>({complete:true,workspaceId:o.workspaceId,refs:new Map(),bytesProcessed:0,sourceSnapshot:[]})});
+  assert.equal(r.complete,false);assert.equal(r.reasonCode,"GC_MAGALU_SHARED_REFERENCE_BUDGET");assert.equal(events.at(-1)[1].kind,"time");
+ }finally{Date.now=realNow;fs.rmSync(f.dataDir,{recursive:true,force:true});}
 });

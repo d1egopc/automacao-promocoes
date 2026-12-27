@@ -16,7 +16,7 @@ function createReferenceWarmup({dataDir, enabled, loadGuard, builder=buildOrLoad
       if (!root.isDirectory() || root.isSymbolicLink()) return {skipped:true};
       const dirs=await fsApi.readdir(path.join(dataDir,"clientes"),{withFileTypes:true});
       const ids=dirs.filter(x=>x.isDirectory()&&!x.isSymbolicLink()&&/^[A-Za-z0-9_-]+$/.test(x.name)).map(x=>x.name).sort();
-      if (!ids.length || ids.length>64) return {skipped:true};
+      if (!ids.length) return {skipped:true};
       const workspaceId=ids[next % ids.length]; next=(next+1)%ids.length;
       const result=await builder({dataDir,workspaceId,logger});
       try { logger.log("[GC-REFERENCE-WARMUP]",JSON.stringify({complete:result.complete===true,
