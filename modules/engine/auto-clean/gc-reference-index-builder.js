@@ -1068,8 +1068,12 @@ async function buildOrLoadReferenceIndex(options = {}) {
   if (!/^[a-zA-Z0-9_-]+$/.test(workspaceId)) return {complete:false, refs:new Map(), reasonCode:"REFERENCE_WORKSPACE_INVALID"};
   const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || "/data");
   const dir = indexDir(dataDir, workspaceId);
-  try { await (options.fsApi || fs.promises).mkdir(dir, {recursive:true}); }
-  catch (_) { return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_UNAVAILABLE"}; }
+  try {
+    const fsApi = options.fsApi || fs.promises;
+    const root = await fsApi.lstat(dataDir);
+    if (!root.isDirectory() || root.isSymbolicLink()) throw new Error("data_root_invalid");
+    await fsApi.mkdir(dir, {recursive:true});
+  } catch (_) { return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_UNAVAILABLE"}; }
   const release = await require("./gc-reference-lock").acquire(path.join(dir,"builder.lock"));
   if (!release) return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_BUSY"};
   try { return await buildOrLoadReferenceIndexUnlocked(options); }

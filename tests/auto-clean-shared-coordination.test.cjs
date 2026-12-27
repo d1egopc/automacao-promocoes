@@ -71,3 +71,10 @@ test("shared budget records bytes and time separately while retaining the gate",
   assert.equal(r.complete,false);assert.equal(r.reasonCode,"GC_MAGALU_SHARED_REFERENCE_BUDGET");assert.equal(events.at(-1)[1].kind,"time");
  }finally{Date.now=realNow;fs.rmSync(f.dataDir,{recursive:true,force:true});}
 });
+
+test("missing data root fails closed without creating a mount directory",async()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"gc-missing-mount-")), dataDir=path.join(root,"absent");
+ try { const r=await buildOrLoadReferenceIndex({dataDir,workspaceId:"fixture",logger:silent});
+  assert.equal(r.complete,false);assert.equal(r.reasonCode,"REFERENCE_INDEX_LOCK_UNAVAILABLE");assert.equal(fs.existsSync(dataDir),false);
+ } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
