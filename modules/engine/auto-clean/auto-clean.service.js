@@ -346,7 +346,7 @@ function flagLigada(valor) {
 }
 
 function flagDesligada(valor) {
-  return ["0", "false", "nao", "nÃ£o", "no", "off", "desligado", "disabled"].includes(String(valor || "").trim().toLowerCase());
+  return ["0", "false", "nao", "não", "no", "off", "desligado", "disabled"].includes(String(valor || "").trim().toLowerCase());
 }
 
 function autoCleanShadowAtivo(opcoes = {}) {

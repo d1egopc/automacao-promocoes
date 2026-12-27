@@ -78,3 +78,8 @@ test("missing data root fails closed without creating a mount directory",async()
   assert.equal(r.complete,false);assert.equal(r.reasonCode,"REFERENCE_INDEX_LOCK_UNAVAILABLE");assert.equal(fs.existsSync(dataDir),false);
  } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("flag desligada reconhece não em UTF-8",()=>{
+ const {flagDesligada}=require("../modules/engine/auto-clean/auto-clean.service");
+ assert.equal(flagDesligada("não"),true);
+});
