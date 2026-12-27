@@ -790,7 +790,7 @@ function sanitizedBuild(result) {
   };
 }
 
-async function buildOrLoadReferenceIndex(options = {}) {
+async function buildOrLoadReferenceIndexUnlocked(options = {}) {
   const clock = typeof options.clock === "function" ? options.clock : Date.now;
   const started = clock();
   const fsApi = options.fsApi || fs.promises;
@@ -1060,6 +1060,24 @@ async function buildOrLoadReferenceIndex(options = {}) {
       buildDurationMs: Math.max(0, nowMs - state.startedAtMs) }));
   } catch {}
   return completed;
+}
+
+// Coordinate all local writers; a busy or unavailable lock is always fail-closed.
+async function buildOrLoadReferenceIndex(options = {}) {
+  const workspaceId = String(options.workspaceId || "");
+  if (!/^[a-zA-Z0-9_-]+$/.test(workspaceId)) return {complete:false, refs:new Map(), reasonCode:"REFERENCE_WORKSPACE_INVALID"};
+  const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || "/data");
+  const dir = indexDir(dataDir, workspaceId);
+  try {
+    const fsApi = options.fsApi || fs.promises;
+    const root = await fsApi.lstat(dataDir);
+    if (!root.isDirectory() || root.isSymbolicLink()) throw new Error("data_root_invalid");
+    await fsApi.mkdir(dir, {recursive:true});
+  } catch (_) { return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_UNAVAILABLE"}; }
+  const release = await require("./gc-reference-lock").acquire(path.join(dir,"builder.lock"));
+  if (!release) return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_BUSY"};
+  try { return await buildOrLoadReferenceIndexUnlocked(options); }
+  finally { await release(); }
 }
 
 module.exports = {
