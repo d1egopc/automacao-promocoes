@@ -98,12 +98,12 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only fb63f51177cf8441e4bc352d9ee184cf94a35307 HEAD)" = '.github/workflows/guardian-v1-ci.yml'
-          test "$(git rev-parse 'fb63f51177cf8441e4bc352d9ee184cf94a35307^{tree}')" = '06060b69a3f38895b29570197aa477bf4c10de8d'
+          test "$(git diff --name-only 87faba3bfaf6246bf798319b57203f5f25a686e1 HEAD)" = '.github/workflows/guardian-v1-ci.yml'
+          test "$(git rev-parse '87faba3bfaf6246bf798319b57203f5f25a686e1^{tree}')" = '09a97d4a219919bae493d876037eea6609669667'
           fixture="$RUNNER_TEMP/autoclean-g95-saas-fixture"
           test ! -e "$fixture"
           mkdir -p "$fixture"
-          git archive fb63f51177cf8441e4bc352d9ee184cf94a35307 | tar -x -C "$fixture"
+          git archive 87faba3bfaf6246bf798319b57203f5f25a686e1 | tar -x -C "$fixture"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$fixture/node_modules"
           while read -r checksum file; do
             test -n "$checksum" && test -n "$file"
@@ -241,7 +241,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref == 'refs/heads/validation/guardian-v1-autoclean-shared-0f5a' && 'fb63f51177cf8441e4bc352d9ee184cf94a35307' || github.sha }}
+          ref: ${{ github.ref == 'refs/heads/validation/guardian-v1-autoclean-shared-0f5a' && '87faba3bfaf6246bf798319b57203f5f25a686e1' || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -785,14 +785,14 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
-          test "$(git rev-parse HEAD)" = 'fb63f51177cf8441e4bc352d9ee184cf94a35307'
-          test "$(git rev-parse 'HEAD^{tree}')" = '06060b69a3f38895b29570197aa477bf4c10de8d'
+          test "$(git rev-parse HEAD)" = '87faba3bfaf6246bf798319b57203f5f25a686e1'
+          test "$(git rev-parse 'HEAD^{tree}')" = '09a97d4a219919bae493d876037eea6609669667'
           node --test tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-shared-coordination.test.cjs tests/auto-clean-shared-expiry-evidence.test.cjs
       - name: Six marketplace representative regressions
         if: ${{ !cancelled() && github.ref == 'refs/heads/validation/guardian-v1-autoclean-shared-0f5a' }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'fb63f51177cf8441e4bc352d9ee184cf94a35307'
+          test "$(git rev-parse HEAD)" = '87faba3bfaf6246bf798319b57203f5f25a686e1'
           node tests/mercadolivre-identidade-canonica.test.js
           node tests/amazon-shortlink-afiliacao.test.js
           node tests/shopee-resgate-ocorrencias.test.js
@@ -809,7 +809,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
-          test "$(git rev-parse HEAD)" = 'fb63f51177cf8441e4bc352d9ee184cf94a35307'
+          test "$(git rev-parse HEAD)" = '87faba3bfaf6246bf798319b57203f5f25a686e1'
           export CI_POSTGRES_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
           test -n "$CI_POSTGRES_CONTAINER_IP"
           node -e 'const {Client}=require("pg"); (async()=>{const c=new Client({host:"127.0.0.1",port:55433,user:"postgres",database:"optimus_universal_fixture"}); await c.connect(); const r=await c.query("SELECT host(inet_server_addr()) AS host"); await c.end(); if(r.rows[0].host!==process.env.CI_POSTGRES_CONTAINER_IP) throw Error("postgres_container_identity_mismatch");})().catch(e=>{console.error(e.message);process.exit(1)});'
