@@ -98,12 +98,12 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only 0f5a150a3766a075de40804bb19a4770bf982a44 HEAD)" = '.github/workflows/guardian-v1-ci.yml'
-          test "$(git rev-parse '0f5a150a3766a075de40804bb19a4770bf982a44^{tree}')" = '7f4ee492b3cc5bd098d115c090e0c092cdd5ffe0'
+          test "$(git diff --name-only fb63f51177cf8441e4bc352d9ee184cf94a35307 HEAD)" = '.github/workflows/guardian-v1-ci.yml'
+          test "$(git rev-parse 'fb63f51177cf8441e4bc352d9ee184cf94a35307^{tree}')" = '06060b69a3f38895b29570197aa477bf4c10de8d'
           fixture="$RUNNER_TEMP/autoclean-g95-saas-fixture"
           test ! -e "$fixture"
           mkdir -p "$fixture"
-          git archive 0f5a150a3766a075de40804bb19a4770bf982a44 | tar -x -C "$fixture"
+          git archive fb63f51177cf8441e4bc352d9ee184cf94a35307 | tar -x -C "$fixture"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$fixture/node_modules"
           while read -r checksum file; do
             test -n "$checksum" && test -n "$file"
@@ -241,7 +241,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref == 'refs/heads/validation/guardian-v1-autoclean-shared-0f5a' && '0f5a150a3766a075de40804bb19a4770bf982a44' || github.sha }}
+          ref: ${{ github.ref == 'refs/heads/validation/guardian-v1-autoclean-shared-0f5a' && 'fb63f51177cf8441e4bc352d9ee184cf94a35307' || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -664,7 +664,7 @@ jobs:
           node tests/contrato-comercial-final-universal.test.js
           node tests/radar-commercial-fidelity.test.cjs
           node tests/guardian-v1.test.cjs
-      - name: GuardiÃƒÂ£o V1 self-tests
+      - name: GuardiÃƒÆ’Ã‚Â£o V1 self-tests
         run: node tests/guardian-v1.test.cjs
       - name: AliExpress real source fidelity and marketplace regressions
         if: github.ref == 'refs/heads/validation/guardian-v1-aliexpress-reconciled-20261027'
@@ -785,14 +785,14 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
-          test "$(git rev-parse HEAD)" = '0f5a150a3766a075de40804bb19a4770bf982a44'
-          test "$(git rev-parse 'HEAD^{tree}')" = '7f4ee492b3cc5bd098d115c090e0c092cdd5ffe0'
+          test "$(git rev-parse HEAD)" = 'fb63f51177cf8441e4bc352d9ee184cf94a35307'
+          test "$(git rev-parse 'HEAD^{tree}')" = '06060b69a3f38895b29570197aa477bf4c10de8d'
           node --test tests/auto-clean-g91-large-social-references.test.cjs tests/auto-clean-shared-coordination.test.cjs tests/auto-clean-shared-expiry-evidence.test.cjs
       - name: Six marketplace representative regressions
         if: ${{ !cancelled() && github.ref == 'refs/heads/validation/guardian-v1-autoclean-shared-0f5a' }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '0f5a150a3766a075de40804bb19a4770bf982a44'
+          test "$(git rev-parse HEAD)" = 'fb63f51177cf8441e4bc352d9ee184cf94a35307'
           node tests/mercadolivre-identidade-canonica.test.js
           node tests/amazon-shortlink-afiliacao.test.js
           node tests/shopee-resgate-ocorrencias.test.js
@@ -809,7 +809,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
-          test "$(git rev-parse HEAD)" = '0f5a150a3766a075de40804bb19a4770bf982a44'
+          test "$(git rev-parse HEAD)" = 'fb63f51177cf8441e4bc352d9ee184cf94a35307'
           export CI_POSTGRES_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
           test -n "$CI_POSTGRES_CONTAINER_IP"
           node -e 'const {Client}=require("pg"); (async()=>{const c=new Client({host:"127.0.0.1",port:55433,user:"postgres",database:"optimus_universal_fixture"}); await c.connect(); const r=await c.query("SELECT host(inet_server_addr()) AS host"); await c.end(); if(r.rows[0].host!==process.env.CI_POSTGRES_CONTAINER_IP) throw Error("postgres_container_identity_mismatch");})().catch(e=>{console.error(e.message);process.exit(1)});'
@@ -1090,7 +1090,7 @@ jobs:
             tests/universal-flow-turbo-commercial.test.js \
             tests/universal-flow-queue-executor.test.js \
             tests/universal-flow-queue-preflight.test.js
-          node --test --test-name-pattern='CI da ÃƒÂ¢ncora' tests/guardian-v1.test.cjs
+          node --test --test-name-pattern='CI da ÃƒÆ’Ã‚Â¢ncora' tests/guardian-v1.test.cjs
           if [[ "$GITHUB_REF" == "refs/heads/validation/guardian-v1-mlbu-422-root-cause-p0-20261116" ]]; then
             node tests/optimus-capture-local-worker-liveness.test.js
           fi
@@ -1426,7 +1426,7 @@ jobs:
               urlResolvida: url
             }, "https://meli.la/captured-occurrence", { priorizarSelecaoCatalogo: true }), url);
             assert.equal(tituloComercialUniversalValido("Carretilha Maruri Black Tamba BG", { marketplace: "mercadolivre" }), true);
-            assert.equal(tituloComercialUniversalValido("Sujeito a alteraÃƒÂ§ÃƒÂ£o de preÃƒÂ§o/estoque.", { marketplace: "mercadolivre" }), false);
+            assert.equal(tituloComercialUniversalValido("Sujeito a alteraÃƒÆ’Ã‚Â§ÃƒÆ’Ã‚Â£o de preÃƒÆ’Ã‚Â§o/estoque.", { marketplace: "mercadolivre" }), false);
             const now = Date.parse("2026-10-10T12:30:00.000Z");
             let rendered = false;
             const pass = async () => ({ ok: true });
@@ -1440,7 +1440,7 @@ jobs:
             const claim = { workspace_id: "ws_fixture", destination_id: "dest_fixture",
               capturado_em: "2026-10-10T12:10:00.000Z", operationEpochStartedAt: "2026-10-10T11:00:00.000Z",
               evento_id: 1, oferta_id: 2, origem_fluxo: "optimus",
-              item_payload: { clienteId: "ws_fixture", engineOfertaId: 2, marketplace: "mercadolivre", titulo: "Sujeito a alteraÃƒÂ§ÃƒÂ£o de preÃƒÂ§o/estoque." } };
+              item_payload: { clienteId: "ws_fixture", engineOfertaId: 2, marketplace: "mercadolivre", titulo: "Sujeito a alteraÃƒÆ’Ã‚Â§ÃƒÆ’Ã‚Â£o de preÃƒÆ’Ã‚Â§o/estoque." } };
             const rejected = await preflight(claim);
             assert.equal(rejected.reason, "ml_titulo_nao_produto");
             assert.equal(rejected.terminalNoSend, true);
@@ -1629,7 +1629,7 @@ jobs:
               "fila-historico-v2-leitura.test.js": (10, r"GET /fila/status"),
               "universal-flow-job-destination-fanout.test.js": (38, r"false !== true"),
               "template-universal-visual-contract.test.js": (63, r"Resgate:"),
-              "social-instagram-fase-a.test.js": (515, r"resposta Token invÃƒÂ¡lido deve estar em UTF-8"),
+              "social-instagram-fase-a.test.js": (515, r"resposta Token invÃƒÆ’Ã‚Â¡lido deve estar em UTF-8"),
           }
 
           def compare(root, file, line, expected):
