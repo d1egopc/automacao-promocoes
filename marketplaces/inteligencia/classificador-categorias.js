@@ -693,6 +693,13 @@ const IDENTIDADES_CONFIAVEIS = [
   [CATEGORIA.iluminacao, /\bluminarias? de emergencia\b/],
   [CATEGORIA.perifericos, /\bsuporte articulado(?: a gas)? para \d+ monitores?\b/],
   [CATEGORIA.eletronicos, /\b(?:cameras? (?:de )?seguranca|camera de acao dji|starlink mini)\b/],
+  [CATEGORIA.casa, /\b(?:vaso decorado|colmeia organizadora|organizador(?:a)? de gavetas?|arara (?:dupla )?para roupas|assento sanitario|cofre (?:de )?mdf)\b/],
+  [CATEGORIA.esporte, /\b(?:wafer\b.*\bproteina|creatine|taurina\b.*\bcapsulas)\b/],
+  [CATEGORIA.beleza, /\b(?:glow boosting toner|numbuzin|lola cosmetics|oleo (?:de )?rosa (?:rubiginosa|mosqueta)|modelador de cachos|franciny ehlke)\b/],
+  [CATEGORIA.iluminacao, /\b(?:regua (?:de )?extensao|filtro linha)\b/],
+  [CATEGORIA.limpeza, /\bvanish\b.*\b(?:refil|white|oxi)\b/],
+  [CATEGORIA.ferramentas, /\bbateria wap\b/],
+  [CATEGORIA.brinquedos, /\bpiscina (?:inflavel|estrutural)\b.*\binfantil\b/],
   [CATEGORIA.pesca, /(?=.*\bsuporte de vara\b)(?=.*\b(?:praia|pesqueiro|pesca)\b)/]
 ];
 
