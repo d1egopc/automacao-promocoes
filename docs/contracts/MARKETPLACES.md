@@ -185,3 +185,14 @@ O relatório não transforma dívida anterior em PASS. Assertion nova, mudança 
 Um salto da PDP oficial .com para .us com outro ID não comprova equivalência entre produtos. Não seguir esse destino nem usar seu ID. Conservar a PDP .com observada e exigir que productdetail/query confirmem exatamente o ID original; sem confirmação, não converter. Solicitar product_id explicitamente. PC/APP/moedas mantêm source_values e conversão individual da ocorrência original, com prova assinada do workspace.
 
 O delta desta entrega não altera Magalu, a extensão Worker, os demais marketplaces, o classificador ou as exclusões. HTTP403/CAPTCHA Magalu permanece uma investigação independente, sem flexibilização de identidade, variante, host, conteúdo ou qualidade da imagem.
+
+
+## Correcao focal de Diversos, titulos e natureza principal
+
+Escopo autorizado pelo proprietario: novas identidades somente no fallback sem regra reconhecida; filtro compartilhado rejeita paginas de erro e slogans sem identidade, mantendo titulos tecnicos que apenas citam preco ou capacidade. Natureza factual de lousa infantil de desenho, televisor e limpeza automotiva vence respectivamente tablet, processador e shampoo incidentais. Mochila/bolsa escolar sem vinculo com notebook usa Papelaria e Livros / Material escolar e de escritorio; referencia explicita a notebook conserva seu caminho existente.
+
+Smartwatch/smartband usam Eletronicos / Relogios e pulseiras inteligentes; relogio comum com publico feminino ou masculino inequivoco usa a categoria correspondente de Moda / Acessorios de moda. Sem genero claro, ou unissex, permanece Diversos. Livros e acessorios nao assumem a identidade do relogio apenas por menciona-lo.
+
+Excecao expressa a regra conservadora de vestuario: calca pantalona sem publico explicito usa Moda Feminina / Calcas, shorts e bermudas; publico masculino ou infantil prevalece. Finalidade tecnica de pesca ja homologada permanece preservada. Nao ha nova categoria principal, novo ID de subcategoria, afinidade de entrega ou alteracao de destino.
+
+Prova focal: tests/diversos-20261229-identidades.test.cjs, tests/diversos-20261229-titulos.test.cjs e tests/diversos-20261229-natureza-subcategorias.test.cjs. Preservar os testes existentes dos seis marketplaces; resultado local nao comprova publicacao nem envio real. Estado datado da candidata fica em EVIDENCE-REGISTER.md.

@@ -693,6 +693,13 @@ const IDENTIDADES_CONFIAVEIS = [
   [CATEGORIA.iluminacao, /\bluminarias? de emergencia\b/],
   [CATEGORIA.perifericos, /\bsuporte articulado(?: a gas)? para \d+ monitores?\b/],
   [CATEGORIA.eletronicos, /\b(?:cameras? (?:de )?seguranca|camera de acao dji|starlink mini)\b/],
+  [CATEGORIA.casa, /\b(?:vaso decorado|colmeia organizadora|organizador(?:a)? de gavetas?|arara (?:dupla )?para roupas|assento sanitario|cofre (?:de )?mdf)\b/],
+  [CATEGORIA.esporte, /\b(?:wafer\b.*\bproteina|creatine|taurina\b.*\bcapsulas)\b/],
+  [CATEGORIA.beleza, /\b(?:glow boosting toner|numbuzin|lola cosmetics|oleo (?:de )?rosa (?:rubiginosa|mosqueta)|modelador de cachos|franciny ehlke)\b/],
+  [CATEGORIA.iluminacao, /\b(?:regua (?:de )?extensao|filtro linha)\b/],
+  [CATEGORIA.limpeza, /\bvanish\b.*\b(?:refil|white|oxi)\b/],
+  [CATEGORIA.ferramentas, /\bbateria wap\b/],
+  [CATEGORIA.brinquedos, /\bpiscina (?:inflavel|estrutural)\b.*\binfantil\b/],
   [CATEGORIA.pesca, /(?=.*\bsuporte de vara\b)(?=.*\b(?:praia|pesqueiro|pesca)\b)/]
 ];
 
@@ -753,6 +760,49 @@ function desempatar(a, b) {
   if (fortes !== 0) return fortes;
 
   return b.palavras.length - a.palavras.length;
+}
+
+// A natureza principal vence palavras de acessórios, recursos e aplicações.
+// Somente os casos focais autorizados; marcas não são evidência suficiente.
+function naturezaPrincipalFocal(oferta = {}, termo = "") {
+  const titulo = normalizarTextoLocal(oferta.titulo || oferta.nome || termo || "");
+  if (/^(?:livro|manual|curso|revista|adesivo|miniatura|brinquedo)\b/.test(titulo)) return null;
+  const resultado = (categoria, motivo, subcategoria) => ({ categoria, motivo,
+    fontes: ["titulo"], ...(subcategoria ? { subcategoria } : {}) });
+  const acessorio = /^(?:(?:kit|jogo|conjunto) (?:de )?)?(?:pulseiras?|capas?|peliculas?|carregador(?:es)?|cabos?|suportes?|cases?|baterias?|telas?|protetor(?:es)?|adesivos?)\b/.test(titulo);
+  const telefonePrincipal = /^(?:(?:kit|combo|conjunto) )?(?:smartphone|celular|iphone|(?:samsung )?galaxy [as]\d)/.test(titulo);
+  const inteligente = /\b(?:smart ?watch|smart ?band|galaxy watch|apple watch|relogios? inteligentes?|pulseiras? inteligentes?)\b/.test(titulo);
+  if (inteligente && (!acessorio || /^pulseiras? inteligentes?\b/.test(titulo)) && !telefonePrincipal)
+    return resultado(CATEGORIA.eletronicos, "relogio_inteligente_identificado", "relogios_inteligentes");
+  if (/\brelogios?\b/.test(titulo) && !inteligente && !acessorio &&
+      !/\b(?:parede|mesa|despertador|ponto|torre|bolso|reparo|conserto|relojoeiro)\b/.test(titulo)) {
+    const feminino = /\b(?:feminino|feminina|mulher)\b/.test(titulo);
+    const masculino = /\b(?:masculino|masculina|homem)\b/.test(titulo);
+    if (feminino !== masculino && !/\b(?:unissex|infantil|crianca)\b/.test(titulo))
+      return resultado(feminino ? CATEGORIA.modaFeminina : CATEGORIA.modaMasculina,
+        "relogio_com_publico_explicito", "acessorios_moda");
+    return resultado(CATEGORIA.diversos, "relogio_sem_publico_inequivoco");
+  }
+  if (/\bcalcas? pantalona\b/.test(titulo) && !/\b(?:para pesca|pesca mato tatica|pesca camping)\b/.test(titulo)) {
+    const infantil = /\b(?:infantil|juvenil|crianca|menino|menina)\b/.test(titulo);
+    const masculino = /\b(?:masculino|masculina|homem)\b/.test(titulo);
+    return resultado(infantil ? CATEGORIA.infantil : masculino ? CATEGORIA.modaMasculina : CATEGORIA.modaFeminina,
+      "pantalona_com_publico_resolvido", "parte_inferior");
+  }
+  if (/^(?:lousa|quadro)\b/.test(titulo) && /\btablet\b/.test(titulo) &&
+      /\b(?:magica|escrever|desenhar|desenho)\b/.test(titulo) &&
+      /\b(?:infantil|crianca|brinquedo)\b/.test(titulo) &&
+      !/\b(?:android|windows|ipad|galaxy tab|\d+\s*gb)\b/.test(titulo))
+    return resultado(CATEGORIA.brinquedos, "lousa_infantil_nao_computador");
+  if (/^(?:smart tv|tv smart|televisao|televisor)\b/.test(titulo))
+    return resultado(CATEGORIA.audioTv, "televisor_nao_processador");
+  if (/\b(?:lavar|lavagem|limpeza) (?:de )?(?:motos?|carros?|veiculos?)\b/.test(titulo) &&
+      /\b(?:shampoo|cera|desengraxante|pretinho)\b/.test(titulo) &&
+      !/^(?:livro|manual|curso|adesivo)\b/.test(titulo))
+    return resultado(CATEGORIA.automotivo, "limpeza_automotiva_nao_capilar");
+  if (/\b(?:mochilas?|bolsas?) escolar(?:es)?\b/.test(titulo) && !/\b(?:notebook|laptop)\b/.test(titulo))
+    return resultado(CATEGORIA.papelariaLivros, "mochila_com_finalidade_escolar", "escolar_escritorio");
+  return null;
 }
 
 function categoriaPorNaturezaExplicita(oferta = {}, termo = "") {
@@ -886,6 +936,9 @@ function avaliarEvidenciaCategoriaBase(oferta = {}, termo = "") {
     motivo = "conteudo_adulto_sem_categoria_habilitada";
   } else if (mencaoIndustrial && !/\b(?:brinquedo|miniatura|manual)\b/.test(titulo)) {
     categoria = CATEGORIA.ferramentas;
+  } else if ((funcional = naturezaPrincipalFocal(oferta, termo))) {
+    categoria = funcional.categoria;
+    motivo = funcional.motivo;
   } else if ((categoria = categoriaPorNaturezaExplicita(oferta, termo))) {
     motivo = categoria === CATEGORIA.diversos
       ? "natureza_nautica_sem_taxonomia"

@@ -402,17 +402,13 @@ function validateBuilding(value, workspaceId) {
     validateSourceStates(value?.sourceStates, value?.sourceOrder) && validateRefs(value?.refs);
 }
 
-async function readSmallJson(file, workspaceId, validator, fsApi, allowObsoleteCurrent = false) {
+async function readSmallJson(file, workspaceId, validator, fsApi) {
   try {
     const stat = await fsApi.lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_INDEX_FILE_BYTES) {
       return { ok: false, reasonCode: REASON.INDEX_CORRUPT };
     }
     const value = JSON.parse(await fsApi.readFile(file, "utf8"));
-    if (allowObsoleteCurrent && value?.status === "complete" && value?.workspaceId === workspaceId &&
-        Number.isInteger(value?.schemaVersion) && value.schemaVersion > 0 && value.schemaVersion < SCHEMA_VERSION) {
-      return { ok: false, reasonCode: "REFERENCE_INDEX_OBSOLETE" };
-    }
     return validator(value, workspaceId)
       ? { ok: true, value }
       : { ok: false, reasonCode: REASON.INDEX_CORRUPT };
@@ -790,7 +786,7 @@ function sanitizedBuild(result) {
   };
 }
 
-async function buildOrLoadReferenceIndexUnlocked(options = {}) {
+async function buildOrLoadReferenceIndex(options = {}) {
   const clock = typeof options.clock === "function" ? options.clock : Date.now;
   const started = clock();
   const fsApi = options.fsApi || fs.promises;
@@ -812,7 +808,7 @@ async function buildOrLoadReferenceIndexUnlocked(options = {}) {
   const directory = indexDir(dataDir, workspaceId);
   const currentFile = path.join(directory, CURRENT_FILE);
   const buildingFile = path.join(directory, BUILDING_FILE);
-  const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi, true);
+  const current = await readSmallJson(currentFile, workspaceId, validateCurrent, fsApi);
   const persisted = await readSmallJson(buildingFile, workspaceId, validateBuilding, fsApi);
   const repairProjection = options.repairMissingQueueProjection === true && fsApi === fs.promises &&
     dataDir === path.resolve(process.env.DATA_DIR || "/data");
@@ -1060,24 +1056,6 @@ async function buildOrLoadReferenceIndexUnlocked(options = {}) {
       buildDurationMs: Math.max(0, nowMs - state.startedAtMs) }));
   } catch {}
   return completed;
-}
-
-// Coordinate all local writers; a busy or unavailable lock is always fail-closed.
-async function buildOrLoadReferenceIndex(options = {}) {
-  const workspaceId = String(options.workspaceId || "");
-  if (!/^[a-zA-Z0-9_-]+$/.test(workspaceId)) return {complete:false, refs:new Map(), reasonCode:"REFERENCE_WORKSPACE_INVALID"};
-  const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || "/data");
-  const dir = indexDir(dataDir, workspaceId);
-  try {
-    const fsApi = options.fsApi || fs.promises;
-    const root = await fsApi.lstat(dataDir);
-    if (!root.isDirectory() || root.isSymbolicLink()) throw new Error("data_root_invalid");
-    await fsApi.mkdir(dir, {recursive:true});
-  } catch (_) { return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_UNAVAILABLE"}; }
-  const release = await require("./gc-reference-lock").acquire(path.join(dir,"builder.lock"));
-  if (!release) return {complete:false, refs:new Map(), reasonCode:"REFERENCE_INDEX_LOCK_BUSY"};
-  try { return await buildOrLoadReferenceIndexUnlocked(options); }
-  finally { await release(); }
 }
 
 module.exports = {

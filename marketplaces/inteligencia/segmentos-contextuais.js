@@ -332,7 +332,7 @@ const grupos = {
     [
       "relogios_inteligentes",
       "Relógios e pulseiras inteligentes",
-      /\b(?:smartwatch|smartband|smart band|galaxy watch|relogio inteligente)\b/,
+      /\b(?:smart ?watch|smart ?band|galaxy watch|apple watch|relogios? inteligentes?|pulseiras? inteligentes?)\b/,
     ],
     [
       "comunicacao_e_seguranca",
@@ -486,7 +486,7 @@ const grupos = {
     [
       "escolar_escritorio",
       "Material escolar e de escritório",
-      /\b(?:caderno|caneta|lapis|borracha|grampeador|agenda)\b/,
+      /\b(?:caderno|caneta|lapis|borracha|grampeador|agenda|mochilas? escolar(?:es)?|bolsas? escolar(?:es)?)\b/,
     ],
   ],
   "Tênis e Chinelos": [
@@ -501,7 +501,7 @@ for (const cat of ["Roupas e Moda Feminina", "Roupas e Moda Masculina", "Roupas 
     ["parte_inferior", "Calças, shorts e bermudas", /\b(?:calca|shorts|bermuda|saia)\b/],
     ["conjuntos_vestidos", "Vestidos, conjuntos e macacões", /\b(?:vestido|conjunto|macacao|terno)\b/],
     ["moda_intima", "Moda íntima", /\b(?:cueca|calcinha|sutia|lingerie|pijama)\b/],
-    ["acessorios_moda", "Acessórios de moda", /\b(?:cinto|carteira|bolsa|bone|oculos de sol)\b/],
+    ["acessorios_moda", "Acessórios de moda", /\b(?:cinto|carteira|bolsa|bone|oculos de sol|relogios?)\b/],
   ];
 for (const [cat, rows] of Object.entries(grupos))
   for (const [id, label, tipo, ctx] of rows) add(cat, id, label, tipo, ctx);
@@ -704,6 +704,9 @@ function finalidadeOutdoor(titulo, texto, estruturado) {
 }
 function segmentar(oferta, categoria, anterior) {
   const { titulo, texto, estruturado } = contextoProduto(oferta);
+  if (categoria === "Eletrônicos" &&
+      /^(?:(?:kit|jogo|conjunto) (?:de )?)?(?:pulseiras?|capas?|peliculas?|carregador(?:es)?|cabos?|suportes?|cases?|baterias?|telas?|protetor(?:es)?)\b/.test(titulo) &&
+      !/^pulseiras? inteligentes?\b/.test(titulo)) return null;
   // Existing category authority is preserved. Never classify solely by catalog.
   if (
     estruturado &&

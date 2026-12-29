@@ -35,6 +35,11 @@ function tituloPublicitarioOuInstrucao(titulo = "", marketplace = "") {
   const normalizado = normalizarPapelComercial(titulo);
   if (!normalizado) return false;
   const tituloSemAcentos = String(titulo).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  // Páginas de erro e chamadas sem identidade do produto não são títulos.
+  // Âncoras de linha inteira preservam produtos que apenas citam essas frases.
+  if (/^(?:(?:amazon(?: com(?: br)?)?|mercado livre|shopee|aliexpress|magalu) )?(?:algo deu errado|ocorreu um erro|pagina nao encontrada|servico indisponivel)(?: tente (?:novamente|mais tarde))?$/.test(normalizado)) return true;
+  if (/^\d+(?: \d{1,2})? (?:contos?|reais) cada (?:peitas?|camisetas?)(?: basicas?)?$/.test(normalizado)) return true;
+  if (/^suporta ate \d+(?: \d+)? (?:toneladas?|kg|quilos?)(?: de (?:peso|carga))?$/.test(normalizado)) return true;
   if (["mercadolivre", "mercado livre"].includes(normalizarPapelComercial(marketplace)) &&
       (/^para (?:meli|mercado livre)$/.test(normalizado) ||
         /^lancamento\s*[,!:]/.test(tituloSemAcentos))) return true;
