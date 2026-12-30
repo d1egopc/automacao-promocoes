@@ -8,6 +8,11 @@ on:
         description: SHA exato autorizado no GO DEPLOY
         required: true
         type: string
+      build_only:
+        description: Construir somente a candidata Diversos G99 autorizada, sem publicar
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,10 +34,19 @@ jobs:
         shell: bash
         env:
           AUTHORIZED_SHA: ${{ inputs.source_sha }}
+          BUILD_ONLY: ${{ inputs.build_only }}
         run: |
           set -euo pipefail
-          test "$AUTHORIZED_SHA" = "$GITHUB_SHA"
+          if [[ "$BUILD_ONLY" == true ]]; then
+            test "$AUTHORIZED_SHA" = 04e79edd82f91f6492ae5a384dcacdec061ddf57
+          else
+            test "$BUILD_ONLY" = false
+            test "$AUTHORIZED_SHA" = "$GITHUB_SHA"
+          fi
           baseline="$(sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --baseline)"
+          if [[ "$BUILD_ONLY" == true ]]; then
+            node -e 'const b=JSON.parse(process.argv[1]);if(b.baseSha!=="2c409b9fe8dde3f3cb12eaa400db94604bc6e269"||b.baseImage!=="sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24")process.exit(1)' "$baseline"
+          fi
           printf '%s' "$baseline" | node -e '
             let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{
               const b=JSON.parse(s);
@@ -44,6 +58,8 @@ jobs:
     needs: baseline
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
     services:
       postgres:
         image: postgres:17
@@ -61,7 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -79,7 +95,7 @@ jobs:
           BASE_SHA: ${{ needs.baseline.outputs.source }}
         run: |
           set -euo pipefail
-          if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^(index\.js|modules/mensageiro|modules/manual-v2/manual-universal-credit\.js|modules/engine/universal-credit-sources\.repository\.js)'; then
+          if git diff --name-only "$BASE_SHA" "$SOURCE_SHA" | grep -Eq '^(index\.js|modules/mensageiro|modules/manual-v2/manual-universal-credit\.js|modules/engine/universal-credit-sources\.repository\.js)'; then
             test "$RUNNER_ENVIRONMENT" = github-hosted
             test -z "${DATABASE_URL:-}"
             export V4_FIXTURE_SERVER_HOST="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
@@ -93,7 +109,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          risk="$(node scripts/guardian-v1.cjs prepare --base "$BASE_SHA" --source "$GITHUB_SHA" --format json)"
+          risk="$(node scripts/guardian-v1.cjs prepare --base "$BASE_SHA" --source "$SOURCE_SHA" --format json)"
           if node -e 'process.exit(JSON.parse(process.argv[1]).risk.domains.includes("lists")?0:1)' "$risk"; then
             test "$RUNNER_ENVIRONMENT" = github-hosted
             test -z "${DATABASE_URL:-}"
@@ -111,20 +127,20 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55439/optimus_messenger_v4_fixture
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           test -z "${DATABASE_URL:-}"
           psql 'postgresql://postgres@127.0.0.1:55439/optimus_messenger_v4_fixture' -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE optimus_universal_fixture'
           export UF_TEST_PG_PORT=55439
           export UF_TEST_PG_EXPECTED_SERVER_PORT=5432 UF_TEST_PG_EXPECTED_SERVER_HOST=private-container
           export UF_TEST_PG_EXPECTED_DATA_DIR=/var/lib/postgresql/data
-          node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$GITHUB_SHA" --report "$RUNNER_TEMP/guardian-report.json"
+          node scripts/guardian-v1.cjs validate --base "$BASE_SHA" --source "$SOURCE_SHA" --report "$RUNNER_TEMP/guardian-report.json"
       - id: report
         run: |
           node -e 'const f=require("node:fs");const b=f.readFileSync(process.env.RUNNER_TEMP+"/guardian-report.json");if(b.length>300000)process.exit(1);f.appendFileSync(process.env.GITHUB_OUTPUT,"report="+b.toString("base64")+"\nruntime="+JSON.parse(b).runtimeFiles.length+"\n");'
 
   deploy:
     needs: [baseline, ci]
-    if: github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && needs.ci.outputs.runtime != '0'
+    if: github.ref == 'refs/heads/main' && inputs.build_only == false && inputs.source_sha == github.sha && needs.ci.outputs.runtime != '0'
     environment: production
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
@@ -183,5 +199,60 @@ jobs:
         with:
           name: libsignal-production-base-signed-build
           path: ${{ steps.publish.outputs.evidence }}/*.json
+          retention-days: 7
+          if-no-files-found: error
+
+  build_only_g99:
+    needs: [baseline, ci]
+    if: github.ref == 'refs/heads/main' && inputs.build_only == true && inputs.source_sha == '04e79edd82f91f6492ae5a384dcacdec061ddf57' && needs.ci.outputs.runtime == '3'
+    environment: production
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: g99-build-source
+          fetch-depth: 0
+          persist-credentials: false
+      - id: build
+        name: Build only, verify the exact source and retain non-publishable evidence
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+          BASE_IMAGE: ${{ needs.baseline.outputs.image }}
+          GUARDIAN_REPORT: ${{ needs.ci.outputs.report }}
+          OPTIMUS_MAINTENANCE_CI_SIGNING_KEY: ${{ secrets.OPTIMUS_MAINTENANCE_CI_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C g99-build-source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$SOURCE_SHA" = 04e79edd82f91f6492ae5a384dcacdec061ddf57
+          test "$(git -C g99-build-source rev-parse 'HEAD^{tree}')" = 995ed6e296c1bcb400cfd9c92e460af2e1f65309
+          test -z "$(git -C g99-build-source status --porcelain)"
+          release_id="auto-${SOURCE_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          work="$(mktemp -d "$GITHUB_WORKSPACE/.ci-build-only.XXXXXXXX")"
+          trap 'rm -f -- "$work/source.bundle" "$work/build-envelope.json" "$work/image-evidence.json" "$work/guardian-report.json"; rmdir -- "$work"' EXIT
+          git -C g99-build-source bundle create "$work/source.bundle" HEAD
+          node -e 'require("node:fs").writeFileSync(process.argv[1],Buffer.from(process.env.GUARDIAN_REPORT,"base64"),{flag:"wx",mode:384});' "$work/guardian-report.json"
+          node scripts/maintenance-ci-sign.cjs --build-only-g99 "$work/source.bundle" "$work/build-envelope.json" "$BASE_SHA" "$BASE_IMAGE" "$SOURCE_SHA"
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
+          node scripts/g99-build-only-evidence.cjs "$work/image-evidence.json" "$work/guardian-report.json"
+          evidence="$RUNNER_TEMP/optimus-g99-build-only/$release_id"
+          mkdir -p -- "$evidence"
+          cp -- "$work/image-evidence.json" "$work/guardian-report.json" "$evidence/"
+          printf 'evidence=%s\n' "$evidence" >> "$GITHUB_OUTPUT"
+          printf '%s\n' 'g99_build_only=READY publication=NOT_EXECUTED'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g99-diversos-build-only
+          path: ${{ steps.build.outputs.evidence }}/*.json
           retention-days: 7
           if-no-files-found: error
