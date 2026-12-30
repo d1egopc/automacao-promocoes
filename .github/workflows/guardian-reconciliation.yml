@@ -1,0 +1,105 @@
+name: Guardian rollback reconciliation (CI only)
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reconciliation head authorized for qualification
+        type: string
+        required: true
+      history_sha:
+        description: Preserved main SHA (first parent)
+        type: string
+        required: true
+      approved_sha:
+        description: Explicitly approved candidate (second parent and exact tree)
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+  authority:
+    needs: policy
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 2
+    outputs:
+      pair: ${{ steps.read.outputs.pair }}
+    steps:
+      # No checkout, npm, candidate code, build, signing or production mutation.
+      - id: read
+        shell: bash
+        env:
+          SOURCE: ${{ inputs.source_sha }}
+          HISTORY: ${{ inputs.history_sha }}
+          APPROVED: ${{ inputs.approved_sha }}
+        run: |
+          set -euo pipefail
+          node -e 'for(const k of ["SOURCE","HISTORY","APPROVED"])if(!/^[a-f0-9]{40}$/.test(process.env[k]||""))process.exit(1)'
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --baseline |
+          node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{const b=JSON.parse(s);if(Object.keys(b).sort().join(",")!=="baseImage,baseSha"||!/^[a-f0-9]{40}$/.test(b.baseSha)||!/^sha256:[a-f0-9]{64}$/.test(b.baseImage))process.exit(1);require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT,"pair="+JSON.stringify(b)+"\n")})'
+  qualify:
+    needs: authority
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: controls
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Install declared dependencies on disposable hosted runner
+        working-directory: candidate
+        run: npm ci
+      - name: Existing Guardian with live release authority and exact approved tree
+        shell: bash
+        env:
+          SOURCE: ${{ inputs.source_sha }}
+          HISTORY: ${{ inputs.history_sha }}
+          APPROVED: ${{ inputs.approved_sha }}
+          OPTIMUS_RECONCILIATION_AUTHORITY: ${{ needs.authority.outputs.pair }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "${DATABASE_URL:-}"
+          node controls/.github/scripts/guardian-reconciliation.cjs --repo "$GITHUB_WORKSPACE/candidate" --source "$SOURCE" --history "$HISTORY" --approved "$APPROVED" --report "$RUNNER_TEMP/reconciliation.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reconciliation-ci-evidence
+          path: ${{ runner.temp }}/reconciliation.json
+          if-no-files-found: warn
+  authority-unchanged:
+    needs: [authority, qualify]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.qualify.result == 'success'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 2
+    steps:
+      # Re-read the same protected authority, never a cached artifact from the PR.
+      - shell: bash
+        env:
+          EXPECTED: ${{ needs.authority.outputs.pair }}
+        run: |
+          set -euo pipefail
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --baseline |
+          node -e 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{const a=JSON.parse(process.env.EXPECTED),b=JSON.parse(s);if(Object.keys(b).sort().join(",")!=="baseImage,baseSha"||! /^[a-f0-9]{40}$/.test(b.baseSha)||! /^sha256:[a-f0-9]{64}$/.test(b.baseImage)||a.baseSha!==b.baseSha||a.baseImage!==b.baseImage)throw Error("reconciliation_authority_changed")})'

@@ -619,6 +619,9 @@ jobs:
           node tests/guardian-v1.test.cjs
       - name: Guardião V1 self-tests
         run: node tests/guardian-v1.test.cjs
+      - name: Rollback reconciliation CI regression (22 tests)
+        if: hashFiles('.github/scripts/guardian-reconciliation.cjs', 'tests/guardian-reconciliation.test.cjs') != ''
+        run: node --test tests/guardian-reconciliation.test.cjs
       - name: AliExpress real source fidelity and marketplace regressions
         if: github.ref == 'refs/heads/validation/guardian-v1-aliexpress-reconciled-20261027'
         shell: bash
