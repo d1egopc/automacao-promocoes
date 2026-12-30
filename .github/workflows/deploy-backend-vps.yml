@@ -29,6 +29,8 @@ jobs:
     outputs:
       source: ${{ steps.baseline.outputs.source }}
       image: ${{ steps.baseline.outputs.image }}
+      release_source: ${{ steps.baseline.outputs.release_source }}
+      promote_g99: ${{ steps.baseline.outputs.promote_g99 }}
     steps:
       - id: baseline
         shell: bash
@@ -44,9 +46,15 @@ jobs:
             test "$AUTHORIZED_SHA" = "$GITHUB_SHA"
           fi
           baseline="$(sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --baseline)"
+          release_source="$AUTHORIZED_SHA"
+          promote_g99=false
           if [[ "$BUILD_ONLY" == true ]]; then
             node -e 'const b=JSON.parse(process.argv[1]);if(b.baseSha!=="2c409b9fe8dde3f3cb12eaa400db94604bc6e269"||b.baseImage!=="sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24")process.exit(1)' "$baseline"
+          elif node -e 'const b=JSON.parse(process.argv[1]);process.exit(b.baseSha==="2c409b9fe8dde3f3cb12eaa400db94604bc6e269"&&b.baseImage==="sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24"?0:1)' "$baseline"; then
+            release_source=04e79edd82f91f6492ae5a384dcacdec061ddf57
+            promote_g99=true
           fi
+          printf 'release_source=%s\npromote_g99=%s\n' "$release_source" "$promote_g99" >> "$GITHUB_OUTPUT"
           printf '%s' "$baseline" | node -e '
             let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{
               const b=JSON.parse(s);
@@ -59,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      SOURCE_SHA: ${{ inputs.source_sha }}
+      SOURCE_SHA: ${{ needs.baseline.outputs.release_source }}
     services:
       postgres:
         image: postgres:17
@@ -77,9 +85,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ needs.baseline.outputs.release_source }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Prove integrated main is runtime-identical to the qualified G99 candidate
+        if: needs.baseline.outputs.promote_g99 == 'true'
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:.github/scripts/g99-build-only-evidence.cjs" > "$RUNNER_TEMP/g99-proof.cjs"
+          node "$RUNNER_TEMP/g99-proof.cjs" --verify-main "$GITHUB_WORKSPACE" "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -140,7 +154,7 @@ jobs:
 
   deploy:
     needs: [baseline, ci]
-    if: github.ref == 'refs/heads/main' && inputs.build_only == false && inputs.source_sha == github.sha && needs.ci.outputs.runtime != '0'
+    if: github.ref == 'refs/heads/main' && inputs.build_only == false && inputs.source_sha == github.sha && needs.baseline.outputs.promote_g99 != 'true' && needs.ci.outputs.runtime != '0'
     environment: production
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
@@ -244,7 +258,7 @@ jobs:
           node -e 'require("node:fs").writeFileSync(process.argv[1],Buffer.from(process.env.GUARDIAN_REPORT,"base64"),{flag:"wx",mode:384});' "$work/guardian-report.json"
           node scripts/maintenance-ci-sign.cjs --build-only-g99 "$work/source.bundle" "$work/build-envelope.json" "$BASE_SHA" "$BASE_IMAGE" "$SOURCE_SHA"
           sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
-          node scripts/g99-build-only-evidence.cjs "$work/image-evidence.json" "$work/guardian-report.json"
+          node .github/scripts/g99-build-only-evidence.cjs "$work/image-evidence.json" "$work/guardian-report.json"
           evidence="$RUNNER_TEMP/optimus-g99-build-only/$release_id"
           mkdir -p -- "$evidence"
           cp -- "$work/image-evidence.json" "$work/guardian-report.json" "$evidence/"
@@ -256,3 +270,52 @@ jobs:
           path: ${{ steps.build.outputs.evidence }}/*.json
           retention-days: 7
           if-no-files-found: error
+
+  promote_g99:
+    needs: [baseline, ci]
+    if: github.ref == 'refs/heads/main' && inputs.build_only == false && inputs.source_sha == github.sha && needs.baseline.outputs.promote_g99 == 'true' && needs.ci.outputs.runtime == '3'
+    environment: production
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.baseline.outputs.release_source }}
+          path: g99-build-source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify integrated runtime, build and promote only the qualified G99 image
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ needs.baseline.outputs.release_source }}
+          BASE_SHA: ${{ needs.baseline.outputs.source }}
+          BASE_IMAGE: ${{ needs.baseline.outputs.image }}
+          GUARDIAN_REPORT: ${{ needs.ci.outputs.report }}
+          G99_PROMOTION_GO: 'true'
+          G99_PROMOTION_MAIN_SHA: ${{ inputs.source_sha }}
+          OPTIMUS_MAINTENANCE_CI_SIGNING_KEY: ${{ secrets.OPTIMUS_MAINTENANCE_CI_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$G99_PROMOTION_MAIN_SHA" = "$GITHUB_SHA"
+          node .github/scripts/g99-build-only-evidence.cjs --verify-main "$GITHUB_WORKSPACE" "$GITHUB_SHA"
+          test "$SOURCE_SHA" = 04e79edd82f91f6492ae5a384dcacdec061ddf57
+          test "$(git -C g99-build-source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C g99-build-source rev-parse 'HEAD^{tree}')" = 995ed6e296c1bcb400cfd9c92e460af2e1f65309
+          test -z "$(git -C g99-build-source status --porcelain)"
+          release_id="auto-${SOURCE_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          work="$(mktemp -d "$GITHUB_WORKSPACE/.ci-g99-promotion.XXXXXXXX")"
+          trap 'rm -f -- "$work/source.bundle" "$work/build-envelope.json" "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json"; rmdir -- "$work"' EXIT
+          git -C g99-build-source bundle create "$work/source.bundle" HEAD
+          node -e 'require("node:fs").writeFileSync(process.argv[1],Buffer.from(process.env.GUARDIAN_REPORT,"base64"),{flag:"wx",mode:384});' "$work/guardian-report.json"
+          node scripts/maintenance-ci-sign.cjs --build-only-g99 "$work/source.bundle" "$work/build-envelope.json" "$BASE_SHA" "$BASE_IMAGE" "$SOURCE_SHA"
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit --build "$release_id" < "$work/build-envelope.json" > "$work/image-evidence.json"
+          node .github/scripts/g99-build-only-evidence.cjs --promotion "$work/image-evidence.json" "$work/guardian-report.json"
+          node scripts/maintenance-ci-sign.cjs --release-g99 "$work/image-evidence.json" "$work/guardian-report.json" "$work/payload.json" "$work/envelope.json" "$SOURCE_SHA"
+          sudo -n -u optimus-release -- /usr/local/sbin/optimus-release-submit "$release_id" < "$work/envelope.json"

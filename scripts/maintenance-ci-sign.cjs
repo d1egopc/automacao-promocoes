@@ -75,14 +75,16 @@ function signBuild(bundlePath, envelopePath, baseSha, baseImage, buildOnlySource
   return {ok:true,release:request.id,operation:"build",sourceSha:request.sourceSha};
 }
 
-function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
+function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath, promotionSource) {
   const evidenceBytes=fs.readFileSync(evidencePath), reportBytes=fs.readFileSync(reportPath);
   const e=JSON.parse(evidenceBytes), report=JSON.parse(reportBytes), env=process.env;
   const H=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
+  const sourceSha=promotionSource===undefined?env.GITHUB_SHA:g99BuildOnlySource(promotionSource,e.baseSha,e.baseImage,env);
+  if(promotionSource!==undefined && (env.G99_PROMOTION_GO!=="true" || env.G99_PROMOTION_MAIN_SHA!==env.GITHUB_SHA || e.candidateImage!=="sha256:157683413130234b6b68a38a8321c239ac43a4668ea6f936c3e19d45a47ff89f" || e.published!==false || report.result!=="PASS" || report.tests?.length!==73 || !report.tests.every(t=>t.status==="PASS"))) fail("g99_promotion_scope_denied");
   if (env.GITHUB_REPOSITORY!=="d1egopc/automacao-promocoes" || env.GITHUB_REF!=="refs/heads/main" ||
-      env.GITHUB_WORKFLOW!=="Deploy Backend VPS" || e.sourceSha!==env.GITHUB_SHA ||
+      env.GITHUB_WORKFLOW!=="Deploy Backend VPS" || e.sourceSha!==sourceSha ||
       e.runId!==env.GITHUB_RUN_ID || e.runAttempt!==env.GITHUB_RUN_ATTEMPT ||
-      e.id!==`auto-${env.GITHUB_SHA.slice(0,12)}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}` ||
+      e.id!==`auto-${sourceSha.slice(0,12)}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}` ||
       report.sourceSha!==e.sourceSha || report.baseSha!==e.baseSha ||
       JSON.stringify(report.runtimeFiles)!==JSON.stringify(e.runtimeFiles) ||
       !["PASS","BASELINE_DEBT"].includes(report.result) || !Array.isArray(report.tests) || !report.tests.length)
@@ -120,6 +122,7 @@ if (require.main === module) {
   try { console.log(JSON.stringify(process.argv[2] === "--build"
     ? signBuild(process.argv[3], process.argv[4], process.argv[5], process.argv[6])
     : process.argv[2] === "--build-only-g99" ? signBuild(process.argv[3],process.argv[4],process.argv[5],process.argv[6],process.argv[7] || "")
+    : process.argv[2] === "--release-g99" ? signBuiltRelease(process.argv[3],process.argv[4],process.argv[5],process.argv[6],process.argv[7] || "")
     : process.argv[2] === "--release" ? signBuiltRelease(process.argv[3],process.argv[4],process.argv[5],process.argv[6])
     : sign(process.argv[2], process.argv[3]))); }
   catch (error) { console.error(JSON.stringify({ ok: false, reason: error.code || "ci_sign_failed" })); process.exitCode = 1; }

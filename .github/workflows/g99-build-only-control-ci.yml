@@ -1,12 +1,12 @@
 name: G99 build-only control qualification
 on:
   push:
-    branches: [ci/g99-diversos-build-only]
+    branches: [ci/g99-diversos-build-only, ci/g99-verified-promotion]
   pull_request:
     paths:
       - '.github/workflows/deploy-backend-vps.yml'
       - 'scripts/maintenance-ci-sign.cjs'
-      - 'scripts/g99-build-only-evidence.cjs'
+      - '.github/scripts/g99-build-only-evidence.cjs'
       - 'tests/g99-build-only-control.test.cjs'
 permissions:
   contents: read
