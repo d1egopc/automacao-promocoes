@@ -34,6 +34,16 @@ function normalizarPapelComercial(valor = "") {
 function tituloPublicitarioOuInstrucao(titulo = "", marketplace = "") {
   const normalizado = normalizarPapelComercial(titulo);
   if (!normalizado) return false;
+  // A standalone price/instalment line is not the captured product description.
+  if (/^R\$\s*\d[\d.,]*(?:\s*\(?ou\s+\d{1,2}\s*x(?:\s+(?:de\s+)?R\$\s*\d[\d.,]*)?\s*\)?)?(?:\s*(?:sem juros|s\/juros))?[.!]?$/i.test(texto(titulo))) return true;
+  // These complete lines describe payment, instructions or urgency. Product
+  // descriptions elsewhere in the same message remain available to recovery.
+  if (/^(?:ou |em |ate )?\d{1,2}\s*x\s*(?:(?:de )?(?:r\$\s*)?\d[\d.,]*\s*)?(?:s\/?\s*juros|sem juros)[.!]?$/i.test(String(titulo).replace(/[*_~`\p{Extended_Pictographic}\uFE0F]/gu, "").trim())) return true;
+  if (/^(?:ou |em |ate )?\d{1,2}\s*x\s*(?:de )?r\$\s*\d[\d.,]*(?:\s+sem juros)?[.!]?$/i.test(String(titulo).replace(/[*_~`\p{Extended_Pictographic}\uFE0F]/gu, "").trim())) return true;
+  if (/^(?:saindo|sai|sai por|saindo por)\s*:\s*(?:r\$\s*)?\d/i.test(String(titulo).replace(/[*_~`\p{Extended_Pictographic}\uFE0F]/gu, "").trim())) return true;
+  if (/^(?:comprar com recorrencia|cancele quando quiser|apenas pelo aplicativo|cupons? mercado livre)$/.test(normalizado)) return true;
+  if (/^(?:essa |esta )?oferta pode esgotar a qualquer momento$/.test(normalizado)) return true;
+  if (/^isso aqui (?:ta|esta) (?:muito )?barato$/.test(normalizado)) return true;
   const tituloSemAcentos = String(titulo).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   // Páginas de erro e chamadas sem identidade do produto não são títulos.
   // Âncoras de linha inteira preservam produtos que apenas citam essas frases.
@@ -684,8 +694,14 @@ function aplicarRadarMirrorFiel(oferta = {}, resolucao = {}) {
   const frete = valorCondicaoTexto(condicoes.frete, "Frete");
   const moedas = valorCondicaoTexto(condicoes.moedas, "Moedas");
 
-  if (precoPix && resolucao.camposProtegidos?.precoPix) proxima.precoPix = precoPix;
-  if (precoPix && resolucao.camposProtegidos?.precoPix) proxima.condicaoPix = precoPix;
+  if (precoPix && resolucao.camposProtegidos?.precoPix) {
+    // The evidence may contain model numbers, URLs and other prices. The
+    // captured structured value alone populates the monetary field.
+    const rotuloPix = /^(?:(?:R\$\s*)?\d[\d.,]*\s*(?:no\s+)?PIX|(?:no\s+)?PIX\s*(?:R\$\s*)?\d[\d.,]*)$/i.test(precoPix)
+      ? precoPix : `${formatarMoedaBRL(condicoes.pix.valor)} no PIX`;
+    proxima.precoPix = rotuloPix;
+    proxima.condicaoPix = rotuloPix;
+  }
   if (precoUnitario && resolucao.camposProtegidos?.precoUnitario) proxima.precoUnitario = precoUnitario;
   if (precoBoleto && resolucao.camposProtegidos?.precoBoleto) proxima.precoBoleto = precoBoleto;
   if (precoCartao && resolucao.camposProtegidos?.precoCartao) proxima.precoCartao = precoCartao;
