@@ -82,7 +82,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test -z "${DATABASE_URL:-}"
-          node controls/scripts/guardian-reconciliation.cjs --repo "$GITHUB_WORKSPACE/candidate" --source "$SOURCE" --history "$HISTORY" --approved "$APPROVED" --report "$RUNNER_TEMP/reconciliation.json"
+          node controls/.github/scripts/guardian-reconciliation.cjs --repo "$GITHUB_WORKSPACE/candidate" --source "$SOURCE" --history "$HISTORY" --approved "$APPROVED" --report "$RUNNER_TEMP/reconciliation.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

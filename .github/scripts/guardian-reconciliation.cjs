@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const guardian = require("./guardian-v1.cjs");
+const guardian = require("../../scripts/guardian-v1.cjs");
 const SHA = /^[a-f0-9]{40}$/;
 const IMAGE = /^sha256:[a-f0-9]{64}$/;
 const controls = ["scripts/guardian-v1.cjs", "scripts/maintenance-ci-sign.cjs",
@@ -38,7 +38,7 @@ function unchangedAuthority(before, after) {
 function validateExistingGuardian(repo, base, source) {
   // Keep the public CLI as the integration boundary; no new export or change
   // to the protected Guardian is required.
-  const executed = spawnSync(process.execPath, [path.join(__dirname, "guardian-v1.cjs"),
+  const executed = spawnSync(process.execPath, [path.join(__dirname, "../../scripts/guardian-v1.cjs"),
     "validate", "--repo", repo, "--base", base, "--source", source], {
     encoding: "utf8", windowsHide: true, timeout: 20 * 60 * 1000, maxBuffer: 8 * 1024 * 1024
   });
@@ -63,7 +63,7 @@ function qualify({ repo, source, history, approved, authority }, validate = vali
   const tree = git(repo, ["rev-parse", source + "^{tree}"]);
   check(tree === git(repo, ["rev-parse", approved + "^{tree}"]), "reconciliation_unapproved_tree");
   // Changing approval inputs must never permit swapping out the trusted gate.
-  const trustedRoot = path.resolve(__dirname, "..");
+  const trustedRoot = path.resolve(__dirname, "../..");
   check(git(repo, ["rev-parse", source + ":scripts/guardian-v1.cjs"]) ===
     git(trustedRoot, ["rev-parse", "HEAD:scripts/guardian-v1.cjs"]), "reconciliation_guardian_changed");
   for (const file of controls) {

@@ -12,6 +12,8 @@ Não foi encontrado, nos contratos e controles inspecionados, um procedimento j�
 
 ## Proposta
 
+Auxiliar exclusivamente CI em `.github/scripts/guardian-reconciliation.cjs`; sem alteracao na allowlist do Guardiao. O CI existente executa explicitamente os 22 testes novos, alem dos seus gates existentes.
+
 Novo workflow somente `workflow_dispatch`, a partir de `main`, com três SHAs explícitos: head da reconciliação, main histórica preservada e candidata aprovada. Uma etapa em runner descartável falha explicitamente fora da referência/evento confiáveis, evitando um resultado verde com todas as etapas ignoradas.
 
 Dois jobs self-hosted executam somente a leitura já existente `optimus-release-submit --baseline`, antes e depois da qualificação. Não fazem checkout, instalação, build, assinatura ou acesso a arquivos da candidata. Divergência SHA/imagem ou erro do reader encerra a qualificação. Não há fallback para main, tag, cache, artefato enviado pela PR ou baseline digitada pelo operador.
