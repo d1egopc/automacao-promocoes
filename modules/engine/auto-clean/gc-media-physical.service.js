@@ -163,17 +163,13 @@ async function loadReferences(target, options) {
     const started=Date.now(), refs=new Map(index.refs), clients=await listDirs(path.join(options.dataDir,"clientes"),options.fsApi);
     if (clients.length>64) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     let bytes=0;
-    const budget = kind => {
-      try { (options.logger || console).log("[GC-SHARED-BUDGET]", JSON.stringify({kind, bytes, elapsedMs:Date.now()-started})); } catch (_) {}
-      return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
-    };
     const limit = 16 * 1024 * 1024;
     const ownerPrefix = `identity:${target.workspace.toLowerCase()}/`;
     for (const workspaceId of clients) {
       const remaining = limit - bytes;
       const remainingMs = MAX_DURATION_MS - (Date.now() - started);
       if (remaining <= 0 || remainingMs <= 200) {
-        return budget(remaining <= 0 ? "bytes" : "time");
+        return { complete: false, refs: new Map(), reasonCode: "GC_MAGALU_SHARED_REFERENCE_BUDGET" };
       }
       const peer = workspaceId === target.workspace ? index : await builder({ ...common, workspaceId,
         maxBytesPerRun: Math.min(common.maxBytesPerRun || remaining, remaining),
@@ -181,7 +177,7 @@ async function loadReferences(target, options) {
         maxDurationMs: Math.min(common.maxDurationMs || remainingMs, remainingMs - 200) });
       const coverage = peer?.complete ? peer.coveredSharedQueues || [] : [];
       bytes += (peer?.bytesProcessed || 0) + (peer?.discoveryBytesProcessed || 0);
-      if (bytes >= limit) return budget("bytes");
+      if (bytes >= limit) return { complete: false, refs: new Map(), reasonCode: "GC_MAGALU_SHARED_REFERENCE_BUDGET" };
       const shared=await inventariarReferenciasVivas({dataDir:options.dataDir,workspaceId,
         referenceOwnerId:target.workspace,nowMs:options.nowMs,fsApi:options.fsApi,
         maxBytes:limit-bytes,coveredSharedQueues:coverage,completeIndex:peer});
@@ -189,7 +185,7 @@ async function loadReferences(target, options) {
       if (!shared.complete)
         return {complete:false,refs:new Map(),reasonCode:(!peer?.complete && peer?.reasonCode) || shared.reasonCode || "GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
       if (bytes>=limit || Date.now()-started>MAX_DURATION_MS)
-        return budget(bytes>=limit ? "bytes" : "time");
+        return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
       for(const [key,sources] of shared.refs) refs.set(key,new Set([...(refs.get(key)||[]),...sources]));
       if (coverage.length) for (const [key, sources] of peer.refs) {
         const hash = key.startsWith(ownerPrefix) ? key.slice(ownerPrefix.length) :
@@ -199,11 +195,11 @@ async function loadReferences(target, options) {
     }
     if (!magaluOwner) return { ...index, refs };
     const remaining=MAX_DURATION_MS-(Date.now()-started)-200;
-    if(remaining<=0)return budget("time");
+    if(remaining<=0)return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     const db=await (options.magaluReferenceProvider||referenciasMagaluWorkerPostgres)({pool:options.magaluReferencePool,timeoutMs:remaining});
     if (!db?.complete) return {complete:false,refs:new Map(),reasonCode:db?.reasonCode||"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};
     for(const key of db.refs) refs.set(key,new Set([...(refs.get(key)||[]),"magalu-postgres"]));
-    if(Date.now()-started>MAX_DURATION_MS) return budget("time");
+    if(Date.now()-started>MAX_DURATION_MS) return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_BUDGET"};
     return {...index,refs};
     } catch (_) {
       return {complete:false,refs:new Map(),reasonCode:"GC_MAGALU_SHARED_REFERENCE_INCOMPLETE"};

@@ -2793,7 +2793,7 @@ async function executarAutoCleanShadowSeguro(opcoes = {}) {
   }
 }
 
-const agendarAutoCleanRecorrenteLane = createRecurringLane({
+const agendarAutoCleanRecorrente = createRecurringLane({
   enabled: () => autoCleanRecorrenteAtivo(),
   intervalMs: () => intervaloAutoCleanRecorrenteMs(),
   mode: () => process.env.OPTIMUS_AUTO_CLEAN_RECURRING_MODE,
@@ -2830,18 +2830,6 @@ const agendarAutoCleanRecorrenteLane = createRecurringLane({
       reason: raw?.reason || media?.stopReason || postgres?.motivo || "" };
   }
 });
-
-// Reference preparation never deletes media and is gated by the same recurring scope.
-const referenceWarmup = require("./gc-reference-warmup").createReferenceWarmup({
-  dataDir: DEFAULT_DATA_DIR,
-  enabled: () => autoCleanRecorrenteAtivo() && process.env.OPTIMUS_AUTO_CLEAN_RECURRING_MODE === "execute" && scopedReleaseConfigured(),
-  loadGuard: () => { const pool=getEnginePool(); return pool?.waitingCount === 0 &&
-    os.freemem() >= 1024 * 1024 * 1024 && os.loadavg()[0] < Math.max(1, os.availableParallelism()/2); }
-});
-function agendarAutoCleanRecorrente() {
-  referenceWarmup.start();
-  return agendarAutoCleanRecorrenteLane();
-}
 
 const agendarAutoCleanShadow = createShadowLane({
   enabled: () => autoCleanShadowAtivo(),
