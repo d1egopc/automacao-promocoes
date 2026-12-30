@@ -1,0 +1,26 @@
+name: G99 installed control hash preflight (read-only)
+on:
+  push:
+    branches: [validation/g99-installed-control-hashes-20261230]
+permissions:
+  contents: read
+jobs:
+  hashes:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 2
+    steps:
+      - name: Read only hashes and permissions of the two approved controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,hashlib,json,stat
+          for name in ['/usr/local/sbin/optimus-release-submit','/usr/local/lib/optimus-release-builder/scripts/deploy-backend-vps-manual.sh']:
+              p=pathlib.Path(name)
+              try:
+                  s=p.lstat()
+                  assert stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_size<4194304
+                  print(json.dumps({'path':name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'uid':s.st_uid,'gid':s.st_gid,'mode':oct(stat.S_IMODE(s.st_mode))}))
+              except PermissionError:
+                  print(json.dumps({'path':name,'available':False,'reason':'read_permission_denied'}))
+          PY
