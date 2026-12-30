@@ -23,4 +23,14 @@ jobs:
                   print(json.dumps({'path':name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'uid':s.st_uid,'gid':s.st_gid,'mode':oct(stat.S_IMODE(s.st_mode))}))
               except PermissionError:
                   print(json.dumps({'path':name,'available':False,'reason':'read_permission_denied'}))
+          p=pathlib.Path('/usr/local/sbin/optimus-release-submit')
+          raw=p.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='4d3903cd8404ef8bebfdae7a2963a58b6c03548deed726a3bb9e7ad50482a3fa', 'submitter_changed'
+          old=b'      if (!exactBuilder) fail("ci_trusted_procedure_changed");'
+          new=b'      // Narrow G99 reconciliation: original candidate procedure, reviewed installed hash.\n      const exactG99 = file === "scripts/deploy-backend-vps-manual.sh" &&\n        request.baseSha === "2c409b9fe8dde3f3cb12eaa400db94604bc6e269" && request.baseImage === "sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24" &&\n        request.sourceSha === "04e79edd82f91f6492ae5a384dcacdec061ddf57" && sourceHash === "f687edc93cdf0f7ffccdea6ec31c66a2ba4741b5b935e6d4f8260b31f45b39f9" &&\n        installedHash === "fa25e3992b4de6beb69297d964c4a2844385e82d214fce0c188b6b5264ad8f79" &&\n        git(["-C",source,"rev-parse",request.sourceSha+"^{tree}"]).trim() === "995ed6e296c1bcb400cfd9c92e460af2e1f65309";\n      if (!exactBuilder && !exactG99) fail("ci_trusted_procedure_changed");'
+          context=b'      const exactBuilder = file === "scripts/deploy-backend-vps-manual.sh" &&\n        request.baseSha === "1b64c10bf5ad87020e3842d6cd9ffe8865b39ff6" &&\n        request.baseImage === "sha256:10008214d7ca29714500bf3a57d6657967574f39654668d4fc0fe78854db423f" &&\n        request.sourceSha === "06981486ad3da13479b532d194ba55e468b245e6" &&\n        sourceHash === "667d8ad46163975409ca11f92efd6c86216b87aef2b84edf26e91fbc1b7f4c40" &&\n        installedHash === "c4a9403f7fb3852d0ce29460748e3208d8b6394daa3d22f65e0db134aefff5b9" &&\n        git(["-C",source,"rev-parse",request.sourceSha+"^{tree}"]).trim() === "9d860a5fc1086941cd27a94ce1f1cb233ba030f3";\n      if (!exactBuilder) fail("ci_trusted_procedure_changed");'
+          assert raw.count(old)==1 and raw.count(context)==1, 'exact_patch_context_changed'
+          updated=raw.replace(old,new,1)
+          assert updated.replace(new,old,1)==raw, 'unrelated_byte_changed'
+          print(json.dumps({'kind':'exact_submitter_patch_readonly','before':hashlib.sha256(raw).hexdigest(),'after':hashlib.sha256(updated).hexdigest(),'offset':raw.index(old),'contextMatched':True,'allOtherBytesPreserved':True,'productionWrites':False}))
           PY
