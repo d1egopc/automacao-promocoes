@@ -1,0 +1,16 @@
+name: G99 protected control transaction fixtures
+on:
+  push:
+    branches: [validation/g99-protected-installer-20261229]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolated two-control install and rollback; no production access
+        run: python3 .github/scripts/g99-install-review/test_install.py
