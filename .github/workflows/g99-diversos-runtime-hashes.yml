@@ -1,0 +1,52 @@
+name: G99 Diversos exact runtime hashes (read-only)
+on:
+  push:
+    branches: [validation/runtime-hashes-g99-diversos-20261229]
+permissions:
+  contents: read
+jobs:
+  hashes:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 74f466f10a26e30436d57ace4a1b1cb9a3b5ce96
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare only the three approved source files, never auth or data
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24
+          test "$(docker inspect --format '{{.Image}}' optimus-backend)" = "$expected"
+          mkdir -p "$RUNNER_TEMP/g99-three-file-hashes"
+          export HASH_OUT="$RUNNER_TEMP/g99-three-file-hashes"
+          python3 - <<'PY'
+          import subprocess,os,pathlib,hashlib,json
+          out=pathlib.Path(os.environ['HASH_OUT'])
+          base='2c409b9fe8dde3f3cb12eaa400db94604bc6e269'
+          source='74f466f10a26e30436d57ace4a1b1cb9a3b5ce96'
+          image='sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24'
+          files=['marketplaces/inteligencia/classificador-categorias.js','marketplaces/inteligencia/segmentos-contextuais.js','modules/radar/comercial-precedencia.js']
+          def run(*args):return subprocess.check_output(args,timeout=30)
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          rows=[]
+          for i,file in enumerate(files):
+              gitbase=run('git','show',base+':'+file)
+              gitcandidate=run('git','show',source+':'+file)
+              checkout=pathlib.Path(file).read_bytes()
+              active=run('docker','exec','--user','node','optimus-backend','sha256sum','/app/'+file).decode().split()[0]
+              immutable=run('docker','run','--rm','--network=none','--read-only','--user','node','--cap-drop=ALL','--security-opt=no-new-privileges','--entrypoint','sha256sum',image,'/app/'+file).decode().split()[0]
+              rows.append(dict(path=file,gitG99=sha(gitbase),activeContainer=active,immutableG99=immutable,gitCandidate=sha(gitcandidate),checkoutCandidate=sha(checkout),containerEqualsImmutable=active==immutable,candidateEqualsCheckout=gitcandidate==checkout))
+          assert run('docker','inspect','--format','{{.Image}}','optimus-backend').decode().strip()==image
+          result=dict(base=base,candidate=source,image=image,readOnly=True,rows=rows)
+          (out/'hashes.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g99-three-file-hashes
+          path: ${{ runner.temp }}/g99-three-file-hashes
+          if-no-files-found: error
+
