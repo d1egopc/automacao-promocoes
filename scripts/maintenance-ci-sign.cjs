@@ -47,14 +47,22 @@ function sign(payloadPath, envelopePath) {
   return { ok: true, release: release.id, signer: "ci", payloadBytes: payload.length };
 }
 
-function signBuild(bundlePath, envelopePath, baseSha, baseImage) {
+const G99_BUILD_ONLY = Object.freeze({sourceSha:"04e79edd82f91f6492ae5a384dcacdec061ddf57",baseSha:"2c409b9fe8dde3f3cb12eaa400db94604bc6e269",baseImage:"sha256:6b5535b576fde15ee00c7a4c251bb8a9a10e1a497e0149a7b23ac937f3605c24"});
+function g99BuildOnlySource(sourceSha, baseSha, baseImage, env = process.env) {
+  if(env.GITHUB_REF!=="refs/heads/main" || env.GITHUB_REPOSITORY!=="d1egopc/automacao-promocoes" || env.GITHUB_WORKFLOW!=="Deploy Backend VPS" || env.GITHUB_EVENT_NAME!=="workflow_dispatch" ||
+     sourceSha!==G99_BUILD_ONLY.sourceSha || baseSha!==G99_BUILD_ONLY.baseSha || baseImage!==G99_BUILD_ONLY.baseImage) fail("g99_build_only_scope_denied");
+  return sourceSha;
+}
+function signBuild(bundlePath, envelopePath, baseSha, baseImage, buildOnlySource) {
   const env = process.env;
   if (env.GITHUB_REPOSITORY !== "d1egopc/automacao-promocoes" || env.GITHUB_REF !== "refs/heads/main" ||
       env.GITHUB_WORKFLOW !== "Deploy Backend VPS" || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || "") ||
       !/^[1-9][0-9]{0,19}$/.test(env.GITHUB_RUN_ID || "") || !/^[1-9][0-9]{0,3}$/.test(env.GITHUB_RUN_ATTEMPT || "") ||
       !/^[a-f0-9]{40}$/.test(baseSha || "") || !/^sha256:[a-f0-9]{64}$/.test(baseImage || "")) fail("ci_build_context_denied");
-  const request = { operation: "build", id: `auto-${env.GITHUB_SHA.slice(0,12)}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,
-    repo: env.GITHUB_REPOSITORY, branch: "main", workflow: env.GITHUB_WORKFLOW, sourceSha: env.GITHUB_SHA,
+  const sourceSha = buildOnlySource === undefined ? env.GITHUB_SHA : g99BuildOnlySource(buildOnlySource,baseSha,baseImage,env);
+  const request = { operation: "build", id: `auto-${sourceSha.slice(0,12)}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,
+    repo: env.GITHUB_REPOSITORY, branch: "main", workflow: env.GITHUB_WORKFLOW, sourceSha,
+    ...(buildOnlySource === undefined ? {} : {buildOnly:true,workflowSha:env.GITHUB_SHA}),
     baseSha, baseImage, runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
     bundlePath: require("node:path").resolve(bundlePath),
     bundleSha256: crypto.createHash("sha256").update(fs.readFileSync(bundlePath)).digest("hex"),
@@ -111,9 +119,10 @@ function signBuiltRelease(evidencePath, reportPath, payloadPath, envelopePath) {
 if (require.main === module) {
   try { console.log(JSON.stringify(process.argv[2] === "--build"
     ? signBuild(process.argv[3], process.argv[4], process.argv[5], process.argv[6])
+    : process.argv[2] === "--build-only-g99" ? signBuild(process.argv[3],process.argv[4],process.argv[5],process.argv[6],process.argv[7] || "")
     : process.argv[2] === "--release" ? signBuiltRelease(process.argv[3],process.argv[4],process.argv[5],process.argv[6])
     : sign(process.argv[2], process.argv[3]))); }
   catch (error) { console.error(JSON.stringify({ ok: false, reason: error.code || "ci_sign_failed" })); process.exitCode = 1; }
 }
 
-module.exports = { validateRelease, sign, signBuild, signBuiltRelease, PUBLIC_KEY_SHA256 };
+module.exports = { validateRelease, sign, signBuild, signBuiltRelease, PUBLIC_KEY_SHA256, g99BuildOnlySource };

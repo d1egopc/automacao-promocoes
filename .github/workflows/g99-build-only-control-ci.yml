@@ -1,0 +1,24 @@
+name: G99 build-only control qualification
+on:
+  push:
+    branches: [ci/g99-diversos-build-only]
+  pull_request:
+    paths:
+      - '.github/workflows/deploy-backend-vps.yml'
+      - 'scripts/maintenance-ci-sign.cjs'
+      - 'scripts/g99-build-only-evidence.cjs'
+      - 'tests/g99-build-only-control.test.cjs'
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/g99-build-only-control.test.cjs tests/libsignal-build-only-guard.test.cjs tests/guardian-reconciliation.test.cjs tests/guardian-v1.test.cjs
