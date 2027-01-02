@@ -29,8 +29,8 @@ function publicBaseUrl() {
   return url;
 }
 
-function caminhoArte({ clienteId = "admin", ofertaId = "", hash = "" } = {}) {
-  return `posts/${clienteSeguro(clienteId)}/${ofertaSegura(ofertaId)}/${assertHash(hash)}.png`;
+function caminhoArte({ clienteId = "admin", ofertaId = "", hash = "", mimeType = "image/png" } = {}) {
+  return `posts/${clienteSeguro(clienteId)}/${ofertaSegura(ofertaId)}/${assertHash(hash)}.${mimeType === "image/jpeg" ? "jpg" : "png"}`;
 }
 
 function urlPublica(caminho = "") {
@@ -85,11 +85,11 @@ async function salvar({
   const provider = texto(process.env.SOCIAL_ART_STORAGE_PROVIDER || "r2").toLowerCase();
   if (!["r2", "s3"].includes(provider)) throw new Error("social_art_storage_provider_invalido");
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error("social_art_buffer_obrigatorio");
-  if (mimeType !== "image/png") throw new Error("social_art_mime_invalido");
+  if (!["image/png", "image/jpeg"].includes(mimeType)) throw new Error("social_art_mime_invalido");
 
   const bucket = texto(process.env.R2_BUCKET || process.env.SOCIAL_ART_BUCKET);
   if (!bucket) throw new Error("social_art_bucket_ausente");
-  const key = caminhoArte({ clienteId, ofertaId, hash });
+  const key = caminhoArte({ clienteId, ofertaId, hash, mimeType });
   const client = s3Client || await criarS3Client();
   const comandosResolvidos = comandos || await comandosS3();
   const cached = await existeObjeto({
@@ -103,7 +103,7 @@ async function salvar({
       Bucket: bucket,
       Key: key,
       Body: buffer,
-      ContentType: "image/png",
+      ContentType: mimeType,
       CacheControl: "public, max-age=31536000, immutable"
     }));
   }
@@ -113,7 +113,7 @@ async function salvar({
     cache: cached,
     key,
     imagemUrlPublica: urlPublica(key),
-    mimeType: "image/png",
+    mimeType,
     bytes: buffer.length,
     hash: assertHash(hash)
   };

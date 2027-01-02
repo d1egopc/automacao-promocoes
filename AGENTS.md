@@ -191,3 +191,22 @@ Este texto nao substitui testes executaveis; o gate documental e a regressao aut
 - Scroll e infinite scroll preservam identidade e estado de seleção.
 - `+ Nova lista` reutiliza o contrato oficial de criação de listas.
 - O launcher fica oculto enquanto Selection Mode estiver ativo.
+
+## Capture + Social + Stories — preparação em 02/01/2027
+
+- Autorização: implementar e executar testes/CI; publicação depende de novo GO.
+- Tarefa: integração focal Capture/Social/Stories. Área: extensão, Social, renderer e frontend.
+- Risco: nível 3 por multiworkspace, autenticação, agendamento e Direct. Reversibilidade: Git; sem migration ou mutação produtiva.
+- Contratos: SOCIAL, EXTENSION, MULTITENANCY, PERFORMANCE e PRODUCTION-DEPLOYMENT. Persistência: registros Social/Manual V2 já existentes; nenhuma fila, motor, scheduler ou editor paralelo.
+- Performance: render somente ao publicar; referências e hash por workspace/formato; variante vertical JPEG no prefixo posts existente, sem cópia do original ou mudança de retenção.
+- Superfícies permitidas: optimus-capture, modules/social, optimus-social-art-renderer, editor Social e retorno de login no frontend; testes/CI e documentação correspondentes.
+- Áreas congeladas: marketplaces/adapters, Worker, financeiro, fila operacional, Auto Clean, WhatsApp e deploy.
+- Capacidade mínima segura: atual, revisão focal de segurança e testes de integração. Escalar em divergência de autoridade, schema, retenção ou isolamento. Modo inicial READ-ONLY concluído; implementação autorizada. Rollback: reverter commits desta missão antes da publicação.
+- Capture abre /social?captureOfertaId=...&workspace=... em popup vinculado à extensão. A URL nunca contém token. Reutiliza sessão do site; se necessário, login retorna ao editor. Conta/workspace divergente é recusada pelo backend.
+- Ofertas Capture usam referência capture:<id> para o registro Manual V2 original, sem inserção na fila Universal. Fonte tenant-scoped, mesma validação comercial do Social, sem migração nem cópia de mídia.
+- Stories estende os registros/publicador atuais; JPEG 1080×1920, área segura superior 250 px/inferior 300 px, sem sticker de link. Feed conserva hash/layout/PNG anteriores; Reels exige vídeo.
+- Automação Stories é opt-in; permite alternar Feed/Stories dentro dos mesmos slots/limites, uma oferta por agendamento. Configuração antiga mantém comportamento Feed. Render e container Meta apenas na execução; contêiner não é criado ao agendar.
+- Respostas a Stories usam reply_to.story.id e mid, conta de destino exata, oferta e workspace vinculados, plano atual, escopo de mensagens e janela de 24h. Reutilizam a função de Direct e o arquivo de interações existentes; sem resposta pública simulada. Envio ambíguo preserva intent e não é repetido automaticamente.
+- Segurança de mídia: nenhuma arte vertical aceita resposta PNG de renderer antigo; atualizar renderer/backend/frontend/extensão de forma coordenada no fluxo existente após GO. A instalação da extensão e o runtime produtivo não foram alterados nesta preparação.
+- Decisão humana pendente: GO de publicação e aceite visual/operacional futuro. Testes locais e CI não comprovam publicação nem aceite real da Meta.
+- Qualificação local: 16 suítes backend focais PASS; renderer legado PASS; Chromium real comprovou JPEG 1080x1920, áreas seguras e cache sem segundo Put. MLBU listas é BASELINE_DEBT: assertion 110, actual vazio/expected MLB6524249752 idênticos na base local 2c409b9fe8dde3f3cb12eaa400db94604bc6e269 e candidata, teste intacto. O runner de comparação falha para qualquer divergência desse erro conhecido. Não chamar dívida de PASS.

@@ -111,7 +111,8 @@ function normalizarPayloadRenderer(payload = {}) {
     template: normalizarTemplateVisual(payload.template),
     dados: normalizarDados(payload.dados),
     cta: texto(payload.cta).slice(0, 120),
-    versao: VERSAO_TEMPLATE_VISUAL
+    versao: VERSAO_TEMPLATE_VISUAL,
+    ...(payload.formato === "stories" ? { formato: "stories", largura: 1080, altura: 1920, mimeType: "image/jpeg" } : {})
   };
   if (!base.clienteIdInterno) throw new Error("cliente_id_obrigatorio");
   if (!base.ofertaId) throw new Error("oferta_id_obrigatorio");

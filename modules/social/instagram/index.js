@@ -464,7 +464,7 @@ function publicacaoSanitizada(publicacao = {}) {
     rede: texto(publicacao.rede || "instagram"),
     origem: texto(publicacao.origem || "manual"),
     tipoPublicacao: texto(publicacao.tipoPublicacao || (texto(publicacao.ofertaId) ? "oferta" : "livre")),
-    formato: ["feed", "reels"].includes(formato) ? formato : "feed",
+    formato: ["feed", "reels", "stories"].includes(formato) ? formato : "feed",
     ofertaId: texto(publicacao.ofertaId),
     templateId: texto(publicacao.templateId),
     agendamentoId: texto(publicacao.agendamentoId),
@@ -573,6 +573,8 @@ function interacaoSanitizada(interacao = {}) {
     instagramUserId: texto(interacao.instagramUserId),
     instagramMediaId: texto(interacao.instagramMediaId),
     instagramCommentId: texto(interacao.instagramCommentId),
+    instagramMessageId: texto(interacao.instagramMessageId),
+    instagramStoryId: texto(interacao.instagramStoryId),
     ofertaId: texto(interacao.ofertaId),
     publicacaoId: texto(interacao.publicacaoId),
     username: limitarTexto(interacao.username, 80),
@@ -657,14 +659,14 @@ function salvarPublicacaoInstagram(clienteId = "admin", publicacao = {}) {
 
 function encontrarPublicacaoDuplicada(clienteId = "admin", ofertaId = "", templateId = "", formato = "feed") {
   const agora = Date.now();
-  const formatoSeguro = ["feed", "reels"].includes(texto(formato).toLowerCase()) ? texto(formato).toLowerCase() : "feed";
+  const formatoSeguro = ["feed", "reels", "stories"].includes(texto(formato).toLowerCase()) ? texto(formato).toLowerCase() : "feed";
   return lista(readClienteJson(clienteId, ARQUIVO_PUBLICACOES, []))
     .find(item => {
       if (texto(item?.rede || "instagram") !== "instagram") return false;
       if (texto(item?.ofertaId) !== texto(ofertaId)) return false;
       if (texto(item?.templateId) !== texto(templateId)) return false;
       const formatoItem = texto(item?.formato || item?.formatoPublicacao || "feed").toLowerCase();
-      if ((["feed", "reels"].includes(formatoItem) ? formatoItem : "feed") !== formatoSeguro) return false;
+      if ((["feed", "reels", "stories"].includes(formatoItem) ? formatoItem : "feed") !== formatoSeguro) return false;
 
       const status = texto(item?.status);
       if (status === "publicada") return true;
@@ -733,6 +735,11 @@ function carregarOfertaCliente(clienteId = "admin", ofertaId = "") {
 }
 
 function carregarOfertaClienteOperacional(clienteId = "admin", ofertaId = "") {
+  if (texto(ofertaId).startsWith("capture:")) {
+    const oferta = require("../capture-offer.source").ofertaCaptureSocial(clienteId, ofertaId);
+    if (!oferta) throw new Error("oferta_nao_encontrada");
+    return montarOfertaCliente(oferta, ofertaId, clienteId);
+  }
   if (fonteUniversalSocial.modoFonteSocial() === "LEGACY") {
     return carregarOfertaCliente(clienteId, ofertaId);
   }
@@ -1355,13 +1362,13 @@ async function inscreverContaWebhookInstagram({ clienteId = "admin", instagramUs
   }
 }
 
-async function criarContainerImagemInstagram({ instagramUserId = "", imagemUrl = "", legenda = "", accessToken = "", httpClient = httpClientPadrao() } = {}) {
+async function criarContainerImagemInstagram({ instagramUserId = "", imagemUrl = "", legenda = "", formato = "feed", accessToken = "", httpClient = httpClientPadrao() } = {}) {
   const igId = texto(instagramUserId);
   if (!igId || !texto(accessToken)) throw new Error("instagram_nao_conectado");
 
   const resposta = await httpClient.post(`${INSTAGRAM_GRAPH_BASE}/${encodeURIComponent(igId)}/media`, new URLSearchParams({
     image_url: imagemUrl,
-    caption: legenda,
+    ...(formato === "stories" ? { media_type: "STORIES" } : { caption: legenda }),
     access_token: accessToken
   }).toString(), {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -1683,7 +1690,7 @@ async function publicarImagemInstagram({
   renderizadorArte = null
 } = {}) {
   const tpl = texto(templateId || "padrao-instagram") || "padrao-instagram";
-  const formatoSeguro = ["feed", "reels"].includes(texto(formato).toLowerCase()) ? texto(formato).toLowerCase() : "feed";
+  const formatoSeguro = ["feed", "reels", "stories"].includes(texto(formato).toLowerCase()) ? texto(formato).toLowerCase() : "feed";
   const ofertaIdSeguro = texto(ofertaId);
   if (!ofertaIdSeguro) throw new Error("oferta_id_obrigatorio");
 
@@ -1763,9 +1770,11 @@ async function publicarImagemInstagram({
           imagem: imagemOriginalUrl
         },
         templateId: tpl,
-        gatilho: gatilhoSeguro
+        gatilho: gatilhoSeguro,
+        formato: formatoSeguro
       });
       imagemUrl = validarImagemPublica(arte?.imagemUrlPublica || arte?.imagemUrl || arte?.url);
+      if (formatoSeguro === "stories" && !/\.jpe?g(?:[?#]|$)/i.test(imagemUrl)) throw new Error("stories_renderer_jpeg_obrigatorio");
       publicacaoAtual = salvarPublicacaoInstagram(clienteId, {
         ...publicacaoAtual,
         imagemUrl,
@@ -1782,6 +1791,7 @@ async function publicarImagemInstagram({
       instagramUserId: conexao.instagramUserId,
       imagemUrl,
       legenda: legendaFinal,
+      formato: formatoSeguro,
       accessToken: conexao.token.accessToken,
       httpClient
     });
@@ -2169,7 +2179,21 @@ function normalizarEventosWebhookInstagram(payload = {}) {
   const eventos = [];
   for (const entry of lista(payload.entry)) {
     const instagramUserId = texto(entry.id || entry.uid);
+    const mensagens = [...lista(entry.messaging), ...lista(entry.changes).filter(change => change?.field === "messages").map(change => change.value)];
+    for (const item of mensagens) {
+      const message = item?.message || {};
+      if (!message.reply_to?.story?.id) continue;
+      const recipient = texto(item.recipient?.id);
+      if (recipient !== instagramUserId) continue;
+      eventos.push({
+        field: "story_reply", instagramUserId, instagramMediaId: texto(message.reply_to.story.id),
+        instagramMessageId: texto(message.mid), fromId: texto(item.sender?.id),
+        textoComentario: limitarTexto(message.text, 300), timestamp: Number(item.timestamp),
+        removido: message.is_deleted === true || message.is_echo === true || message.is_self === true || message.is_self_reply === true
+      });
+    }
     for (const change of lista(entry.changes)) {
+      if (change?.field === "messages") continue;
       const value = change?.value || {};
       const mediaId = texto(value.media?.id || value.media_id || value.mediaId);
       const commentId = texto(value.id || value.comment_id || value.commentId);
@@ -2259,7 +2283,7 @@ async function publicarImagemLivreInstagram({
   polling = {}
 } = {}) {
   const tpl = texto(templateId || "livre-instagram") || "livre-instagram";
-  const formatoSeguro = ["feed", "reels"].includes(texto(formato).toLowerCase()) ? texto(formato).toLowerCase() : "feed";
+  const formatoSeguro = ["feed", "reels", "stories"].includes(texto(formato).toLowerCase()) ? texto(formato).toLowerCase() : "feed";
   const imagemPublica = validarImagemPublica(imagemUrl);
   const legendaFinal = limitarTexto(legenda, 2200);
   if (!legendaFinal) throw new Error("legenda_obrigatoria");
@@ -2350,6 +2374,7 @@ async function publicarImagemLivreInstagram({
       instagramUserId: conexao.instagramUserId,
       imagemUrl: imagemPublica,
       legenda: legendaFinal,
+      formato: formatoSeguro,
       accessToken: conexao.token.accessToken,
       httpClient
     });
@@ -2474,7 +2499,7 @@ async function diagnosticarPermissoesTokenInstagram({ conexao = {}, accessToken 
   }
 }
 
-async function responderPrivadoComentarioInstagram({ clienteId = "", commentId = "", mensagem = "", httpClient = httpClientPadrao() } = {}) {
+async function responderPrivadoComentarioInstagram({ clienteId = "", commentId = "", recipientId = "", mensagem = "", httpClient = httpClientPadrao() } = {}) {
   const conexao = lerConexaoInstagram(clienteId);
   const instagramUserId = texto(conexao.instagramUserId);
   const accessToken = texto(conexao.token?.accessToken);
@@ -2501,7 +2526,7 @@ async function responderPrivadoComentarioInstagram({ clienteId = "", commentId =
     logSocial("[INSTAGRAM-DIRECT-ERRO]", { ...contextoLog, erro: sanitizarErroInstagram(erro) });
     throw erro;
   }
-  if (!idComentario) {
+  if (!idComentario && !texto(recipientId)) {
     const erro = new Error("instagram_direct_comment_id_ausente");
     logSocial("[INSTAGRAM-DIRECT-ERRO]", { ...contextoLog, erro: sanitizarErroInstagram(erro) });
     throw erro;
@@ -2516,12 +2541,12 @@ async function responderPrivadoComentarioInstagram({ clienteId = "", commentId =
     ...contextoLog,
     host: INSTAGRAM_GRAPH_BASE,
     caminho,
-    recipientTipo: "comment_id"
+    recipientTipo: recipientId ? "id" : "comment_id"
   });
 
   try {
     const resposta = await httpClient.post(endpoint, new URLSearchParams({
-      recipient: JSON.stringify({ comment_id: idComentario }),
+      recipient: JSON.stringify(recipientId ? { id: texto(recipientId) } : { comment_id: idComentario }),
       message: JSON.stringify({ text: textoMensagem.slice(0, 950) }),
       access_token: accessToken
     }).toString(), {
@@ -2569,6 +2594,56 @@ function montarMensagemDirectInstagram({ oferta = {}, gatilho = {} } = {}) {
 }
 
 const comentariosWebhookEmProcessamento = new Set();
+
+async function processarEventoStoryInstagram(evento = {}, { httpClient = httpClientPadrao() } = {}) {
+  const ignorado = motivo => ({ status: "ignorado", motivo });
+  if (evento.removido || !evento.instagramMessageId || !evento.fromId || !evento.textoComentario || evento.fromId === evento.instagramUserId) return ignorado("story_payload_invalido");
+  const idade = Date.now() - evento.timestamp;
+  if (!Number.isFinite(idade) || idade < -60000 || idade >= 24 * 60 * 60 * 1000) return ignorado("story_janela_expirada");
+  const encontrado = encontrarPublicacaoPorMedia(evento.instagramUserId, evento.instagramMediaId);
+  if (!encontrado || encontrado.publicacao.formato !== "stories") return ignorado("story_nao_associado");
+  const { clienteId, conexao, publicacao } = encontrado;
+  if (!require("../capture-offer.source").socialAutorizado(clienteId)) return ignorado("social_nao_permitido");
+  if (!lista(conexao.scopes).includes(SCOPE_GERENCIAR_MENSAGENS)) return ignorado("instagram_mensagens_sem_permissao");
+  if (conexao.token?.expiresAt && Date.parse(conexao.token.expiresAt) <= Date.now()) return ignorado("instagram_token_expirado");
+  const gatilho = sanitizarGatilhoInstagram(publicacao.gatilho, { corrigirCta: true });
+  if (!gatilho.ativo || !contemGatilhoSeguro(evento.textoComentario, gatilho.palavra)) return ignorado("sem_gatilho");
+  const chave = `story:${clienteId}:${evento.instagramUserId}:${evento.instagramMessageId}`;
+  if (comentariosWebhookEmProcessamento.has(chave)) return { status: "duplicado" };
+  comentariosWebhookEmProcessamento.add(chave);
+  try {
+    const existente = lista(readClienteJson(clienteId, ARQUIVO_INTERACOES, [])).find(item => texto(item.instagramMessageId) === evento.instagramMessageId);
+    if (existente) return { status: "duplicado", interacao: interacaoSanitizada(existente) };
+    let oferta;
+    if (publicacao.tipoPublicacao === "livre") {
+      oferta = ofertaDaPublicacaoLivre(publicacao);
+      if (!oferta.linkAfiliado) return ignorado("story_link_ausente");
+    } else {
+      const validacao = await require("../storage").validarOportunidadeSocialManualOperacional(clienteId, publicacao.ofertaId, { ignorarPublicacao: true });
+      if (!validacao.ok) return ignorado(validacao.motivo);
+      oferta = await carregarOfertaClienteOperacional(clienteId, publicacao.ofertaId);
+      if (oferta.segurancaPublicacao || !oferta.linkAfiliado) return ignorado("oferta_indisponivel");
+    }
+    // Persist intent before the external send. Ambiguous outcomes never auto-replay.
+    const base = { id: criarId("igint"), instagramUserId: evento.instagramUserId,
+      instagramMediaId: evento.instagramMediaId, instagramStoryId: evento.instagramMediaId,
+      instagramMessageId: evento.instagramMessageId, publicacaoId: publicacao.id,
+      ofertaId: publicacao.ofertaId, textoComentario: evento.textoComentario, palavraGatilho: gatilho.palavra,
+      respostaPublicaStatus: "nao_aplicavel", directStatus: "processando", statusGeral: "processando", criadoEm: agoraIso() };
+    salvarInteracaoInstagram(clienteId, base);
+    try {
+      const messageId = await responderPrivadoComentarioInstagram({ clienteId, recipientId: evento.fromId,
+        mensagem: montarMensagemDirectInstagram({ oferta, gatilho }), httpClient });
+      if (messageId === "ok") throw new Error("instagram_direct_sem_confirmacao");
+      const interacao = salvarInteracaoInstagram(clienteId, { ...base, directStatus: "concluido", statusGeral: "concluido", atualizadoEm: agoraIso() });
+      return { status: "concluido", interacao: interacaoSanitizada(interacao) };
+    } catch (e) {
+      const interacao = salvarInteracaoInstagram(clienteId, { ...base, directStatus: "resultado_indeterminado", statusGeral: "erro", erro: sanitizarErroInstagram(e), atualizadoEm: agoraIso() });
+      return { status: "erro", interacao: interacaoSanitizada(interacao) };
+    }
+  } finally { comentariosWebhookEmProcessamento.delete(chave); }
+}
+
 
 async function processarEventoComentarioInstagram(evento = {}, deps = {}) {
   const chave = [evento.instagramUserId, evento.instagramMediaId,
@@ -2918,7 +2993,7 @@ async function processarWebhookInstagram({
 
   const eventosNormalizados = normalizarEventosWebhookInstagram(payload);
   const eventos = eventosNormalizados
-    .filter(evento => ["comments", "mentions"].includes(texto(evento.field)) || evento.instagramCommentId);
+    .filter(evento => ["comments", "mentions", "story_reply"].includes(texto(evento.field)) || evento.instagramCommentId);
   for (const evento of eventosNormalizados) {
     if (!eventos.includes(evento)) {
       logWebhookDescartadoInstagram("field_nao_monitorado", {
@@ -2934,7 +3009,7 @@ async function processarWebhookInstagram({
   }
   const resultados = [];
   for (const evento of eventos) {
-    resultados.push(await processarEventoComentarioInstagram(evento, { httpClient }));
+    resultados.push(await (evento.field === "story_reply" ? processarEventoStoryInstagram(evento, { httpClient }) : processarEventoComentarioInstagram(evento, { httpClient })));
   }
   logSocial("[INSTAGRAM-WEBHOOK-CONCLUIDO]", {
     status: "processado",
@@ -3154,6 +3229,7 @@ module.exports = {
   publicarReelInstagram,
   processarWebhookInstagram,
   processarEventoComentarioInstagram,
+  processarEventoStoryInstagram,
   diagnosticarComentarioInstagram,
   diagnosticarPermissoesTokenInstagram,
   validarAssinaturaWebhookInstagram,

@@ -386,7 +386,35 @@
     return Boolean(state.previewKey && state.previewEnviadoKey === state.previewKey);
   }
 
+  function atualizarBotaoInstagram() {
+    const botao = el("botaoInstagram");
+    if (!botao) return;
+    botao.hidden = !state.auth?.usuario?.recursos?.social;
+    botao.disabled = state.salvandoOferta || !previewCorrespondeAoFormulario();
+  }
+
+  async function abrirInstagram() {
+    if (!state.auth?.usuario?.recursos?.social) return;
+    try {
+      // Refresh plan permissions before saving/opening. No token in the URL.
+      state.auth = await auth.restaurarSessao();
+      atualizarBotaoInstagram();
+      if (!state.auth?.usuario?.recursos?.social) return;
+      if (!previewCorrespondeAoFormulario()) await gerarPreview();
+      if (!previewCorrespondeAoFormulario()) return;
+      const ofertaId = await salvarPreviewAtual();
+      if (!ofertaId) return;
+      const url = new URL("/social", api.APP_BASE);
+      url.searchParams.set("captureOfertaId", ofertaId);
+      url.searchParams.set("workspace", state.auth.usuario.id);
+      await chrome.windows.create({ url: url.toString(), type: "popup", width: 640, height: 900 });
+    } catch (erro) {
+      setTexto("statusLink", `Nao foi possivel abrir o Instagram: ${String(erro?.message || "social_indisponivel").slice(0, 80)}`);
+    }
+  }
+
   function atualizarBotaoSalvar() {
+    atualizarBotaoInstagram();
     const botao = el("botaoSalvar");
     if (!botao) return;
     const temPreview = previewCorrespondeAoFormulario();
@@ -1648,6 +1676,7 @@
   }
 
   function renderAuth() {
+    atualizarBotaoInstagram();
     const autenticado = Boolean(state.auth?.token);
     setBodyState(autenticado ? "autenticado" : "desconectado");
     setHidden("topo", !autenticado);
@@ -1746,6 +1775,7 @@
     el("botaoLogin").addEventListener("click", entrar);
     el("botaoSair").addEventListener("click", sair);
     el("botaoPreview").addEventListener("click", gerarPreview);
+    el("botaoInstagram").addEventListener("click", abrirInstagram);
     el("botaoSalvar").addEventListener("click", salvarNoOptimus);
     el("botaoEnviar").addEventListener("click", acionarEnviarAgora);
     el("botaoLista").addEventListener("click", abrirListaModal);

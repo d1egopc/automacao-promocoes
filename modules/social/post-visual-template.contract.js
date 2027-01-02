@@ -129,7 +129,8 @@ function criarPayloadRenderer({
   ofertaId = "",
   template = CONFIG_PADRAO,
   dados = {},
-  cta = ""
+  cta = "",
+  formato = "feed"
 } = {}) {
   const payloadBase = {
     clienteIdInterno: texto(clienteIdInterno),
@@ -144,7 +145,8 @@ function criarPayloadRenderer({
       imagem: texto(dados.imagem)
     },
     cta: texto(cta),
-    versao: VERSAO_TEMPLATE_VISUAL
+    versao: VERSAO_TEMPLATE_VISUAL,
+    ...(formato === "stories" ? { formato: "stories", largura: 1080, altura: 1920, mimeType: "image/jpeg" } : {})
   };
   return {
     ...payloadBase,

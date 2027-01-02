@@ -7,6 +7,7 @@ const {
   listClientes
 } = require("../../utils/storage");
 const { logSocial, logErroSocial } = require("./logs");
+const { ofertaCaptureSocial } = require("./capture-offer.source");
 const fonteUniversal = require("./universal-opportunities.source");
 
 const ARQUIVOS = {
@@ -24,7 +25,7 @@ const REDES_SUPORTADAS = new Set(["instagram", "facebook", "telegram"]);
 const STATUS_PUBLICACAO = new Set(["rascunho", "agendada", "pendente", "aguardando_aprovacao", "processando", "publicando", "publicada", "concluida", "erro", "cancelada"]);
 const ORIGENS_PUBLICACAO = new Set(["manual", "personalizada", "automatica", "automatico", "agendada"]);
 const TIPOS_PUBLICACAO = new Set(["oferta", "livre"]);
-const FORMATOS_PUBLICACAO = new Set(["feed", "reels"]);
+const FORMATOS_PUBLICACAO = new Set(["feed", "reels", "stories"]);
 const STATUS_INVALIDOS_OPORTUNIDADE = new Set([
   "retida",
   "retido",
@@ -1175,7 +1176,7 @@ function encontrarItemFilaSocial(clienteId = "admin", ofertaId = "") {
 
 function validarOportunidadeSocialManual(clienteId = "admin", ofertaId = "", opcoes = {}) {
   const clienteSeguro = texto(clienteId || "admin");
-  const item = encontrarItemFilaSocial(clienteSeguro, ofertaId);
+  const item = String(ofertaId).startsWith("capture:") ? ofertaCaptureSocial(clienteSeguro, ofertaId) : encontrarItemFilaSocial(clienteSeguro, ofertaId);
   return validarOportunidadeSocialManualDeItem(clienteSeguro, ofertaId, item, opcoes);
 }
 
@@ -1196,7 +1197,7 @@ function validarOportunidadeSocialManualDeItem(clienteSeguro, ofertaId, item, op
   const linkAfiliado = texto(item.linkAfiliado || item.linkFinal || item.link_afiliado);
   if (!temLinkValido(linkAfiliado)) return { ok: false, motivo: "oferta_link_ausente" };
 
-  if (publicacaoInstagramDaOferta(clienteSeguro, id)) return { ok: false, motivo: "oferta_ja_publicada" };
+  if (!opcoes.ignorarPublicacao && publicacaoInstagramDaOferta(clienteSeguro, id)) return { ok: false, motivo: "oferta_ja_publicada" };
   if (agendamentoAtivoDaOferta(clienteSeguro, id, opcoes.ignorarAgendamentoId)) return { ok: false, motivo: "oferta_ja_agendada" };
 
   return { ok: true, motivo: "", ofertaId: id };
@@ -1204,7 +1205,7 @@ function validarOportunidadeSocialManualDeItem(clienteSeguro, ofertaId, item, op
 
 async function validarOportunidadeSocialManualOperacional(clienteId = "admin", ofertaId = "", opcoes = {}) {
   const clienteSeguro = texto(clienteId || "admin");
-  if (fonteUniversal.modoFonteSocial() === "LEGACY") {
+  if (String(ofertaId).startsWith("capture:") || fonteUniversal.modoFonteSocial() === "LEGACY") {
     return module.exports.validarOportunidadeSocialManual(clienteSeguro, ofertaId, opcoes);
   }
   const item = await fonteUniversal.encontrarItemUniversalSocial(clienteSeguro, ofertaId);

@@ -1,7 +1,8 @@
 const {
   publicarImagemInstagram,
   publicarImagemLivreInstagram,
-  publicarReelInstagram
+  publicarReelInstagram,
+  lerConexaoInstagram
 } = require("./instagram");
 const { logSocial } = require("./logs");
 const { renderizarArtePublicacaoSocial } = require("./social-art-renderer.client");
@@ -27,8 +28,8 @@ function normalizarTipo(tipo = "") {
 function normalizarFormato(formato = "", { falharInvalido = false } = {}) {
   const informado = texto(formato);
   const valor = texto(informado || "feed").toLowerCase();
-  if (falharInvalido && informado && !["feed", "reels"].includes(valor)) throw new Error("formato_publicacao_invalido");
-  return ["feed", "reels"].includes(valor) ? valor : "feed";
+  if (falharInvalido && informado && !["feed", "reels", "stories"].includes(valor)) throw new Error("formato_publicacao_invalido");
+  return ["feed", "reels", "stories"].includes(valor) ? valor : "feed";
 }
 
 function chaveIdempotencia({ clienteId = "", origem = "", tipoPublicacao = "", formato = "", ofertaId = "", imagemUrl = "", videoUrl = "", agendamentoId = "" } = {}) {
@@ -77,6 +78,15 @@ async function publicarNoInstagram({
   const origemSegura = normalizarOrigem(origem);
   const tipoSeguro = normalizarTipo(tipoPublicacao);
   const formatoSeguro = normalizarFormato(formato, { falharInvalido: true });
+  if (formatoSeguro === "stories") {
+    const conexao = lerConexaoInstagram(clienteSeguro);
+    if (!conexao.conectado) throw new Error("instagram_nao_conectado");
+    if (!["BUSINESS", "MEDIA_CREATOR", "CREATOR"].includes(texto(conexao.accountType).toUpperCase())) throw new Error("stories_conta_profissional_nao_confirmada");
+    if (!Array.isArray(conexao.scopes) || !conexao.scopes.includes("instagram_business_content_publish")) throw new Error("stories_permissao_publicacao_ausente");
+    if (tipoSeguro === "livre" && !/\.jpe?g(?:[?#]|$)/i.test(texto(imagemUrl))) throw new Error("stories_imagem_jpeg_obrigatoria");
+    if (tipoSeguro === "oferta" && typeof renderizadorArte !== "function") throw new Error("social_art_renderer_nao_configurado");
+  }
+  if ((formatoSeguro === "stories" || texto(ofertaId).startsWith("capture:")) && !require("./capture-offer.source").socialAutorizado(clienteSeguro)) throw new Error("social_nao_permitido");
   const templateSolicitado = texto(templateId || (tipoSeguro === "livre" ? "livre-instagram" : "padrao-instagram"));
   const templateResolvido = tipoSeguro === "livre"
     ? { templateId: templateSolicitado, template: null }
@@ -133,6 +143,11 @@ async function publicarNoInstagram({
     httpClient,
     polling
   };
+
+  if (formatoSeguro === "stories" && (gatilho || parametros.gatilho)?.ativo) {
+    const entrada = gatilho || parametros.gatilho;
+    parametros.gatilho = { ...entrada, palavra: entrada.palavra || "QUERO", ctaPublico: `Responda ${entrada.palavra || "QUERO"} para receber o link no Direct.` };
+  }
 
   logSocial("[SOCIAL-INSTAGRAM-LEGENDA]", {
     clienteId: clienteSeguro,

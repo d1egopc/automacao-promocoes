@@ -292,16 +292,22 @@ async function renderizarPng(payloadEntrada = {}, {
     templateVersao: VERSAO_TEMPLATE_VISUAL
   });
 
+  const altura = payload.formato === "stories" ? 1920 : 1080;
   const imagem = await baixarImagem(payload.dados.imagem, { fetchImpl });
   const browser = await browserFactory();
-  const page = await browser.newPage({ viewport: { width: 1080, height: 1080 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 1080, height: altura }, deviceScaleFactor: 1 });
   try {
-    await page.setContent(htmlPreview({
+    let html = htmlPreview({
       template: payload.template,
       dados: payload.dados,
       cta: payload.cta,
       imagemSrc: imagemDataUri(imagem.buffer, imagem.mimeType)
-    }), { waitUntil: "domcontentloaded" });
+    });
+    if (payload.formato === "stories") html = html
+      .replace("</style>", "html, body, .art { height: 1920px; } .story-safe { position: absolute; left: 0; right: 0; top: 250px; bottom: 300px; } </style>")
+      .replace('<div class="art">', '<div class="art"><div class="story-safe">')
+      .replace("</body>", "</div></body>");
+    await page.setContent(html, { waitUntil: "domcontentloaded" });
     await page.evaluate(async () => {
       await document.fonts.ready;
       const imgs = Array.from(document.images);
@@ -311,7 +317,7 @@ async function renderizarPng(payloadEntrada = {}, {
       })));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    return await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: 1080, height: 1080 } });
+    return await page.screenshot({ type: payload.formato === "stories" ? "jpeg" : "png", ...(payload.formato === "stories" ? { quality: 90 } : {}), clip: { x: 0, y: 0, width: 1080, height: altura } });
   } finally {
     await page.close().catch(() => {});
   }
@@ -326,7 +332,7 @@ async function renderizarSalvar(payloadEntrada = {}, deps = {}) {
       ofertaId: payload.ofertaId,
       hash: payload.hash,
       buffer: png,
-      mimeType: "image/png"
+      mimeType: payload.formato === "stories" ? "image/jpeg" : "image/png"
     });
     log(salvo.cache ? "[SOCIAL-ARTE-RENDER-CACHE]" : "[SOCIAL-ARTE-RENDER-SUCESSO]", {
       clienteId: payload.clienteIdInterno,

@@ -1,0 +1,32 @@
+name: Capture Social Stories - tests only
+on:
+  push:
+    branches: [validation/guardian-v1-capture-social-stories-*]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Capture, Social, tenancy, schedule and Direct fixtures
+        run: node --test tests/social-capture-stories.test.cjs tests/social-publicador-oficial.test.js tests/social-instagram-reels.test.js tests/social-instagram-gatilho.test.js tests/social-rascunhos-agenda.test.js tests/social-automatico-agendamentos.test.js tests/social-art-renderer-client.test.js tests/social-templates-oficiais.test.js tests/social-oportunidades.test.js tests/universal-flow-social-routes.test.js tests/universal-flow-social-opportunities.test.js tests/optimus-capture-extension.test.js tests/capture-handoff.test.js tests/optimus-capture-manual-template-contract.test.js tests/optimus-capture-listas-ux.test.js tests/optimus-capture-magalu.test.js
+      - name: Unchanged MLBU regression, compare the unchanged mission baseline
+        run: node scripts/capture-social-baseline-check.cjs
+      - run: npm ci --prefix optimus-social-art-renderer --ignore-scripts --no-audit --no-fund
+      - run: node optimus-social-art-renderer/tests/renderer.test.js
+      - name: Chromium and real vertical JPEG, safe areas and cache
+        working-directory: optimus-social-art-renderer
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/stories.test.js

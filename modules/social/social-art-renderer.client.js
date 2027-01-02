@@ -115,7 +115,7 @@ function templateVisualCliente(clienteId = "admin", templateId = "padrao-instagr
   return normalizarTemplateVisual(visual && typeof visual === "object" ? visual : CONFIG_PADRAO);
 }
 
-function montarPayloadArteSocial({ clienteId = "admin", ofertaId = "", oferta = {}, templateId = "padrao-instagram", gatilho = null } = {}) {
+function montarPayloadArteSocial({ clienteId = "admin", ofertaId = "", oferta = {}, templateId = "padrao-instagram", gatilho = null, formato = "feed" } = {}) {
   const templateBase = templateVisualCliente(clienteId, templateId);
   const { cfg, cta } = aplicarGatilhoTemplateVisual(templateBase, gatilho);
   return criarPayloadRenderer({
@@ -123,7 +123,8 @@ function montarPayloadArteSocial({ clienteId = "admin", ofertaId = "", oferta = 
     ofertaId,
     template: cfg,
     dados: montarDadosTemplateVisual(oferta),
-    cta
+    cta: formato === "stories" && gatilho?.ativo ? `RESPONDA "${gatilho.palavra}"` : cta,
+    formato
   });
 }
 
@@ -133,6 +134,7 @@ async function renderizarArtePublicacaoSocial({
   oferta = {},
   templateId = "padrao-instagram",
   gatilho = null,
+  formato = "feed",
   fetchImpl = globalThis.fetch,
   timeoutMs,
   getPlatformVariableImpl = getPlatformVariable,
@@ -146,7 +148,7 @@ async function renderizarArtePublicacaoSocial({
   if (!base || !token) throw new Error("social_art_renderer_nao_configurado");
   if (typeof fetchImpl !== "function") throw new Error("social_art_fetch_indisponivel");
 
-  const payload = montarPayloadArteSocial({ clienteId, ofertaId, oferta, templateId, gatilho });
+  const payload = montarPayloadArteSocial({ clienteId, ofertaId, oferta, templateId, gatilho, formato });
   const endpoint = `${base}/render/social/post-art`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutFinalMs);

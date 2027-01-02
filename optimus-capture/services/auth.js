@@ -10,7 +10,8 @@
       nome: String(usuario.nome || ""),
       email: String(usuario.email || ""),
       papel: String(usuario.papel || ""),
-      plano: String(usuario.plano || usuario.planoAssinatura || "")
+      plano: String(usuario.plano || usuario.planoAssinatura || ""),
+      recursos: { social: usuario.papel === "admin_master" || [true, "true", "1", "ativo"].includes(usuario.recursos?.social) }
     };
   }
 

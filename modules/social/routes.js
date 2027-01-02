@@ -18,6 +18,7 @@ const {
   iniciarConexaoMetaAsync
 } = require("./facebook");
 const {
+  carregarOfertaClienteOperacional,
   concluirCallbackInstagram,
   decodificarStateInstagram,
   diagnosticarComentariosPublicacaoInstagram,
@@ -193,8 +194,8 @@ function criarRotasSocial(deps = {}) {
     const informado = Object.prototype.hasOwnProperty.call(dados, "formato") ||
       Object.prototype.hasOwnProperty.call(dados, "formatoPublicacao");
     const formato = texto(dados.formato || dados.formatoPublicacao || "feed").toLowerCase();
-    if (informado && !["feed", "reels"].includes(formato)) throw new Error("formato_publicacao_invalido");
-    return ["feed", "reels"].includes(formato) ? formato : "feed";
+    if (informado && !["feed", "reels", "stories"].includes(formato)) throw new Error("formato_publicacao_invalido");
+    return ["feed", "reels", "stories"].includes(formato) ? formato : "feed";
   }
 
   function origemPublicacaoSegura(dados = {}, tipo = "oferta", fallback = "") {
@@ -748,6 +749,20 @@ function criarRotasSocial(deps = {}) {
       ok: true,
       conectado: false
     });
+  });
+
+  router.get("/capture/ofertas/:id", async (req, res) => {
+    if (!socialPermitido(req)) return res.status(403).json({ ok: false, erro: "social_nao_permitido" });
+    const clienteId = cliente(req);
+    if (String(req.query.workspace || "") !== String(clienteId)) return res.status(403).json({ ok: false, erro: "workspace_divergente" });
+    try {
+      const ofertaId = `capture:${req.params.id}`;
+      await revalidarOportunidadeManual(clienteId, { tipoPublicacao: "oferta", ofertaId });
+      const oferta = await carregarOfertaClienteOperacional(clienteId, ofertaId);
+      return res.json({ ok: true, oferta: { ...oferta, ofertaId, publicavel: true } });
+    } catch (e) {
+      return res.status(400).json({ ok: false, erro: e.message });
+    }
   });
 
   router.post("/instagram/publicar", async (req, res) => {

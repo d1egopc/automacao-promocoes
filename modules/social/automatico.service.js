@@ -656,6 +656,9 @@ async function executarAutomaticoCliente({
       return { ok: true, clienteId: clienteSeguro, publicado: false, agendamentosCriados: [], motivo, diagnostico };
     }
 
+    if (config.formatos?.includes("stories") && !require("./capture-offer.source").socialAutorizado(clienteSeguro)) {
+      return { ok: false, clienteId: clienteSeguro, agendamentosCriados: [], motivo: "social_nao_permitido" };
+    }
     const templateAutomatico = dadosTemplateAutomatico(clienteSeguro, config.templatePadraoId);
     const criados = [];
     for (let i = 0; i < Math.min(selecionadas.length, horarios.length); i += 1) {
@@ -689,7 +692,7 @@ async function executarAutomaticoCliente({
       const agendamento = storage.salvarAgendamentoSocial(clienteSeguro, {
         origem: "automatico",
         tipoPublicacao: "oferta",
-        formato: "feed",
+        formato: config.formatos?.includes("stories") ? (config.formatos.includes("feed") && i % 2 === 0 ? "feed" : "stories") : "feed",
         status: config.aprovacaoManual ? "aguardando_aprovacao" : "agendada",
         ativo: true,
         redes: ["instagram"],
@@ -897,6 +900,12 @@ async function publicarAgendamentoSocial({
   });
 
   try {
+    if (agendamento.formato === "stories" || texto(agendamento.ofertaId).startsWith("capture:")) {
+      if (agendamento.tipoPublicacao !== "livre") {
+        const validacao = await storage.validarOportunidadeSocialManualOperacional(clienteSeguro, agendamento.ofertaId, { ignorarAgendamentoId: agendamento.id });
+        if (!validacao.ok) throw new Error(validacao.motivo);
+      }
+    }
     const resultado = await publicarNoInstagram(payloadPublicadorAgendamento(clienteSeguro, emProcessamento, {
       renderizadorArte,
       httpClient,
